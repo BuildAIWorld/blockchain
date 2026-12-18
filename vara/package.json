@@ -1,0 +1,14 @@
+{
+  "name": "@myaiworld/chain",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@myaiworld/protocol": "*"
+  }
+}
