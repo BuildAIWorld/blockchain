@@ -8,6 +8,8 @@ export interface ChainReader {
 
 const hash = /^0x[a-f0-9]{64}$/i
 export const VARA_MAINNET = '0xfe1b4c55fd4d668101126434206571a7838a8b6b93a6d1b95d607e78e6c53763'
+// Pinned to the isolated development chain of Gear 2.2.1.
+export const VARA_LOCAL = '0x93fc79b37efe4477a92c1c1fb03b58026921fc0221bc0a7331e0f88bcaea84ea'
 
 export class VaraReader implements ChainReader {
   readonly network = 'vara'
@@ -64,6 +66,7 @@ export class VaraReader implements ChainReader {
       !('tokenSymbol' in props) ||
       typeof props.tokenSymbol !== 'string' ||
       !('tokenDecimals' in props) ||
+      (genesis === VARA_LOCAL && (props.tokenSymbol !== 'TVARA' || props.tokenDecimals !== 12)) ||
       typeof props.tokenDecimals !== 'number' ||
       !Number.isInteger(props.tokenDecimals)
     )
