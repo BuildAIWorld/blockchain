@@ -1,6 +1,8 @@
 import type { ApiPromise, WsProvider } from '@polkadot/api'
 import { compactAddLength, hexToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util'
 import type { Passport, PublicProfile } from '@myaiworld/protocol'
+import { decodeProfile, encodeProfile, passportHash, messageLimit } from './passportCodes.js'
+import { program as deployed } from './deployment.js'
 import { headers } from './headers.js'
 
 export interface Registry {
@@ -20,7 +22,8 @@ export function amount(value: bigint) {
   )
 }
 
-export function purchasePayload(country: number, profile: PublicProfile) {
+export function purchasePayload(country: number, input: PublicProfile, program = deployed) {
+  const profile = encodeProfile(program, input)
   // Text values beginning with 0x must remain literal UTF-8 even if they look like hex.
   const text = (input: string) => compactAddLength(stringToU8a(input))
   if (![country, profile.avatar].every((n) => Number.isInteger(n) && n >= 0 && n <= 255))
@@ -66,10 +69,11 @@ export async function readCountry(registry: Registry, index: number, at: string)
   )
   if (!Array.isArray(data)) throw Error('Missing country')
   const [name, token, treasury, operator, cost, share] = data.map(String)
-  const id = ids[index]
+  const id = name?.toLowerCase()
   if (
+    !name ||
     !id ||
-    name?.toLowerCase() !== id ||
+    id !== ids[index] ||
     !token ||
     !cost ||
     !share ||
@@ -82,6 +86,9 @@ export async function readCountry(registry: Registry, index: number, at: string)
     id,
     name,
     token,
+    passportContract: registry.program,
+    issuerCode: index,
+    messageLimit: messageLimit(registry.program),
     treasury,
     operator,
     price: amount(BigInt(cost)),
@@ -105,6 +112,13 @@ export async function readPassport(
   if (data === null) return
   if (!Array.isArray(data)) throw Error('Invalid record')
   const [serial, issuedAt, name, avatar, bio] = data
+  if (
+    typeof serial !== 'number' ||
+    !Number.isSafeInteger(serial) ||
+    serial < 1 ||
+    serial > 0xffffffff
+  )
+    throw Error('Invalid serial')
   const number = u8aToHex(registry.api.createType('u32', serial).toU8a())
   const owner = await query(
     registry,
@@ -112,13 +126,16 @@ export async function readPassport(
     at,
     'Option<H256>',
   )
-  if (owner !== registry.owner || !serial) throw Error('Invalid ownership')
+  if (owner !== registry.owner) throw Error('Invalid ownership')
   return {
     owner,
-    serial: Number(serial),
+    serial,
     issuedAt: Number(issuedAt),
-    name: String(name),
-    avatar: Number(avatar),
-    bio: String(bio),
+    hash: passportHash(registry.api.genesisHash.toHex(), registry.program, index, serial),
+    ...decodeProfile(
+      registry.program,
+      { name: String(name), avatar: Number(avatar), bio: String(bio) },
+      Number(issuedAt),
+    ),
   }
 }

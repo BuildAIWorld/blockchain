@@ -11,7 +11,7 @@ import type {
 import { distribution, gatherCall, readStock, resources } from './gather.js'
 import { gatherProgram, landProgram, program } from './deployment.js'
 import { landHeaders as calls } from './landHeaders.js'
-import { ids, query, amount, readPassport, unit } from './registry.js'
+import { ids, query, amount, readPassport, readCountry, unit } from './registry.js'
 import { connectDev, finalize, signingAccount } from './transactions.js'
 
 export function cellIndex({ x, z }: Cell, width: number, height: number) {
@@ -50,6 +50,85 @@ type RawSnapshot = [
   number,
 ]
 const gasReserve = 48_000_000_000
+export async function landReader(
+  { registry, head }: Awaited<ReturnType<typeof connectDev>>,
+  index: number,
+) {
+  const { owner } = registry
+  if (!ids[index]) throw Error('COUNTRY')
+  const at = await head()
+  const config = (await query(registry, calls.Config, at, configType)) as [
+    string,
+    number,
+    number,
+    string,
+    string,
+    number,
+    number,
+    number[],
+  ]
+  const [passport, width, height, full, partial, window, batch, initial] = config
+  if (passport !== program || BigInt(full) !== 10n * unit || BigInt(partial) !== 2n * unit)
+    throw Error('CONFIG')
+
+  const { id: country } = await readCountry({ ...registry, program: passport }, index, at)
+  const cell = (id: number) => coordinate(id, width, height)
+  const genesis = initial.map(cell)
+  const fees = {
+    symbol: 'TVARA',
+    privateCell: Number(BigInt(full) / unit),
+    publicCell: Number(BigInt(partial) / unit),
+  }
+  async function snapshot(includeStock = true): Promise<LandSnapshot> {
+    const finalized = await head()
+    const data = (await query(
+      registry,
+      calls.Snapshot + '0' + index + owner.slice(2),
+      finalized,
+      snapshotType,
+    )) as RawSnapshot
+    const [round, deadline, wood, ore, rows, pending, last, block] = data
+    const plots = rows.map(([id, discoverer, privatePlot, elevation, wood, ore, round]) => ({
+      ...cell(id),
+      discoverer,
+      private: privatePlot,
+      elevation,
+      wood,
+      ore,
+      round,
+    }))
+    // A missing collection program must not prevent existing land exploration.
+    const stock = !includeStock
+      ? undefined
+      : await readStock(registry, index, finalized)
+          .then((raw) =>
+            resources(raw, new Map(plots.map((p) => [cellIndex(p, width, height), p]))),
+          )
+          .catch(() => undefined)
+    return {
+      stock,
+      country,
+      owner,
+      genesis,
+      width,
+      height,
+      plots,
+      round,
+      deadline,
+      block,
+      window,
+      batch,
+      fees,
+      unassigned: { wood, ore },
+      pending: pending.map(cell),
+      last: last
+        ? { round: last[0], cells: last[1].map(cell), charged: Number(BigInt(last[2]) / unit) }
+        : undefined,
+    }
+  }
+  return { snapshot, width, height, batch, full }
+}
+
 export async function openLand(
   player: PlayerSession,
   country: string,
@@ -60,71 +139,12 @@ export async function openLand(
   const { registry, head, close } = await connectDev(player, landProgram)
   const { api, owner } = registry
   try {
-    const at = await head()
-    const config = (await query(registry, calls.Config, at, configType)) as [
-      string,
-      number,
-      number,
-      string,
-      string,
-      number,
-      number,
-      number[],
-    ]
-    const [passport, width, height, full, partial, window, batch, initial] = config
-    if (passport !== program || BigInt(full) !== 10n * unit || BigInt(partial) !== 2n * unit)
-      throw Error('CONFIG')
-    if (!(await readPassport({ ...registry, program }, index, at))) throw Error('PASSPORT_REQUIRED')
-    const cell = (id: number) => coordinate(id, width, height)
-    const genesis = initial.map(cell)
-    const fees = {
-      symbol: 'TVARA',
-      privateCell: Number(BigInt(full) / unit),
-      publicCell: Number(BigInt(partial) / unit),
-    }
-    async function snapshot(): Promise<LandSnapshot> {
-      const finalized = await head()
-      const data = (await query(
-        registry,
-        calls.Snapshot + '0' + index + owner.slice(2),
-        finalized,
-        snapshotType,
-      )) as RawSnapshot
-      const [round, deadline, wood, ore, rows, pending, last, block] = data
-      const plots = rows.map(([id, discoverer, privatePlot, elevation, wood, ore, round]) => ({
-        ...cell(id),
-        discoverer,
-        private: privatePlot,
-        elevation,
-        wood,
-        ore,
-        round,
-      }))
-      // A missing collection program must not prevent existing land exploration.
-      const stock = await readStock(registry, index, finalized)
-        .then((raw) => resources(raw, new Map(plots.map((p) => [cellIndex(p, width, height), p]))))
-        .catch(() => undefined)
-      return {
-        stock,
-        country,
-        owner,
-        genesis,
-        width,
-        height,
-        plots,
-        round,
-        deadline,
-        block,
-        window,
-        batch,
-        fees,
-        unassigned: { wood, ore },
-        pending: pending.map(cell),
-        last: last
-          ? { round: last[0], cells: last[1].map(cell), charged: Number(BigInt(last[2]) / unit) }
-          : undefined,
-      }
-    }
+    if (!(await readPassport({ ...registry, program }, index, await head())))
+      throw Error('PASSPORT_REQUIRED')
+    const { snapshot, width, height, batch, full } = await landReader(
+      { registry, head, close },
+      index,
+    )
     async function prepare(
       target: string,
       payload: string,
@@ -196,7 +216,7 @@ export async function openLand(
             throw Error('STALE')
           const known = [...state.genesis, ...state.plots]
           for (const id of selected) {
-            const { x, z } = cell(id)
+            const { x, z } = coordinate(id, width, height)
             const distance = ({ x: a, z: b }: Cell) => Math.abs(x - a) + Math.abs(z - b)
             if (known.some((c) => !distance(c)) || !known.some((c) => distance(c) === 1))
               throw Error('NOT_FRONTIER')

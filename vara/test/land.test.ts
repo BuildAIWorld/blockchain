@@ -17,7 +17,7 @@ test('country grid indices are bijective, with no wrapped or fractional cells', 
 })
 test('no live land connection can be opened on public networks', async () => {
   for (const genesis of [VARA_MAINNET, VARA_TESTNET]) {
-    const player = { network: 'vara' as const, worldId: '1', genesis, address: '', expiresAt: 0 }
+    const player = { network: 'vara' as const, genesis, address: '', expiresAt: 0 }
     await assert.rejects(openLand(player, 'aurora', new WeakMap()), /DEV_ONLY/)
     await assert.rejects(openLand(player, 'other', new WeakMap()), /COUNTRY/)
   }

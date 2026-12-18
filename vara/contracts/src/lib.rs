@@ -17,9 +17,9 @@ struct Registry {
     issued: [u32; 2],
 }
 
-fn valid_profile(name: &str, avatar: u8, bio: &str) -> bool {
-    avatar < 4
-        && !name.is_empty()
+// Portrait codes are permanent. Adding artwork to the catalog must not change this ABI.
+fn valid_profile(name: &str, _avatar: u8, bio: &str) -> bool {
+    !name.is_empty()
         && name.trim() == name
         && name.chars().count() <= 32
         && bio.chars().count() <= 160
@@ -125,7 +125,8 @@ fn profile_boundaries() {
     assert!(valid_profile(&"星".repeat(32), 3, &"🌏".repeat(160)));
     assert!(!valid_profile(&"星".repeat(33), 0, ""));
     assert!(!valid_profile(" ", 0, ""));
-    assert!(!valid_profile("x", 4, ""));
+    assert!(valid_profile("x", 16, ""));
+    assert!(valid_profile("x", u8::MAX, &"星".repeat(160)));
     assert!(!valid_profile("x", 0, "a\nb"));
     assert!(!valid_profile("x", 0, &"🌏".repeat(161)));
 }

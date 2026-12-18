@@ -1,6 +1,7 @@
 import type { Signer } from '@polkadot/types/types'
 import type { PassportClient, PlayerSession, WalletConnection } from '@myaiworld/protocol'
 import { connectDev, finalize, signingAccount } from './transactions.js'
+import { receiptFor } from './passportReceipt.js'
 import { program } from './deployment.js'
 import {
   amount,
@@ -20,6 +21,13 @@ export async function openPassports(
   const { api, ws, owner } = registry
   return {
     close,
+    receipt(country, book) {
+      return receiptFor(
+        registry,
+        ids.findIndex((id) => id === country),
+        book,
+      )
+    },
     async list() {
       const at = await head()
       return Promise.all(

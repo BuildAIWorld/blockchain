@@ -8,7 +8,6 @@ import { headers } from '../sdk/headers.js'
 test('passport adapter refuses public networks and other continents before opening a socket', async () => {
   const player = {
     address: '',
-    worldId: '1',
     network: 'vara' as const,
     genesis: VARA_LOCAL,
     expiresAt: 0,
@@ -53,4 +52,52 @@ test('reconnecting a session filters by public key across wallet address formats
   })
   const wallet = await varaWallet.connect('test', VARA_LOCAL, encodeAddress(owner, 137))
   assert.deepEqual(wallet.accounts, [{ address }])
+})
+
+test('the public atlas is still restricted to the local development chain', async () => {
+  const { openAtlas } = await import('../sdk/atlas.js')
+  for (const genesis of [VARA_MAINNET, VARA_TESTNET, '']) {
+    await assert.rejects(openAtlas(genesis), /DEV_ONLY/)
+  }
+  await assert.rejects(openAtlas(VARA_LOCAL, ''), /INVALID_ADDRESS/)
+})
+
+test('native and compatible issuer codecs preserve the portrait and Unicode message', async () => {
+  const { encodeProfile, decodeProfile, legacyIssuer, messageLimit } =
+    await import('../sdk/passportCodes.js')
+  const other = '0x' + 'ff'.repeat(32)
+  for (const issuer of [legacyIssuer, other]) {
+    for (const avatar of [0, 1, 2, 3, 4, 16, 127, 255]) {
+      for (const bio of [
+        '',
+        '雪山🌄',
+        '@maw/1/04:literal',
+        '0x4142',
+        '🌏'.repeat(messageLimit(issuer)),
+      ]) {
+        const p = { name: '星', avatar, bio }
+        const wire = encodeProfile(issuer, p)
+        if (issuer === legacyIssuer) assert.ok(wire.avatar <= 3)
+        else assert.deepEqual(wire, p)
+        assert.deepEqual(decodeProfile(issuer, wire, 1800000000000), p)
+      }
+    }
+  }
+  const legacy = { name: 'A', avatar: 3, bio: '@maw/1/10:legacy' }
+  assert.deepEqual(decodeProfile(legacyIssuer, legacy, 1), legacy)
+  assert.throws(() => encodeProfile(legacyIssuer, { ...legacy, avatar: 4, bio: '🌏'.repeat(151) }))
+})
+test('fingerprint is stable across upgrades and scoped by chain, issuer, country and serial', async () => {
+  const { passportHash, legacyIssuer } = await import('../sdk/passportCodes.js')
+  const hash = passportHash(VARA_LOCAL, legacyIssuer, 0, 4)
+  assert.equal(hash, '0x35773e5558b627064da207ea55fba867c25d66eb3982b63493841cb5234f72c3')
+  for (const value of [
+    passportHash(VARA_MAINNET, legacyIssuer, 0, 4),
+    passportHash(VARA_LOCAL, VARA_MAINNET, 0, 4),
+    passportHash(VARA_LOCAL, legacyIssuer, 1, 4),
+    passportHash(VARA_LOCAL, legacyIssuer, 0, 5),
+  ])
+    assert.notEqual(value, hash)
+  for (const n of [0, -1, 0.1, 2 ** 32])
+    assert.throws(() => passportHash(VARA_LOCAL, legacyIssuer, 0, n))
 })

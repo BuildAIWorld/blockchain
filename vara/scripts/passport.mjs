@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { u8aToHex } from '@polkadot/util'
 import { onDev, submit } from './chain.mjs'
 import { price, purchasePayload, readPassport, unit } from '../dist/registry.js'
+import { receiptFor } from '../dist/passportReceipt.js'
 import { program } from '../dist/deployment.js'
 
 // Use a fresh development identity, never the player's wallet.
@@ -20,7 +21,7 @@ await onDev(async ({ api, ws, alice, aurora, solara, operator, keyring }) => {
   }
   await submit(api.tx.balances.transferKeepAlive(buyer.address, 60n * unit), alice)
   const initial = await balances()
-  const profile = { name: '雲 🌏', avatar: 2, bio: '0x4142' }
+  const profile = { name: '雲 🌏', avatar: 16, bio: '0x4142' }
   const buy = async (country, value = price, fields = profile) => {
     const payload = purchasePayload(country, fields)
     const tx = api.tx.gear.sendMessage(program, payload, 5_000_000_000, value, true)
@@ -31,11 +32,13 @@ await onDev(async ({ api, ws, alice, aurora, solara, operator, keyring }) => {
   assert.equal(await readPassport(registry, 0, await head()), undefined)
   const book = await buy(0)
   assert(book?.issuedAt && book.serial > 0)
-  assert.deepEqual(
-    { ...book, serial: 0, issuedAt: 0 },
-    { ...profile, owner: registry.owner, serial: 0, issuedAt: 0 },
-  )
-  console.log('Aurora issued and verified')
+  const { name, avatar, bio, owner } = book
+  assert.deepEqual({ name, avatar, bio, owner }, { ...profile, owner: registry.owner })
+  assert.match(book.hash, /^0x[0-9a-f]{64}$/)
+  const receipt = await receiptFor(registry, 0, book)
+  assert(receipt.height > 0)
+  assert.match(receipt.transaction, /^0x[0-9a-f]{64}$/)
+  console.log('Aurora issued and verified', receipt.height)
   const paid = await balances()
   assert.deepEqual(
     paid.slice(0, 3).map((n, i) => n - initial[i]),

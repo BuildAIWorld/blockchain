@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { blake2AsHex, blake2AsU8a } from '@polkadot/util-crypto'
 import { hexToU8a, u8aConcat, u8aToHex } from '@polkadot/util'
 import { onDev, submit } from './chain.mjs'
+import { legacyIssuer } from '../dist/passportCodes.js'
 import { headers } from '../dist/headers.js'
 import { stockType } from '../dist/gather.js'
 import { gatherHeaders } from '../dist/gatherHeaders.js'
@@ -29,11 +30,16 @@ await onDev(async ({ api, ws, alice, aurora, solara, operator }) => {
     return program
   }
   const accounts = [aurora.publicKey, solara.publicKey, operator.publicKey]
-  const program = await deploy(
-    'contracts/target/wasm32v1-none/release/world_passport.wasm',
-    Buffer.from('MyAIWorld/Passport/1'),
-    u8aToHex(u8aConcat(hexToU8a(headers.New), ...accounts)),
-  )
+  // Never switch an existing DEV world away from its original authority.
+  const existing = (await api.query.gearProgram.programStorage(legacyIssuer)).isSome
+  if (existing) console.log('Reusing the original DEV issuer and its linked land records')
+  const program = existing
+    ? legacyIssuer
+    : await deploy(
+        'contracts/target/wasm32v1-none/release/world_passport.wasm',
+        Buffer.from('MyAIWorld/Passport/1'),
+        u8aToHex(u8aConcat(hexToU8a(headers.New), ...accounts)),
+      )
   for (const [index, treasury] of [aurora, solara].entries()) {
     const country = await readCountry({ api, ws, program, owner }, index, await at())
     if (

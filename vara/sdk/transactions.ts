@@ -47,9 +47,17 @@ async function finalize(
   }
 }
 
-export async function connectDev(player: PlayerSession, program: string) {
+export function connectDev(player: PlayerSession, program: string) {
+  return connectReader({ ...player, address: player.address ?? '' }, program)
+}
+export async function connectReader(
+  player: Pick<PlayerSession, 'network' | 'genesis'> & { address?: string },
+  program: string,
+) {
   if (player.network !== 'vara' || player.genesis !== VARA_LOCAL) throw Error('DEV_ONLY')
-  const owner = key(player.address)
+  if (player.address === '') throw Error('INVALID_ADDRESS')
+  // Public reads supply a zero origin to Gear. Never expose it as a player.
+  const owner = player.address === undefined ? '0x' + '00'.repeat(32) : key(player.address)
   const ws = new WsProvider('ws://127.0.0.1:9944', false)
   try {
     await ws.connect()

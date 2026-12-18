@@ -19,6 +19,10 @@ declare global {
 const signers = new WeakMap<WalletConnection, Signer>()
 
 export const varaWallet: WalletAdapter = {
+  async atlas(genesis, address) {
+    const { openAtlas } = await import('./atlas.js')
+    return openAtlas(genesis, address)
+  },
   async land(player, country) {
     const { openLand } = await import('./land.js')
     return openLand(player, country, signers)
