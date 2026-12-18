@@ -29,7 +29,9 @@
     "contract": "node scripts/contract.mjs",
     "deploy": "npm run contract && npm run build && node --env-file-if-exists=../../.env scripts/deploy.mjs && npm run build",
     "passport": "npm run build && node --env-file-if-exists=../../.env scripts/passport.mjs",
-    "fund": "npm run build && node --env-file-if-exists=../../.env scripts/fund.mjs"
+    "fund": "npm run build && node --env-file-if-exists=../../.env scripts/fund.mjs",
+    "land": "npm run build && node --env-file-if-exists=../../.env scripts/land.mjs",
+    "expire": "npm run build && node --env-file-if-exists=../../.env scripts/expire.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

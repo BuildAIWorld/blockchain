@@ -8,12 +8,17 @@ if (existsSync(local + '/bin/cargo')) {
   process.env.RUSTUP_HOME = resolve('.local/rustup')
   process.env.PATH = local + '/bin:' + process.env.PATH
 }
-function cargo(...args) {
+function cargo(cwd, ...args) {
   return execFileSync('cargo', [...args, '--locked'], {
-    cwd: 'contracts',
+    cwd,
     stdio: ['ignore', 'pipe', 'inherit'],
   })
 }
-process.stdout.write(cargo('test'))
-cargo('build', '--release', '--target', 'wasm32v1-none')
-writeFileSync('sdk/headers.ts', cargo('run', '--example', 'headers'))
+for (const [cwd, filename] of [
+  ['contracts', 'headers'],
+  ['contracts/land', 'landHeaders'],
+]) {
+  process.stdout.write(cargo(cwd, 'test'))
+  cargo(cwd, 'build', '--release', '--target', 'wasm32v1-none')
+  writeFileSync('sdk/' + filename + '.ts', cargo(cwd, 'run', '--example', 'headers'))
+}
