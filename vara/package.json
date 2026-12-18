@@ -1,14 +1,36 @@
 {
-  "name": "@myaiworld/chain",
+  "name": "@myaiworld/vara",
   "private": true,
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./wallet": {
+      "types": "./dist/wallet.d.ts",
+      "import": "./dist/wallet.js"
+    },
+    "./runtime": "./scripts/runtime.mjs"
   },
   "dependencies": {
-    "@myaiworld/protocol": "*"
-  }
+    "@myaiworld/protocol": "0.2.0",
+    "@polkadot/util-crypto": "14.0.3"
+  },
+  "version": "0.2.0",
+  "scripts": {
+    "build": "tsc -b",
+    "install:node": "node scripts/gear.mjs",
+    "node": "npm run build && node scripts/runtime.mjs node",
+    "smoke": "npm run build && node scripts/runtime.mjs smoke"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3",
+    "@polkadot/api": "17.0.2"
+  },
+  "files": [
+    "dist",
+    "scripts"
+  ]
 }

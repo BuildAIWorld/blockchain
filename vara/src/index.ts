@@ -1,13 +1,9 @@
-import type { Network, NetworkStatus } from '@myaiworld/protocol'
+import type { ChainReader, NetworkStatus } from '@myaiworld/protocol'
 
 import { varaConfig } from './config.js'
 export * from './config.js'
 
-/** No signer, account storage, arbitrary RPC proxy or transaction methods. */
-export interface ChainReader {
-  readonly network: Network
-  status(): Promise<NetworkStatus>
-}
+export { varaIdentity } from './identity.js'
 
 const hash = /^0x[a-f0-9]{64}$/i
 
