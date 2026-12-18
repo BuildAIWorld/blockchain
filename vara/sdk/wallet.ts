@@ -74,3 +74,13 @@ export const varaWallet: WalletAdapter = {
     return connection
   },
 }
+
+export type { GenesisClient, GenesisSnapshot, Action as GenesisAction } from './genesis.js'
+export async function openWilderness(
+  genesis: string,
+  player?: import('@myaiworld/protocol').PlayerSession,
+) {
+  const { openGenesis } = await import('./genesis.js')
+  return openGenesis(genesis, player, signers)
+}
+export { worldPoint, worldId, openFrontier } from './worldGrid.js'

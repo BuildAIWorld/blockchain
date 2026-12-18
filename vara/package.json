@@ -27,6 +27,8 @@
     "node": "npm run build && node node/runtime.mjs node",
     "smoke": "npm run build && node node/runtime.mjs smoke",
     "contract": "node scripts/contract.mjs",
+    "genesis": "node scripts/contract.mjs --genesis && npm run build && node --env-file-if-exists=../../.env scripts/genesis.mjs && npm run build",
+    "genesis:test": "node scripts/contract.mjs --genesis && npm run build && node --env-file-if-exists=../../.env scripts/genesis.mjs --smoke",
     "deploy": "npm run contract && npm run build && node --env-file-if-exists=../../.env scripts/deploy.mjs && npm run build",
     "passport": "npm run build && node --env-file-if-exists=../../.env scripts/passport.mjs",
     "fund": "npm run build && node --env-file-if-exists=../../.env scripts/fund.mjs",

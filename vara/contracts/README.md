@@ -1,4 +1,10 @@
-# Vara 国家与护照合约
+# Vara 合约目录
+
+当前 `/vara` 从无主之地开始。开发只需 [world-genesis](genesis/README.md)，在仓库根目录运行 `npm run vara:genesis`。探索、买地和采集共用该实例，不要求护照。下一版文件计划、资金流及建国顺序见[合约重构设计](../../../docs/development/vara-contracts.md)。
+
+旧版程序包括本目录根包的护照、[国别土地](land/README.md)和[采集](gather/src/lib.rs)。保留用于旧地址回归。以下两国初始化及分账只适用于旧程序。
+
+## 旧版国家与护照合约
 
 [运行步骤](../../../docs/development/vara.md) · [Rust 源码](src/lib.rs) · [SCALE 编解码](../sdk/registry.ts) · [链上回归](../scripts/passport.mjs)
 
