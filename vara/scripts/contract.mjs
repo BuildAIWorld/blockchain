@@ -17,6 +17,7 @@ function cargo(cwd, ...args) {
 for (const [cwd, filename] of [
   ['contracts', 'headers'],
   ['contracts/land', 'landHeaders'],
+  ['contracts/gather', 'gatherHeaders'],
 ]) {
   process.stdout.write(cargo(cwd, 'test'))
   cargo(cwd, 'build', '--release', '--target', 'wasm32v1-none')

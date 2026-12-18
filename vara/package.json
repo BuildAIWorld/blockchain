@@ -31,6 +31,7 @@
     "passport": "npm run build && node --env-file-if-exists=../../.env scripts/passport.mjs",
     "fund": "npm run build && node --env-file-if-exists=../../.env scripts/fund.mjs",
     "land": "npm run build && node --env-file-if-exists=../../.env scripts/land.mjs",
+    "gather": "npm run build && node --env-file-if-exists=../../.env scripts/gather.mjs",
     "expire": "npm run build && node --env-file-if-exists=../../.env scripts/expire.mjs"
   },
   "devDependencies": {

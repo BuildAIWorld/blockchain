@@ -3,11 +3,13 @@ import { u8aToHex } from '@polkadot/util'
 import type {
   Cell,
   LandClient,
+  LandQuote,
   LandSnapshot,
   PlayerSession,
   WalletConnection,
 } from '@myaiworld/protocol'
-import { landProgram, program } from './deployment.js'
+import { distribution, gatherCall, readStock, resources } from './gather.js'
+import { gatherProgram, landProgram, program } from './deployment.js'
 import { landHeaders as calls } from './landHeaders.js'
 import { ids, query, amount, readPassport, unit } from './registry.js'
 import { connectDev, finalize, signingAccount } from './transactions.js'
@@ -81,10 +83,11 @@ export async function openLand(
       publicCell: Number(BigInt(partial) / unit),
     }
     async function snapshot(): Promise<LandSnapshot> {
+      const finalized = await head()
       const data = (await query(
         registry,
         calls.Snapshot + '0' + index + owner.slice(2),
-        await head(),
+        finalized,
         snapshotType,
       )) as RawSnapshot
       const [round, deadline, wood, ore, rows, pending, last, block] = data
@@ -97,7 +100,12 @@ export async function openLand(
         ore,
         round,
       }))
+      // A missing collection program must not prevent existing land exploration.
+      const stock = await readStock(registry, index, finalized)
+        .then((raw) => resources(raw, new Map(plots.map((p) => [cellIndex(p, width, height), p]))))
+        .catch(() => undefined)
       return {
+        stock,
         country,
         owner,
         genesis,
@@ -117,8 +125,61 @@ export async function openLand(
           : undefined,
       }
     }
+    async function prepare(
+      target: string,
+      payload: string,
+      gas: number,
+      value: bigint,
+      check: () => Promise<unknown>,
+      confirmed: () => Promise<boolean>,
+    ): Promise<LandQuote> {
+      const tx = api.tx.gear!.sendMessage!(target, payload, gas, value, true)
+      const rate = api.consts.gearBank!.gasMultiplier!.toJSON() as { valuePerGas: number }
+      const fee =
+        (await tx.paymentInfo(player.address)).partialFee.toBigInt() +
+        BigInt(gas) * BigInt(rate.valuePerGas)
+      const balance = await api.derive.balances.all(player.address)
+      const canPay =
+        balance.availableBalance.toBigInt() >=
+        value + fee + BigInt(api.consts.balances!.existentialDeposit!.toString())
+      let used = false
+      return {
+        canPay,
+        networkReserve: amount(fee),
+        async submit(wallet, submitted) {
+          const { account, signer } = signingAccount(wallet, signers, owner)
+          if (used || !canPay) throw Error('STALE')
+          used = true
+          await check()
+          if (player.expiresAt <= Date.now() || !api.isConnected) throw Error('STALE')
+          await finalize(target, tx, account.address, signer, submitted)
+          for (let n = 0; n < 8; n++) {
+            if (await confirmed()) return
+            await new Promise((resolve) => setTimeout(resolve, 1500))
+          }
+          throw Error('UNCONFIRMED')
+        },
+      }
+    }
     return {
       close,
+      async gather(site, action, n) {
+        const { x, z, version } = site
+        const id = cellIndex({ x, z }, width, height)
+        async function check() {
+          const state = await snapshot()
+          const current = state.stock?.sites.find((p) => p.x === x && p.z === z)
+          if (!current || current.version !== version) throw Error('STALE')
+          return distribution(current, owner, action, n)
+        }
+        const split = await check()
+        const { receipt, payload } = gatherCall(registry, index, id, version, action, n)
+        const quote = await prepare(gatherProgram, payload, 18_000_000_000, 0n, check, async () => {
+          const last = (await readStock(registry, index, await head()))[3]
+          return !!last && receipt.every((v, i) => v === last[i])
+        })
+        return { ...quote, ...split }
+      },
       snapshot,
       async quote(round, cells) {
         const selected = [...new Set(cells.map((c) => cellIndex(c, width, height)))].sort(
@@ -147,44 +208,19 @@ export async function openLand(
           u8aToHex(api.createType('(u8,u32,Vec<u16>)', [index, round, selected]).toU8a()).slice(2)
         const value = BigInt(full) * BigInt(selected.length)
         // Constant gas budget covers the asynchronous passport check and scheduled settlement.
-        const tx = api.tx.gear!.sendMessage!(landProgram, payload, gasReserve, value, true)
-        const rate = api.consts.gearBank!.gasMultiplier!.toJSON() as { valuePerGas: number }
-        const fee =
-          (await tx.paymentInfo(player.address)).partialFee.toBigInt() +
-          BigInt(gasReserve) * BigInt(rate.valuePerGas)
-        const balance = await api.derive.balances.all(player.address)
-        const canPay =
-          balance.availableBalance.toBigInt() >=
-          value + fee + BigInt(api.consts.balances!.existentialDeposit!.toString())
-        let used = false
-        return {
-          canPay,
-          networkReserve: amount(fee),
-          async submit(wallet, submitted) {
-            const { account, signer } = signingAccount(wallet, signers, owner)
-            if (used || !canPay) throw Error('STALE')
-            used = true
-            await check()
-            if (player.expiresAt <= Date.now() || !api.isConnected) throw Error('STALE')
-            await finalize(landProgram, tx, account.address, signer, submitted)
-            for (let n = 0; n < 8; n++) {
-              const state = await snapshot()
-              const accepted =
-                state.round === round
-                  ? state.pending
-                  : state.last?.round === round
-                    ? state.last.cells
-                    : []
-              if (
-                accepted.length === selected.length &&
-                accepted.every((c, i) => cellIndex(c, width, height) === selected[i])
-              )
-                return
-              await new Promise((resolve) => setTimeout(resolve, 1500))
-            }
-            throw Error('UNCONFIRMED')
-          },
-        }
+        return prepare(landProgram, payload, gasReserve, value, check, async () => {
+          const state = await snapshot()
+          const accepted =
+            state.round === round
+              ? state.pending
+              : state.last?.round === round
+                ? state.last.cells
+                : []
+          return (
+            accepted.length === selected.length &&
+            accepted.every((c, i) => cellIndex(c, width, height) === selected[i])
+          )
+        })
       },
     }
   } catch (e) {
