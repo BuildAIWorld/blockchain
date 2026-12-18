@@ -6,3 +6,6 @@ dist/
 .env.*
 !.env.example
 mnemonic-seed.txt*
+
+/target/
+/contracts/target/

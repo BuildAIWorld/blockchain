@@ -7,7 +7,7 @@ import {
   sr25519PairFromSeed,
   sr25519Sign,
 } from '@polkadot/util-crypto'
-import { varaIdentity, VARA_LOCAL } from '../src/index.js'
+import { varaIdentity, VARA_LOCAL } from '../sdk/index.js'
 
 test('Vara maps SS58 aliases to one account and verifies raw and wrapped messages', async () => {
   await cryptoWaitReady()

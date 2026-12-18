@@ -10,8 +10,8 @@
     "verbatimModuleSyntax": true,
     "types": ["node"],
     "forceConsistentCasingInFileNames": true,
-    "rootDir": "src",
+    "rootDir": "sdk",
     "outDir": "dist"
   },
-  "include": ["src"]
+  "include": ["sdk"]
 }

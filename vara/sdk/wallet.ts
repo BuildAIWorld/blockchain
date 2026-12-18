@@ -1,0 +1,68 @@
+import type { Signer } from '@polkadot/types/types'
+import type { WalletAdapter, WalletAccount, WalletConnection } from '@myaiworld/protocol'
+
+interface Extension {
+  enable(app: string): Promise<{
+    accounts: {
+      get(): Promise<WalletAccount[]>
+      subscribe?(notify: (accounts: WalletAccount[]) => void): () => void
+    }
+    signer?: Signer
+  }>
+}
+declare global {
+  interface Window {
+    injectedWeb3?: Record<string, Extension>
+  }
+}
+
+const signers = new WeakMap<WalletConnection, Signer>()
+
+export const varaWallet: WalletAdapter = {
+  async passports(player) {
+    const { openPassports } = await import('./passport.js')
+    return openPassports(player, signers)
+  },
+  names: () => Object.keys(window.injectedWeb3 ?? {}),
+  async connect(name, genesis, expectedAddress) {
+    const source = window.injectedWeb3?.[name]
+    if (!source) throw Error('WALLET_UNAVAILABLE')
+    const { accounts, signer } = await source.enable('MyAIWorld')
+    // Restored sessions may reconnect through a different SS58 display prefix.
+    const decode = expectedAddress
+      ? (await import('@polkadot/util-crypto')).decodeAddress
+      : undefined
+    const expected = decode && expectedAddress ? decode(expectedAddress) : undefined
+    function matches(address: string) {
+      if (!decode || !expected) return true
+      try {
+        const key = decode(address)
+        return key.length === expected.length && expected.every((byte, i) => byte === key[i])
+      } catch {
+        return false
+      }
+    }
+    const compatible = (list: WalletAccount[]) =>
+      list.filter(
+        (a) => a.address && (!a.genesisHash || a.genesisHash === genesis) && matches(a.address),
+      )
+    const connection: WalletConnection = {
+      accounts: compatible(await accounts.get()),
+      subscribe: accounts.subscribe
+        ? (notify) => accounts.subscribe!((list) => notify(compatible(list)))
+        : undefined,
+      async sign(address, message) {
+        if (!signer?.signRaw) throw Error('SIGNING_UNAVAILABLE')
+        const data =
+          '0x' +
+          Array.from(new TextEncoder().encode(message), (b) =>
+            b.toString(16).padStart(2, '0'),
+          ).join('')
+        const { signature } = await signer.signRaw({ address, data, type: 'bytes' })
+        return signature
+      },
+    }
+    if (signer) signers.set(connection, signer)
+    return connection
+  },
+}

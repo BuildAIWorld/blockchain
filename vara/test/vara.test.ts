@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { VaraReader, varaConfig, VARA_MAINNET, VARA_LOCAL, VARA_TESTNET } from '../src/index.js'
+import { VaraReader, varaConfig, VARA_MAINNET, VARA_LOCAL, VARA_TESTNET } from '../sdk/index.js'
 
 const head = '0x' + 'a'.repeat(64)
 const fixture: Record<string, unknown> = {

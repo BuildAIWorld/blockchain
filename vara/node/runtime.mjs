@@ -6,7 +6,7 @@ import { VaraReader, varaConfig } from '@myaiworld/vara'
 import { installGear, args } from './gear.mjs'
 
 export async function runWithNetwork(task, [network, ...extra], commands = {}) {
-  const smoke = fileURLToPath(new URL('./vara-local.mjs', import.meta.url))
+  const smoke = fileURLToPath(new URL('../scripts/vara-local.mjs', import.meta.url))
   commands = { ...commands, smoke: [process.execPath, smoke] }
   let node,
     app,
