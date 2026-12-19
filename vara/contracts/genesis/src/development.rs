@@ -1,11 +1,10 @@
 use super::*;
 impl Matrix {
-    pub fn prepare(&mut self, who: ActorId, id: Id) -> bool {
+    pub fn prepare(&mut self, who: TokenId, id: Id) -> bool {
         let Some(p) = self.plots.get_mut(&id) else {
             return false;
         };
-        if who == ActorId::zero() || p.owner != who || p.prepared || !(1..=3).contains(&p.elevation)
-        {
+        if who == 0 || p.owner != who || p.prepared || !(1..=3).contains(&p.elevation) {
             return false;
         }
         let Some(stock) = self.inventory.get_mut(&who) else {

@@ -15,6 +15,8 @@ test('Vara maps SS58 aliases to one account and verifies raw and wrapped message
   const id = varaIdentity(VARA_LOCAL)
   const address = id.normalize(encodeAddress(pair.publicKey, 42))
   assert.equal(address, encodeAddress(pair.publicKey, 137))
+  assert.equal(id.normalize('0x' + Buffer.from(pair.publicKey).toString('hex')), address)
+  assert.throws(() => id.normalize('0x' + 'aa'.repeat(20)))
   assert.throws(() => id.normalize('invalid'))
   const message = 'MyAIWorld | login'
   for (const raw of [message, '<Bytes>' + message + '</Bytes>']) {

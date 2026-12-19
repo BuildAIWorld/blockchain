@@ -2,7 +2,14 @@
 mod development;
 mod exploration;
 mod grid;
+#[path = "../../identity_fee.rs"]
+mod identity_fee;
+use identity_fee::IDENTITY_FEE;
+mod migration;
 mod receipts;
+mod residents;
+mod transfers;
+type TokenId = u64;
 mod resources;
 #[cfg(test)]
 mod tests;
@@ -20,17 +27,26 @@ use sails_rs::{
 };
 
 pub struct Genesis {
+    birth: ActorId,
+    seal: [u8; 16],
     state: cell::RefCell<Matrix>,
     developer: ActorId,
 }
 #[program]
 impl Genesis {
-    pub fn new(developer: ActorId) -> Self {
+    pub fn new(developer: ActorId, birth: ActorId, seal: [u8; 16], snapshot: Vec<u8>) -> Self {
+        assert_ne!(birth, ActorId::zero());
         assert_ne!(developer, ActorId::zero());
         let (seed, _) = exec::random(exec::program_id().into()).expect("genesis seed");
         Self {
-            state: cell::RefCell::new(Matrix::create(seed)),
+            state: cell::RefCell::new(if snapshot.is_empty() {
+                Matrix::create(seed)
+            } else {
+                Matrix::from_dev_snapshot(&snapshot)
+            }),
             developer,
+            birth,
+            seal,
         }
     }
     pub fn wilderness(&self) -> Wilderness<'_> {
@@ -43,20 +59,205 @@ fn pay(to: ActorId, value: u128) {
         msg::send_bytes_with_gas(to, [], 0, value).expect("payment");
     }
 }
-fn schedule(round: u32) {
+fn split_identity_fee(world: &Genesis) {
+    pay(world.developer, IDENTITY_FEE / 2);
+    msg::send_bytes_with_gas(world.birth, world.seal, 5_000_000_000, IDENTITY_FEE / 2)
+        .expect("seal identity fee");
+}
+fn schedule(method: &str, args: impl Encode, gas: u64, delay: u32) {
     let entry = Wilderness::METHODS
         .iter()
-        .find(|m| m.name == "Settle")
+        .find(|m| m.name == method)
         .unwrap()
         .entry_id;
     let mut payload =
         SailsMessageHeader::v1(Genesis::SERVICES[0].1.interface_id(), entry, 0).to_bytes();
-    round.encode_to(&mut payload);
-    msg::send_bytes_with_gas_delayed(exec::program_id(), payload, 22_000_000_000, 0, WINDOW)
-        .expect("schedule");
+    args.encode_to(&mut payload);
+    msg::send_bytes_with_gas_delayed(exec::program_id(), payload, gas, 0, delay).expect("schedule");
 }
 #[service]
 impl Wilderness<'_> {
+    #[export]
+    pub fn census(&self) -> (ActorId, u64, u64, u16) {
+        let s = self.0.state.borrow();
+        (self.0.birth, s.people.records.len() as u64, s.habitable, 5)
+    }
+    #[export]
+    pub fn birth_rules(&self) -> (u128, Vec<u64>) {
+        (IDENTITY_FEE, self.0.state.borrow().people.origins.to_vec())
+    }
+    #[export]
+    pub fn resident(
+        &self,
+        who: ActorId,
+    ) -> Option<(u64, Id, u32, u64, MessageId, String, u32, u8)> {
+        let s = self.0.state.borrow();
+        s.people
+            .records
+            .get(&s.people.token(who))
+            .map(|(_, r)| r.clone())
+    }
+    #[export]
+    pub fn account(&self, serial: u64) -> Option<ActorId> {
+        self.0.state.borrow().people.serials.get(&serial).copied()
+    }
+    #[export]
+    pub fn owner_of(&self, token: u64) -> ActorId {
+        self.0.state.borrow().people.holder(token)
+    }
+    #[export]
+    pub fn balance_of(&self, who: ActorId) -> u64 {
+        (self.0.state.borrow().people.token(who) != 0) as u64
+    }
+    #[export]
+    pub fn token_of(&self, who: ActorId) -> u64 {
+        self.0.state.borrow().people.token(who)
+    }
+    #[export]
+    pub fn token_metadata(
+        &self,
+        token: u64,
+    ) -> Option<(
+        ActorId,
+        ActorId,
+        ActorId,
+        (u64, Id, u32, u64, MessageId, String, u32, u8),
+    )> {
+        let s = self.0.state.borrow();
+        let (signer, record) = s.people.records.get(&token)?;
+        let (source, birth) = match s.people.legacy {
+            Some((world, program, count)) if token <= count => (world, program),
+            _ => (exec::program_id(), self.0.birth),
+        };
+        Some((*signer, source, birth, record.clone()))
+    }
+    #[export]
+    pub fn handovers(
+        &self,
+        who: ActorId,
+    ) -> (
+        u64,
+        bool,
+        Option<(u64, ActorId, ActorId, u64, u32)>,
+        Vec<(u64, ActorId, ActorId, u64, u32)>,
+        u32,
+    ) {
+        let s = self.0.state.borrow();
+        let p = &s.people;
+        let now = exec::block_height();
+        let h = &p.handovers;
+        (
+            h.history.len() as u64,
+            p.minted.contains_key(&who),
+            h.active(p.token(who), now),
+            h.inbox(who, now),
+            transfers::TTL,
+        )
+    }
+    #[export]
+    pub fn transfer_at(&self, index: u64) -> Option<(u64, ActorId, ActorId, u32, MessageId)> {
+        self.0
+            .state
+            .borrow()
+            .people
+            .handovers
+            .history
+            .get(&index)
+            .copied()
+    }
+    #[export]
+    pub fn handover(
+        &mut self,
+        nonce: u128,
+        action: u8,
+        token: u64,
+        target: ActorId,
+        ticket: u64,
+    ) -> CommandReply<bool> {
+        let mut s = self.0.state.borrow_mut();
+        let sender = msg::source();
+        let now = exec::block_height();
+        let value = msg::value();
+        if nonce == 0 || !(7..=10).contains(&action) || s.receipts.contains_key(&(sender, nonce)) {
+            return CommandReply::new(false).with_value(value);
+        }
+        // A late timer must never refund a replacement offer or strand its predecessor.
+        if action == transfers::OFFER {
+            if let Some(payer) = s.expire_offer(token, None, now) {
+                pay(payer, IDENTITY_FEE);
+            }
+        }
+        let outcome = s.handover_request(
+            (sender, nonce),
+            action,
+            token,
+            target,
+            ticket,
+            now,
+            msg::id(),
+            value,
+        );
+        match outcome {
+            transfers::Result::Rejected => return CommandReply::new(false).with_value(value),
+            transfers::Result::Held(number) => schedule(
+                "ExpireOffer",
+                (token, number),
+                9_000_000_000,
+                transfers::TTL,
+            ),
+            transfers::Result::Paid => split_identity_fee(self.0),
+            transfers::Result::Refund(payer) => pay(payer, IDENTITY_FEE),
+        }
+        CommandReply::new(true)
+    }
+    #[export]
+    pub fn handover_fee(&self) -> u128 {
+        IDENTITY_FEE
+    }
+    // The delayed self-message and public fallback use the same idempotent path.
+    #[export]
+    pub fn expire_offer(&mut self, token: u64, ticket: u64) -> bool {
+        let mut s = self.0.state.borrow_mut();
+        if let Some(payer) = s.expire_offer(token, Some(ticket), exec::block_height()) {
+            pay(payer, IDENTITY_FEE);
+            return true;
+        }
+        false
+    }
+    #[export]
+    pub fn enroll(
+        &mut self,
+        who: ActorId,
+        message: MessageId,
+        nonce: u128,
+        tile: Id,
+        name: String,
+        model: u32,
+        gender: u8,
+    ) -> bool {
+        assert_eq!(msg::source(), self.0.birth);
+        assert_eq!(msg::value(), IDENTITY_FEE);
+        let enrolled = self.0.state.borrow_mut().enroll(
+            who,
+            nonce,
+            (
+                0,
+                tile,
+                exec::block_height(),
+                exec::block_timestamp(),
+                message,
+                name,
+                model,
+                gender,
+            ),
+        );
+        if enrolled {
+            split_identity_fee(self.0);
+        } else {
+            pay(who, IDENTITY_FEE);
+        }
+        enrolled
+    }
     #[export]
     pub fn config(&self) -> (u32, u64, Vec<Id>, u128, u128, u32, u32, u8, ActorId) {
         (
@@ -90,11 +291,14 @@ impl Wilderness<'_> {
             exec::block_height(),
             s.round,
             s.deadline,
-            s.plots.len() as u64,
+            s.grid.revealed,
             s.burn,
             s.sales,
-            s.pending.get(&who).cloned().unwrap_or_default(),
-            s.last.get(&who).cloned(),
+            s.pending
+                .get(&s.people.token(who))
+                .cloned()
+                .unwrap_or_default(),
+            s.last.get(&s.people.token(who)).cloned(),
         )
     }
     #[export]
@@ -122,8 +326,8 @@ impl Wilderness<'_> {
             .map(|(&id, p)| {
                 (
                     id,
-                    p.discoverer,
-                    p.owner,
+                    s.people.holder(p.discoverer),
+                    s.people.holder(p.owner),
                     p.sale,
                     p.elevation,
                     p.wood,
@@ -142,7 +346,11 @@ impl Wilderness<'_> {
     #[export]
     pub fn inventory(&self, who: ActorId) -> (u64, u64, u64) {
         let s = self.0.state.borrow();
-        let [wood, ore] = s.inventory.get(&who).copied().unwrap_or_default();
+        let [wood, ore] = s
+            .inventory
+            .get(&s.people.token(who))
+            .copied()
+            .unwrap_or_default();
         (s.harvests, wood, ore)
     }
     #[export]
@@ -175,31 +383,38 @@ impl Wilderness<'_> {
     pub fn harvest(
         &mut self,
         nonce: u128,
+        token: u64,
         id: Id,
         kind: u8,
         remaining: u32,
         n: u32,
     ) -> CommandReply<bool> {
-        execute(self.0, nonce, 3, vec![id], 0, |s, who, _| {
+        execute(self.0, nonce, token, 3, vec![id], 0, |s, who, _| {
             s.harvest(who, id, kind, remaining, n)
         })
     }
     #[export]
-    pub fn prepare_land(&mut self, nonce: u128, id: Id) -> CommandReply<bool> {
-        execute(self.0, nonce, 4, vec![id], 0, |s, who, _| {
+    pub fn prepare_land(&mut self, nonce: u128, token: u64, id: Id) -> CommandReply<bool> {
+        execute(self.0, nonce, token, 4, vec![id], 0, |s, who, _| {
             s.prepare(who, id)
         })
     }
     #[export]
-    pub fn register(&mut self, nonce: u128, round: u32, ids: Vec<Id>) -> CommandReply<bool> {
-        execute(self.0, nonce, 1, ids, FEE, |s, who, ids| {
+    pub fn register(
+        &mut self,
+        nonce: u128,
+        token: u64,
+        round: u32,
+        ids: Vec<Id>,
+    ) -> CommandReply<bool> {
+        execute(self.0, nonce, token, 1, ids, FEE, |s, who, ids| {
             let now = exec::block_height();
             let accepted = s.accept(who, round, now, ids.to_vec());
             if accepted.len() != ids.len() {
                 return false;
             }
             if s.pending.is_empty() {
-                schedule(round);
+                schedule("Settle", round, 22_000_000_000, WINDOW);
                 s.deadline = now + WINDOW;
             }
             s.pending.insert(who, accepted);
@@ -221,17 +436,17 @@ impl Wilderness<'_> {
         let (seed, h) = exec::random(subject).expect("round seed");
         let (_, refunds) = s.settle(seed, h, now);
         for (who, value) in refunds {
-            pay(who, value)
+            pay(s.people.serials[&who], value)
         }
     }
     #[export]
     pub fn expire(&mut self, nonce: u128, round: u32) -> CommandReply<bool> {
-        execute(self.0, nonce, 5, vec![], 0, |s, _, _| {
+        execute(self.0, nonce, 0, 5, vec![], 0, |s, _, _| {
             if s.round != round || s.deadline == 0 || exec::block_height() < s.deadline + WINDOW {
                 return false;
             }
             for (who, ids) in mem::take(&mut s.pending) {
-                pay(who, FEE * ids.len() as u128);
+                pay(s.people.serials[&who], FEE * ids.len() as u128);
                 s.resolve(who, &ids, 0, true);
                 s.last.insert(who, (round, ids, 0));
             }
@@ -241,8 +456,8 @@ impl Wilderness<'_> {
         })
     }
     #[export]
-    pub fn buy(&mut self, nonce: u128, ids: Vec<Id>) -> CommandReply<bool> {
-        execute(self.0, nonce, 2, ids, PRICE, |s, who, ids| {
+    pub fn buy(&mut self, nonce: u128, token: u64, ids: Vec<Id>) -> CommandReply<bool> {
+        execute(self.0, nonce, token, 2, ids, PRICE, |s, who, ids| {
             s.buy(who, ids, exec::block_height())
         })
     }
@@ -251,10 +466,11 @@ impl Wilderness<'_> {
 fn execute(
     world: &Genesis,
     nonce: u128,
+    token: u64,
     action: u8,
     ids: Vec<Id>,
     unit: u128,
-    apply: impl FnOnce(&mut Matrix, ActorId, &[Id]) -> bool,
+    apply: impl FnOnce(&mut Matrix, TokenId, &[Id]) -> bool,
 ) -> CommandReply<bool> {
     let who = msg::source();
     let mut s = world.state.borrow_mut();
@@ -267,7 +483,9 @@ fn execute(
     {
         return CommandReply::new(false).with_value(value);
     }
-    let ok = value == unit * ids.len() as u128 && apply(&mut s, who, &ids);
+    let ok = value == unit * ids.len() as u128
+        && (action == 5 || s.people.playable(who, token, exec::block_height()))
+        && apply(&mut s, token, &ids);
     if ok && action == 2 {
         pay(world.developer, value / 2);
     }

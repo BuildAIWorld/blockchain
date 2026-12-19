@@ -36,6 +36,8 @@ export const varaWallet: WalletAdapter = {
     const source = window.injectedWeb3?.[name]
     if (!source) throw Error('WALLET_UNAVAILABLE')
     const { accounts, signer } = await source.enable('MyAIWorld')
+    if (!signer?.signPayload || (!expectedAddress && !signer.signRaw))
+      throw Error('SIGNING_UNAVAILABLE')
     // Restored sessions may reconnect through a different SS58 display prefix.
     const decode = expectedAddress
       ? (await import('@polkadot/util-crypto')).decodeAddress
@@ -75,7 +77,12 @@ export const varaWallet: WalletAdapter = {
   },
 }
 
-export type { GenesisClient, GenesisSnapshot, Action as GenesisAction } from './genesis.js'
+export type {
+  Handover,
+  GenesisClient,
+  GenesisSnapshot,
+  Action as GenesisAction,
+} from './genesis.js'
 export async function openWilderness(
   genesis: string,
   player?: import('@myaiworld/protocol').PlayerSession,
@@ -84,3 +91,4 @@ export async function openWilderness(
   return openGenesis(genesis, player, signers)
 }
 export { worldPoint, worldId, openFrontier } from './worldGrid.js'
+export { isBirthplace, validBirth, type Appearance } from './birth.js'

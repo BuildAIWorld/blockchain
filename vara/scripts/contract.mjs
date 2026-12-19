@@ -15,12 +15,14 @@ function cargo(cwd, ...args) {
   })
 }
 for (const [cwd, filename] of [
+  ['contracts/birth', 'birthHeaders'],
   ['contracts/genesis', 'genesisHeaders'],
   ['contracts', 'headers'],
   ['contracts/land', 'landHeaders'],
   ['contracts/gather', 'gatherHeaders'],
 ]) {
-  if (process.argv.includes('--genesis') && filename !== 'genesisHeaders') continue
+  if (process.argv.includes('--genesis') && !['birthHeaders', 'genesisHeaders'].includes(filename))
+    continue
   process.stdout.write(cargo(cwd, 'test'))
   cargo(cwd, 'build', '--release', '--target', 'wasm32v1-none')
   writeFileSync('sdk/' + filename + '.ts', cargo(cwd, 'run', '--example', 'headers'))

@@ -12,3 +12,4 @@ mnemonic-seed.txt*
 /contracts/land/target/
 /contracts/gather/target/
 /contracts/genesis/target/
+/contracts/birth/target/

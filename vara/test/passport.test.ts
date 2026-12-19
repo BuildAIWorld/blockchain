@@ -43,7 +43,17 @@ test('reconnecting a session filters by public key across wallet address formats
     configurable: true,
     value: {
       injectedWeb3: {
-        test: { enable: async () => ({ accounts: { get: async () => accounts } }) },
+        test: {
+          enable: async () => ({
+            signer: {
+              signPayload: () => {
+                throw Error('unexpected signature')
+              },
+            },
+            accounts: { get: async () => accounts },
+          }),
+        },
+        observer: { enable: async () => ({ accounts: { get: async () => accounts } }) },
       },
     },
   })
@@ -52,6 +62,8 @@ test('reconnecting a session filters by public key across wallet address formats
   })
   const wallet = await varaWallet.connect('test', VARA_LOCAL, encodeAddress(owner, 137))
   assert.deepEqual(wallet.accounts, [{ address }])
+  await assert.rejects(varaWallet.connect('observer', VARA_LOCAL, address), /SIGNING_UNAVAILABLE/)
+  await assert.rejects(varaWallet.connect('test', VARA_LOCAL), /SIGNING_UNAVAILABLE/)
 })
 
 test('the public atlas is still restricted to the local development chain', async () => {

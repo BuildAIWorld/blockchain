@@ -5,7 +5,7 @@ impl Matrix {
             && !self.plots.contains_key(&id)
             && neighbors(id).any(|n| self.plots.contains_key(&n))
     }
-    pub fn accept(&self, owner: ActorId, round: u32, now: u32, ids: Vec<Id>) -> Vec<Id> {
+    pub fn accept(&self, owner: TokenId, round: u32, now: u32, ids: Vec<Id>) -> Vec<Id> {
         if round != self.round
             || (self.deadline != 0 && now >= self.deadline)
             || self.pending.len() >= MAX_PLAYERS
@@ -21,7 +21,7 @@ impl Matrix {
     }
 
     // Every plot in a round samples the same pre-round neighbors.
-    fn reveal(&self, id: Id, owner: ActorId, noise: [u8; 32]) -> Plot {
+    fn reveal(&self, id: Id, owner: TokenId, noise: [u8; 32]) -> Plot {
         let mut heights = Vec::new();
         for n in neighbors(id) {
             if let Some(p) = self.plots.get(&n) {
@@ -55,7 +55,7 @@ impl Matrix {
             initial: [wood, ore],
             prepared: false,
             discoverer: owner,
-            owner: ActorId::zero(),
+            owner: 0,
             until: 0,
             sale,
             elevation,
@@ -70,15 +70,24 @@ impl Matrix {
         seed: [u8; 32],
         source_height: u32,
         now: u32,
-    ) -> (u128, Vec<(ActorId, u128)>) {
-        let mut entrants = BTreeMap::<Id, Vec<ActorId>>::new();
+    ) -> (u128, Vec<(TokenId, u128)>) {
+        let mut entrants = BTreeMap::<Id, Vec<TokenId>>::new();
         for (&owner, ids) in &self.pending {
             for id in ids {
                 entrants.entry(*id).or_default().push(owner)
             }
         }
-        let mut charges = BTreeMap::<ActorId, u128>::new();
+        let mut charges = BTreeMap::<TokenId, u128>::new();
         let mut results = Vec::new();
+        let mut entrants: Vec<_> = entrants.into_iter().collect();
+        let remaining = CAP - self.grid.revealed;
+        if remaining < entrants.len() as u64 {
+            // Resolve the last slots by round randomness, not by coordinate order.
+            entrants.sort_by_cached_key(|(id, _)| {
+                Blake2s256::digest((2u8, seed, self.round, id).encode())
+            });
+            entrants.truncate(remaining as usize);
+        }
         for (id, players) in entrants {
             let digest = |domain: u8| -> [u8; 32] {
                 Blake2s256::digest((domain, seed, self.round, id).encode()).into()
@@ -103,10 +112,10 @@ impl Matrix {
             *charges.entry(winner).or_default() += FEE;
             plot.initial = [plot.wood, plot.ore];
             self.grid.record(id);
+            self.habitable += is_plain(plot.elevation) as u64;
             results.push((id, plot));
         }
         self.plots.extend(results);
-        self.grid.expand(self.plots.len() as u64);
         self.evidence.insert(self.round, (seed, source_height));
         let mut refunds = Vec::new();
         let mut revenue = 0;

@@ -1,7 +1,7 @@
 use super::*;
 impl Matrix {
     // Public resources and titled plots only. Unsold deposits stay intact.
-    pub fn harvest(&mut self, who: ActorId, id: Id, kind: u8, remaining: u32, n: u32) -> bool {
+    pub fn harvest(&mut self, who: TokenId, id: Id, kind: u8, remaining: u32, n: u32) -> bool {
         let Some(p) = self.plots.get_mut(&id) else {
             return false;
         };

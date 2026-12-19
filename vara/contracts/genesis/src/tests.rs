@@ -1,6 +1,6 @@
 use super::*;
-const A: ActorId = ActorId::new([1; 32]);
-const B: ActorId = ActorId::new([2; 32]);
+const A: TokenId = 1;
+const B: TokenId = 2;
 #[test]
 fn harvesting_cannot_replay_or_take_another_title() {
     let mut m = Matrix::create([0; 32]);
@@ -49,7 +49,7 @@ fn one_discovery_one_fee_loser_refunded() {
     assert_eq!(m.burn, FEE);
     assert_eq!(refunds.iter().map(|r| r.1).sum::<u128>(), FEE);
     assert_eq!(m.plots.len(), 109);
-    assert_eq!(m.plots[&id].owner, ActorId::zero());
+    assert_eq!(m.plots[&id].owner, 0);
     assert!(m.eligible(id + 1));
     assert!(m.accept(A, 1, 11, vec![id + 1]).is_empty());
     assert_eq!(
@@ -139,4 +139,25 @@ fn origins_cover_all_sectors_with_spacing() {
             }
         }
     }
+}
+
+#[test]
+fn last_slot_is_charged_once_and_no_crossing_before_genesis() {
+    let mut m = Matrix::create([7; 32]);
+    let p = m.plots[&m.centers[0]].clone();
+    m.plots.insert(id(127, 0), p);
+    let a = id(128, 0);
+    assert!(!m.eligible(a));
+    m.grid.revealed = CAP - 1;
+    assert!(m.eligible(a));
+    assert!(!m.eligible(id(129, 0)));
+    let b = m.centers[0] + 2;
+    m.pending.insert(A, vec![a, b]);
+    m.pending.insert(B, vec![b]);
+    let (revenue, refunds) = m.settle([9; 32], 1, 5);
+    assert_eq!(m.grid.revealed, CAP);
+    assert_eq!(revenue, FEE);
+    assert_eq!(refunds.iter().map(|r| r.1).sum::<u128>(), 2 * FEE);
+    assert_ne!(m.plots.contains_key(&a), m.plots.contains_key(&b));
+    assert!(!m.eligible(m.centers[1] + 2));
 }

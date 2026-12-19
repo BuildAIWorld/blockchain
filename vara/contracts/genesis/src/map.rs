@@ -18,9 +18,9 @@ pub const ORE: u64 = CAP * 8;
 pub struct Plot {
     pub initial: [u32; 2],
     pub prepared: bool,
-    pub owner: ActorId,
+    pub owner: TokenId,
     pub until: u32,
-    pub discoverer: ActorId,
+    pub discoverer: TokenId,
     pub sale: bool,
     pub elevation: i8,
     pub wood: u32,
@@ -28,23 +28,30 @@ pub struct Plot {
     pub round: u32,
 }
 
+// Water is at or below zero. Ridges begin at elevation three.
+pub fn is_plain(elevation: i8) -> bool {
+    matches!(elevation, 1 | 2)
+}
+
 pub struct Matrix {
+    pub people: residents::Residents,
+    pub habitable: u64,
     pub grid: Grid,
     pub receipts: BTreeMap<Key, Receipt>,
-    pub registrations: BTreeMap<ActorId, u128>,
+    pub registrations: BTreeMap<TokenId, u128>,
     pub extracted: [u64; 2],
     pub prepared: u64,
     pub centers: Vec<Id>,
     pub burn: u128,
     pub sales: u64,
-    pub inventory: BTreeMap<ActorId, [u64; 2]>,
+    pub inventory: BTreeMap<TokenId, [u64; 2]>,
     pub harvests: u64,
 
     pub round: u32,
     pub deadline: u32,
     pub plots: BTreeMap<Id, Plot>,
-    pub pending: BTreeMap<ActorId, Vec<Id>>,
-    pub last: BTreeMap<ActorId, (u32, Vec<Id>, u128)>,
+    pub pending: BTreeMap<TokenId, Vec<Id>>,
+    pub last: BTreeMap<TokenId, (u32, Vec<Id>, u128)>,
     pub wood: u64,
     pub ore: u64,
     pub evidence: BTreeMap<u32, ([u8; 32], u32)>,
@@ -54,6 +61,8 @@ impl Default for Matrix {
     fn default() -> Self {
         Self {
             grid: Grid::new(0),
+            people: Default::default(),
+            habitable: 0,
             receipts: Default::default(),
             registrations: Default::default(),
             extracted: [0; 2],
@@ -94,6 +103,8 @@ impl Matrix {
                 let wood = 4 + noise[0] as u32 % 20;
                 let ore = 1 + noise[1] as u32 % 8;
                 world.grid.record(id);
+                let elevation = 1 + (noise[2] % 3) as i8;
+                world.habitable += is_plain(elevation) as u64;
                 world.wood -= wood as u64;
                 world.ore -= ore as u64;
                 world.plots.insert(
@@ -101,11 +112,11 @@ impl Matrix {
                     Plot {
                         initial: [wood, ore],
                         prepared: false,
-                        discoverer: ActorId::zero(),
-                        owner: ActorId::zero(),
+                        discoverer: 0,
+                        owner: 0,
                         until: 0,
                         sale: true,
-                        elevation: 1 + (noise[2] % 3) as i8,
+                        elevation,
                         wood,
                         ore,
                         round: 0,
