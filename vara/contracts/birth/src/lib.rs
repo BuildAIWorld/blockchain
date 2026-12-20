@@ -5,7 +5,7 @@ use sails_rs::{gstd::msg, prelude::*};
 // the same message that checks terrain. No dangling reservations or reply locks.
 #[path = "../../identity_fee.rs"]
 mod identity_fee;
-use identity_fee::IDENTITY_FEE as FEE;
+use identity_fee::{IDENTITY_FEE as FEE, MODEL_COUNT, RULE_VERSION};
 pub struct Birth {
     sealed: cell::Cell<u128>,
     world: ActorId,
@@ -27,7 +27,7 @@ impl Birth {
 }
 pub struct Registry<'a>(&'a Birth);
 fn valid(name: &str, model: u32, gender: u8) -> bool {
-    (1..=24).contains(&model) && gender <= 2 && name.len() <= 96 &&
+    (1..=MODEL_COUNT).contains(&model) && gender <= 2 && name.len() <= 96 &&
     !name.is_empty() && name.trim() == name && name.chars().count() <= 24 &&
     name.chars().any(char::is_alphanumeric) &&
     !name.chars().any(|c| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'))
@@ -36,7 +36,7 @@ fn valid(name: &str, model: u32, gender: u8) -> bool {
 impl Registry<'_> {
     #[export]
     pub fn binding(&self) -> (ActorId, [u8; 16], u32) {
-        (self.0.world, self.0.entry, 24)
+        (self.0.world, self.0.entry, MODEL_COUNT)
     }
     #[export]
     pub fn sealed(&self) -> u128 {
@@ -57,8 +57,13 @@ impl Registry<'_> {
         name: String,
         model: u32,
         gender: u8,
+        rules: u32,
     ) -> CommandReply<bool> {
-        if msg::value() != FEE || nonce == 0 || !valid(&name, model, gender) {
+        if rules != RULE_VERSION
+            || msg::value() != FEE
+            || nonce == 0
+            || !valid(&name, model, gender)
+        {
             return CommandReply::new(false).with_value(msg::value());
         }
         let mut payload = self.0.entry.to_vec();
@@ -70,7 +75,7 @@ impl Registry<'_> {
 }
 #[test]
 fn profile_limits() {
-    for i in 1..=24 {
+    for i in 1..=MODEL_COUNT {
         assert!(valid("星野", i, 0));
     }
     for name in ["", "  ", "a\nb", "bob\u{202e}", &"星".repeat(25)] {

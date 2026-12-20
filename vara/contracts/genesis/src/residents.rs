@@ -5,6 +5,7 @@ use super::*;
 pub type Record = (u64, Id, u32, u64, MessageId, String, u32, u8);
 #[derive(Default)]
 pub struct Residents {
+    pub versions: BTreeMap<TokenId, u64>,
     pub records: BTreeMap<TokenId, (ActorId, Record)>,
     pub minted: BTreeMap<ActorId, TokenId>,
     pub tokens: BTreeMap<ActorId, TokenId>,
@@ -30,6 +31,7 @@ impl Matrix {
             .0;
         self.people.origins[region] += 1;
         record.0 = self.people.records.len() as u64 + 1;
+        self.people.versions.insert(record.0, 1);
         self.people.serials.insert(record.0, who);
         self.people.minted.insert(who, record.0);
         self.people.tokens.insert(who, record.0);
@@ -56,6 +58,7 @@ impl Matrix {
                 vec![tile],
                 if ok { IDENTITY_FEE } else { 0 },
                 if ok { 0 } else { IDENTITY_FEE },
+                RULE_VERSION,
             ),
         );
         ok

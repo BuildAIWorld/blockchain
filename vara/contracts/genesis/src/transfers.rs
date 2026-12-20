@@ -108,6 +108,7 @@ impl Matrix {
                 vec![],
                 0,
                 if ok { 0 } else { value },
+                RULE_VERSION,
             ),
         );
         if !ok {
@@ -165,6 +166,8 @@ impl Matrix {
         match action {
             ACCEPT if caller == to && p.token(to) == 0 => {
                 // Only the controller changes. No iteration over land or inventory.
+                let next = p.version(id).checked_add(1).expect("controller version");
+                p.versions.insert(id, next);
                 p.tokens.remove(&from);
                 p.tokens.insert(to, id);
                 p.serials.insert(id, to);
@@ -285,6 +288,54 @@ mod tests {
         assert!(m.transfer(A, ACCEPT, 1, A, 2, 12, msg));
         assert!(m.people.playable(A, 1, 13));
     }
+    #[test]
+    fn other_residents_and_unfinished_offers_keep_their_versions() {
+        let mut m = base();
+        let site = m.centers[0];
+        let msg = MessageId::zero();
+        assert!(m.enroll(C, 1, (0, site, 5, 100, msg, String::from("C"), 1, 1)));
+        assert!(m.transfer(A, OFFER, 1, B, 0, 1, msg));
+        assert!(!m.transfer(C, ACCEPT, 1, B, 1, 2, msg));
+        assert_eq!(m.people.version(1), 1);
+        assert!(m.transfer(B, DECLINE, 1, B, 1, 2, msg));
+        assert_eq!(m.people.version(1), 1);
+        assert!(m.transfer(A, OFFER, 1, B, 0, 3, msg));
+        assert!(m.people.playable(A, 1, 3 + TTL));
+        assert_eq!(m.people.version(1), 1);
+        assert!(m.transfer(A, OFFER, 1, B, 0, 4 + TTL, msg));
+        assert!(m.transfer(B, ACCEPT, 1, B, 3, 5 + TTL, msg));
+        assert_eq!(m.people.version(1), 2);
+        assert_eq!(m.people.version(2), 1);
+        assert_eq!(m.people.version(3), 0);
+        assert!(m.authorized(C, (protocol::RESIDENT, 2), (1, RULE_VERSION), 1, 6 + TTL));
+    }
+
+    #[test]
+    fn stale_authority_never_revives_after_round_trip() {
+        let mut m = base();
+        let msg = MessageId::zero();
+        let subject = (protocol::RESIDENT, 1);
+        let initial = (1, RULE_VERSION);
+        assert!(m.authorized(A, subject, initial, 2, 1));
+        assert!(!m.authorized(A, (protocol::PLOT, 1), initial, 2, 1));
+        assert!(!m.authorized(A, subject, initial, 255, 1));
+        assert!(!m.authorized(A, subject, (1, RULE_VERSION + 1), 2, 1));
+        assert!(!m.authorized(B, subject, initial, 2, 1));
+        assert!(m.transfer(A, OFFER, 1, B, 0, 1, msg));
+        assert!(!m.authorized(A, subject, initial, 2, 2));
+        assert!(m.authorized(B, subject, initial, ACCEPT, 2));
+        assert!(m.transfer(A, CANCEL, 1, B, 1, 2, msg));
+        assert_eq!(m.people.version(1), 1);
+        assert!(m.transfer(A, OFFER, 1, B, 0, 3, msg));
+        assert!(m.transfer(B, ACCEPT, 1, B, 2, 4, msg));
+        assert!(m.authorized(B, subject, (2, RULE_VERSION), 2, 5));
+        assert!(m.transfer(B, OFFER, 1, A, 0, 5, msg));
+        assert!(m.transfer(A, ACCEPT, 1, A, 3, 6, msg));
+        assert!(!m.authorized(A, subject, initial, 2, 7));
+        assert!(m.authorized(A, subject, (3, RULE_VERSION), 2, 7));
+        assert_eq!(m.people.records[&1].0, A);
+    }
+
     #[test]
     fn expiry_cancel_decline_replay_and_occupied_recipient() {
         let mut m = base();

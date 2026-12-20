@@ -8,7 +8,12 @@ import { birthHeaders as bh } from '../dist/birthHeaders.js'
 import { query, unit } from '../dist/registry.js'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
-import { wildernessProgram as previous } from '../dist/genesisDeployment.js'
+import { interfaces, readProtocol, receiptV9, pageV9 } from '../dist/protocol.js'
+import {
+  deploymentVersion,
+  worldOrigin,
+  wildernessProgram as previous,
+} from '../dist/genesisDeployment.js'
 import { activeControl, setup, verify } from './project-control.mjs'
 import { snapshot } from './resident-snapshot.mjs'
 const migrate = process.argv.includes('--migrate-v3')
@@ -39,7 +44,7 @@ await onDev(async (ctx) => {
   const current = active
     ? await query(
         source,
-        h.Config,
+        interfaces(deploymentVersion).calls.Config,
         await head(),
         '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)',
       ).catch(() => null)
@@ -52,6 +57,7 @@ await onDev(async (ctx) => {
   const project = control.pure
   if (active) {
     assert.equal(current[8], project, 'Active world has a different recipient')
+    if (deploymentVersion === 9) await readProtocol(source, await head(), worldOrigin)
     if (!smoke) {
       console.log('Using active DEV resident collection', previous, 'Pure Proxy', project)
       return
@@ -59,11 +65,13 @@ await onDev(async (ctx) => {
   }
   const data = imported?.bytes ?? new Uint8Array()
   const initSnapshot = u8aToHex(api.createType('Vec<u8>', Array.from(data)).toU8a()).slice(2)
+  const network = api.genesisHash.toHex()
   const salt = smoke
     ? randomBytes(32)
     : blake2AsU8a(
         Buffer.concat([
-          Buffer.from('MyAIWorld/Residents/8'),
+          Buffer.from('MyAIWorld/Residents/9'),
+          (await api.rpc.chain.getBlockHash(1)).toU8a(),
           Buffer.from(project.slice(2), 'hex'),
           blake2AsU8a(wasm),
           blake2AsU8a(birthWasm),
@@ -77,7 +85,16 @@ await onDev(async (ctx) => {
   const reg = { api, ws, program, owner }
   const read = async (payload, type) => query(reg, payload, await head(), type)
   for (const [id, code, init] of [
-    [program, wasm, h.New + project.slice(2) + birth.slice(2) + bh.Seal.slice(2) + initSnapshot],
+    [
+      program,
+      wasm,
+      h.New +
+        project.slice(2) +
+        birth.slice(2) +
+        bh.Seal.slice(2) +
+        initSnapshot +
+        network.slice(2),
+    ],
     [birth, birthWasm, bh.New + program.slice(2) + h.Enroll.slice(2)],
   ]) {
     if (!(await api.query.gearProgram.programStorage(id)).isNone) continue
@@ -93,7 +110,10 @@ await onDev(async (ctx) => {
   const census = () => read(h.Census, '(H256,u64,u64,u16)')
   const [bound, , habitable, schema] = await census()
   assert.equal(bound, birth)
-  assert.equal(schema, 5)
+  assert.equal(schema, 6)
+  const protocol = await readProtocol(reg, await head(), program)
+  const version = protocol.rules.version
+  console.log('DEV · World', protocol.world, 'rules', version)
   assert.deepEqual(
     await query({ ...reg, program: birth }, bh.Binding, await head(), '(H256,H128,u32)'),
     [program, h.Enroll, 24],
@@ -120,6 +140,8 @@ export const wildernessProgram =
   '${program}'
 export const projectAccount = '${project}'
 export const projectOrigin = { block: ${control.block}, index: ${control.index} } as const
+export const deploymentVersion: number = 9
+export const worldOrigin = '${program}'
 `,
     )
     return
@@ -129,17 +151,15 @@ export const projectOrigin = { block: ${control.block}, index: ${control.index} 
       h.Status + owner.slice(2),
       '(u32,u32,u32,u64,u128,u64,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
     )
-  const plots = () =>
-    read(
-      h.Page + '0000000000000000',
-      'Vec<(u64,H256,H256,bool,i8,u32,u32,u32,u32,bool,[u32;2],u8)>',
-    )
+  const plots = () => read(h.Page + '0000000000000000', pageV9)
   const token = (pair) => (pair === alice ? 1 : pair === aurora ? 2 : 3)
-  const send = (pair, header, type, data, value) =>
+  const encode = (type, data) => u8aToHex(api.createType(type, data).toU8a()).slice(2)
+  const controller = (id) => read(h.Controller + encode('u64', id), 'Option<(H256,u64)>')
+  const send = (pair, header, type, data, value, epoch = 1, rules = version) =>
     submit(
       api.tx.gear.sendMessage(
         program,
-        header + api.createType(type, data).toHex().slice(2),
+        header + encode(type, data) + encode('(u64,u32)', [epoch, rules]),
         48000000000,
         value,
         true,
@@ -151,7 +171,7 @@ export const projectOrigin = { block: ${control.block}, index: ${control.index} 
       h.Receipt +
         u8aToHex(pair.publicKey).slice(2) +
         u8aToHex(api.createType('u128', nonce).toU8a()).slice(2),
-      'Option<(u8,u8,u32,Vec<u64>,u128,u128)>',
+      receiptV9,
     )
   const territory = await read(h.Territory, '(u32,u64,u32,u64)')
   assert.equal(territory[1], 65536)
@@ -172,12 +192,12 @@ export const projectOrigin = { block: ${control.block}, index: ${control.index} 
   const projectStart = await funds()
   const sealed = async () =>
     BigInt(await query({ ...reg, program: birth }, bh.Sealed, await head(), 'u128'))
-  const birthType = '(u128,u64,Text,u32,u8)'
+  const birthType = '(u128,u64,Text,u32,u8,u32)'
   const born = (pair, nonce, tile, name, payment = fee) =>
     submit(
       api.tx.gear.sendMessage(
         birth,
-        bh.Born + api.createType(birthType, [nonce, tile, name, 24, 0]).toHex().slice(2),
+        bh.Born + encode(birthType, [nonce, tile, name, 24, 0, version]),
         65000000000,
         payment,
         true,
@@ -197,12 +217,14 @@ export const projectOrigin = { block: ${control.block}, index: ${control.index} 
     assert.equal(BigInt((await receipt(alice, 2))[5]), unit / 2n)
     await handover(alice, 3, 7, target, 0, 1)
     assert.equal((await receipt(alice, 3))[1], 1)
+    assert.deepEqual(await controller(1), [owner, 1])
     assert.equal(await sealed(), unit / 2n)
     assert.equal((await funds()) - projectStart, unit / 2n)
     console.log('PASS escrow and wrong amount refund')
     await handover(aurora, 4, 10, target, 1, 1)
     assert.equal(BigInt((await receipt(alice, 3))[5]), unit)
     assert.equal((await funds()) - projectStart, unit / 2n)
+    assert.deepEqual(await controller(1), [owner, 1])
     console.log('PASS decline refund')
     await handover(alice, 5, 7, target, 0, 1)
     await handover(aurora, 6, 8, target, 2, 1)
@@ -213,13 +235,60 @@ export const projectOrigin = { block: ${control.block}, index: ${control.index} 
     assert.equal(await sealed(), unit)
     assert.equal(await read(h.OwnerOf + '0100000000000000', 'H256'), target)
     console.log('PASS transfer split, no receiver fee, new owner')
+    assert.deepEqual(await controller(1), [target, 2])
+    const identity = (kind, id) =>
+      read(h.ObjectId + encode('(u8,u64)', [kind, id]), 'Option<(H256,H256,u8,u64)>')
+    assert.deepEqual(await identity(1, 1), [network, program, 1, 1])
+    assert.deepEqual(await identity(2, site), [network, program, 2, site])
+    assert.equal(await identity(255, 1), null)
     const prior = await funds()
-    await send(aurora, h.Buy, '(u128,u64,Vec<u64>)', [7, 1, [site]], unit)
+    for (const [nonce, epoch, rules] of [
+      [8, 1, version],
+      [9, 2, version + 1],
+    ]) {
+      await send(aurora, h.Buy, '(u128,u64,Vec<u64>)', [nonce, 1, [site]], unit, epoch, rules)
+      const result = await receipt(aurora, nonce)
+      assert.equal(result[1], 0)
+      assert.equal(BigInt(result[5]), unit)
+      assert.equal(result[6], version)
+    }
+    assert.equal(await funds(), prior)
+    console.log('PASS stale controller and wrong rules rejected')
+    await send(aurora, h.Buy, '(u128,u64,Vec<u64>)', [7, 1, [site]], unit, 2)
     assert.equal((await receipt(aurora, 7))[1], 2)
-    assert.equal((await plots()).find((p) => p[0] === site)[2], target)
+    assert.deepEqual((await plots()).find((p) => p[0] === site)[2], [target, 1])
     assert.equal((await funds()) - prior, unit / 2n)
     assert.equal(BigInt((await status())[4]), unit / 2n)
     console.log('PASS land sale split to Pure Proxy and locked balance')
+    const permitted = (wallet, epoch, action) =>
+      read(
+        h.CanAct +
+          encode('(H256,(u8,u64),(u64,u32),u8)', [wallet, [1, 1], [epoch, version], action]),
+        'bool',
+      )
+    assert.equal(await permitted(owner, 1, 2), false)
+    assert.equal(await permitted(target, 2, 2), true)
+    assert.equal(await permitted(target, 2, 255), false)
+    for (const kind of [0, 1]) {
+      await send(
+        aurora,
+        h.Harvest,
+        '(u128,u64,u64,u8,u32,u32)',
+        [10 + kind, 1, site, kind, flat[0][5 + kind], 2 - kind],
+        0,
+        2,
+      )
+      assert.equal((await receipt(aurora, 10 + kind))[1], 2)
+    }
+    await send(aurora, h.PrepareLand, '(u128,u64,u64)', [12, 1, site], 0, 2)
+    assert.equal((await plots()).find((p) => p[0] === site)[9], true)
+    await send(aurora, h.Register, '(u128,u64,u32,Vec<u64>)', [13, 1, 1, [c + 2]], unit / 100n, 2)
+    for (let i = 0; i < 40 && (await status())[1] === 1; i++) await wait(2000)
+    const settled = await receipt(aurora, 13)
+    assert.equal(settled[1], 2)
+    assert.equal(settled[6], version)
+    assert.deepEqual((await plots()).find((p) => p[0] === c + 2)[1], [target, 1])
+    console.log('PASS controller authority, harvest, preparation and discovery with pinned rules')
     return
   }
   const person = () =>
@@ -281,10 +350,10 @@ export const projectOrigin = { block: ${control.block}, index: ${control.index} 
     await buy(aurora, offer[0])
     assert.equal((await status())[5], 0)
     await buy(alice, offer[0])
-    assert.equal((await plots()).find((p) => p[0] === offer[0])[2], owner)
+    assert.equal((await plots()).find((p) => p[0] === offer[0])[2][0], owner)
   }
   await buy(aurora, c)
-  assert.equal((await plots()).find((p) => p[0] === c)[2], u8aToHex(aurora.publicKey))
+  assert.equal((await plots()).find((p) => p[0] === c)[2][0], u8aToHex(aurora.publicKey))
   s = await status()
   assert.equal(BigInt(s[4]), (4n * unit) / 100n + (BigInt(s[5]) * unit) / 2n)
   assert.equal((await funds()) - before, (BigInt(s[5]) * unit) / 2n)
@@ -319,7 +388,7 @@ export const projectOrigin = { block: ${control.block}, index: ${control.index} 
   )
   if (site !== c) await buy(aurora, site)
   const revealed = await plots()
-  const title = () => plots().then((rows) => rows.find((p) => p[0] === site)[2])
+  const title = () => plots().then((rows) => rows.find((p) => p[0] === site)[2][0])
   assert.equal(await title(), u8aToHex(aurora.publicKey))
   const count = plains(revealed).length
   assert.equal((await census())[2], count)
@@ -370,6 +439,7 @@ export const projectOrigin = { block: ${control.block}, index: ${control.index} 
     '(u128,u64,u64,u8,u32,u32)',
     [98, 2, c, 0, (await plot())[5], 1],
     0,
+    2,
   )
   assert.equal((await receipt(operator, 98))[1], 2)
   console.log(

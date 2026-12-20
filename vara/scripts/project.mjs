@@ -20,8 +20,8 @@ import {
   save,
   verify,
 } from './project-control.mjs'
-import { projectAccount, wildernessProgram } from '../dist/genesisDeployment.js'
-import { genesisHeaders } from '../dist/genesisHeaders.js'
+import { deploymentVersion, projectAccount, wildernessProgram } from '../dist/genesisDeployment.js'
+import { interfaces } from '../dist/protocol.js'
 import { amount, query } from '../dist/registry.js'
 
 const [op = 'status', ...args] = process.argv.slice(2)
@@ -34,7 +34,7 @@ await onDev(async (ctx) => {
   const head = await api.rpc.chain.getFinalizedHead()
   const config = await query(
     { api, ws, program: wildernessProgram, owner: u8aToHex(alice.publicKey) },
-    genesisHeaders.Config,
+    interfaces(deploymentVersion).calls.Config,
     head.toHex(),
     '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)',
   )

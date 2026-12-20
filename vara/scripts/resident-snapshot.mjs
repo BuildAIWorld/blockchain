@@ -1,5 +1,6 @@
+import { pageV9 } from '../dist/protocol.js'
 import assert from 'node:assert/strict'
-import { genesisHeaders as v5 } from '../dist/genesisHeaders.js'
+import { genesisHeaders as v5 } from '../dist/legacyGenesisHeaders.js'
 import { query } from '../dist/registry.js'
 import { u8aToHex } from '@polkadot/util'
 
@@ -104,7 +105,10 @@ export async function snapshot(reg, at, expectedDev, version) {
     bytes,
     async verify(dest, h, head, project) {
       const check = (payload, type) => query(dest, payload, head, type)
-      assert.deepEqual(await check(h.Page + '0000000000000000', tileType), rows)
+      assert.deepEqual(
+        await check(h.Page + '0000000000000000', pageV9),
+        rows.map(([id, d, o, ...rest]) => [id, [d, 0], [o, 0], ...rest]),
+      )
       assert.deepEqual(await check(h.Config, '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)'), [
         ...config.slice(0, 8),
         project,
@@ -117,6 +121,7 @@ export async function snapshot(reg, at, expectedDev, version) {
           [who, ...origin, record],
         )
         assert.equal(await check(h.OwnerOf + id, 'H256'), who)
+        assert.deepEqual(await check(h.Controller + id, 'Option<(H256,u64)>'), [who, 1])
       }
       console.log(
         'Verified DEV import',

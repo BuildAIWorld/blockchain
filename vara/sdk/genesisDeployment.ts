@@ -3,3 +3,5 @@ export const wildernessProgram =
   '0xe6ff509372f66cf779242718e898c456a49448aead50b871b0683262f8f88726'
 export const projectAccount = '0x857280fe0d2b62a1f6050682fd71ddb6e5edd2c4380dcdba5fda6ef433673133'
 export const projectOrigin = { block: 21666, index: 1 } as const
+export const deploymentVersion: number = 8
+export const worldOrigin = wildernessProgram

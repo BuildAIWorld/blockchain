@@ -92,3 +92,5 @@ export async function openWilderness(
 }
 export { worldPoint, worldId, openFrontier } from './worldGrid.js'
 export { isBirthplace, validBirth, type Appearance } from './birth.js'
+
+export { worldKey, objectKey, objectKinds } from './protocol.js'
