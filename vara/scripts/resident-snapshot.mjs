@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { genesisHeaders as v5 } from '../dist/genesisHeaders.js'
 import { query } from '../dist/registry.js'
 import { u8aToHex } from '@polkadot/util'
 
@@ -29,7 +30,8 @@ const person = '(u64,u64,u32,u64,H256,Text,u32,u8)'
 const tileType = 'Vec<(u64,H256,H256,bool,i8,u32,u32,u32,u32,bool,[u32;2],u8)>'
 const zero = '0x' + '00'.repeat(32)
 export async function snapshot(reg, at, expectedDev, version) {
-  const legacy = version === 4 ? v4 : v3
+  const legacy = { 3: v3, 4: v4, 5: v5 }[version]
+  assert(legacy)
   const { api, owner, program } = reg
   const read = (payload, type) => query(reg, payload, at, type)
   const [birth, count, , schema] = await read(legacy.Census, '(H256,u64,u64,u16)')
@@ -63,9 +65,9 @@ export async function snapshot(reg, at, expectedDev, version) {
     )
     const record = await read(legacy.Resident + who.slice(2), 'Option<' + person + '>')
     assert.equal(record[0], i)
-    if (schema === 4) {
+    if (schema >= 4) {
       const [revision, minted, outgoing] = await read(
-        v4.Handovers + who.slice(2),
+        legacy.Handovers + who.slice(2),
         '(u64,bool,Option<(u64,H256,H256,u64,u32)>,Vec<(u64,H256,H256,u64,u32)>,u32)',
       )
       assert.deepEqual(
@@ -75,7 +77,7 @@ export async function snapshot(reg, at, expectedDev, version) {
       )
       const id = u8aToHex(api.createType('u64', i).toU8a()).slice(2)
       const [signer, world, issuer, original] = await read(
-        v4.TokenMetadata + id,
+        legacy.TokenMetadata + id,
         'Option<(H256,H256,H256,' + person + ')>',
       )
       assert.equal(signer, who)
@@ -100,13 +102,13 @@ export async function snapshot(reg, at, expectedDev, version) {
     .toU8a()
   return {
     bytes,
-    async verify(dest, h, head) {
+    async verify(dest, h, head, project) {
       const check = (payload, type) => query(dest, payload, head, type)
       assert.deepEqual(await check(h.Page + '0000000000000000', tileType), rows)
-      assert.deepEqual(
-        await check(h.Config, '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)'),
-        config,
-      )
+      assert.deepEqual(await check(h.Config, '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)'), [
+        ...config.slice(0, 8),
+        project,
+      ])
       assert.equal((await check(h.Census, '(H256,u64,u64,u16)'))[1], count)
       for (const [who, record] of records) {
         const id = u8aToHex(api.createType('u64', record[0]).toU8a()).slice(2)

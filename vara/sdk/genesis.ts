@@ -6,7 +6,7 @@ import { varaAddress } from './identity.js'
 import { birthHeaders } from './birthHeaders.js'
 import { isBirthplace, validBirth, encodedName, type Appearance } from './birth.js'
 import { genesisHeaders as calls } from './genesisHeaders.js'
-import { wildernessProgram as program } from './genesisDeployment.js'
+import { projectAccount, wildernessProgram as program } from './genesisDeployment.js'
 import { amount, query, unit } from './registry.js'
 import { connectReader, finalize, signingAccount } from './transactions.js'
 import { worldPoint } from './worldGrid.js'
@@ -68,6 +68,7 @@ export async function openGenesis(
         '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)',
       )) as [number, number, number[], string, string, number, number, number, string]
     if (
+      developer !== projectAccount ||
       initialSide !== 256 ||
       Number(cap) !== 39765626880 ||
       BigInt(fee) !== unit / 100n ||

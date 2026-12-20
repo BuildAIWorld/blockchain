@@ -30,8 +30,14 @@ export async function submit(tx, pair) {
     return await new Promise((resolve, reject) => {
       timer = setTimeout(() => reject(Error('Finality timeout')), 90000)
       tx.signAndSend(pair, (result) => {
+        if (result.dispatchError?.isModule) {
+          const { section, name } = result.dispatchError.registry.findMetaError(
+            result.dispatchError.asModule,
+          )
+          return reject(Error(section + '.' + name))
+        }
         if (result.isError || result.dispatchError)
-          reject(Error(result.dispatchError?.toString() || result.status.type))
+          return reject(Error(result.dispatchError?.toString() || result.status.type))
         if (result.status.isFinalized) resolve(result.events.map((row) => row.event))
       }).then((stop) => {
         unsubscribe = stop
