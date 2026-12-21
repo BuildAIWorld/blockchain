@@ -1,5 +1,5 @@
-# 旧采集逻辑
+# Legacy gathering logic
 
-保留旧接口的采集数量、归属和库存检查。无主之地的新规则在 genesis/src 实施。
+Preserve quantity, ownership, and inventory checks for the earlier interface. Implement current wilderness rules in [Genesis](../../genesis/src/README.md).
 
-[上级目录](../README.md) · [开发约定](../../../../AGENTS.md)
+[Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)

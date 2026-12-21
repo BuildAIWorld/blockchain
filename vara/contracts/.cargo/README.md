@@ -1,5 +1,5 @@
-# 合约编译配置
+# Rust build configuration
 
-限定 Rust 构建参数。不得存放签名材料、部署地址或业务参数。
+Limit this directory to compiler and build settings. Keep signing material, deployment addresses, and business parameters out of it.
 
-[上级目录](../README.md) · [开发约定](../../../AGENTS.md)
+[Parent guide](../README.md) · [Contributor instructions](../../../AGENTS.md)

@@ -1,5 +1,5 @@
-# Vara 节点运行工具
+# Local Vara node tools
 
-安装、启动和检查本机 Gear 网络。玩家住宅缓存与世界同步归根目录 world-node。不得提交节点数据库和助记词。
+Install, start, and check the local Gear network. Player home caches and world synchronization belong to world-node. Keep node databases and recovery phrases out of Git.
 
-[上级目录](../README.md) · [开发约定](../../AGENTS.md)
+[Vara](../README.md) · [Contributor instructions](../../AGENTS.md)

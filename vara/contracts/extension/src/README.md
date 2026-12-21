@@ -1,3 +1,5 @@
-# 扩展账本实现
+# Extension ledger implementation
 
-[lib.rs](lib.rs) 从 Gear 读取消息来源和高度，[approval.rs](approval.rs) 校验两种批准和追加权限，[ledger.rs](ledger.rs) 管理主体、库存、实例与唯一结算。[tests.rs](tests.rs) 直接验证同一套状态转换。范围见[上级说明](../README.md)。
+[lib.rs](lib.rs) reads the Gear sender and height. [approval.rs](approval.rs) checks both approvals and append permissions. [ledger.rs](ledger.rs) tracks principals, inventory, instances, and one-time settlement. [tests.rs](tests.rs) exercises these same transitions.
+
+[Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)

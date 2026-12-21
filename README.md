@@ -1,106 +1,131 @@
-# 区块链基础设施
+# My AI World · Blockchain
 
-本目录统一维护所有链实现。按网络组织合约、原生财务与治理工具、节点管理、部署、链 SDK、ABI、钱包与交易适配及专项测试。游戏与项目方的业务划分仅在此目录内进行。前端、服务端和议事厅通过公开接口调用，不能各自维护链实现。只接收最终选定路径、核实合法性和费用、记录证据并结算。寻路、地形规划和客户端估价归 packages/game-core，跨链数据约定归 packages/protocol。
+[Vara programs](vara/contracts/README.md) · [SDK](vara/sdk/README.md) · [Change policy](#rule-change-policy) · [CI](.github/workflows/ci.yml) · [License](#license)
 
-[链仓首页](README.md) · [开发约定](AGENTS.md)
+My AI World models each blockchain network as a continent. This repository implements the rules that turn player actions into durable records of identity, land, resources, and payments. **Vara** is the current implementation, with Rust and Sails programs, a TypeScript SDK, and local Gear tooling.
 
-本页是各大陆设计和评审智能合约的共同依据。新增玩法先按[智能合约设计原则](#智能合约设计原则)划分职责，再按[规则变更分级](#规则变更分级)逐条检查权限。具体接口与版本见[长期接口设计](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md)。
+> **Development networks only.** No continent has a confirmed mainnet release. The [build manifest](vara/scripts/foundations.json) distinguishes the v23 deployment from the v26 interface snapshot. An isolated governance test does not switch the game to a new deployment.
 
-## 发布与兼容边界
+## Quick start
 
-**当前处于 DEV，项目方尚未确认任何大陆已发布主网。** 允许重建测试世界、删除旧构造与迁移代码、调整数据布局。重建产生新的世界起源。历史测试记录只作证据，不能作为向新世界发放资产的凭据。演练构建不得冒充普通构建。
+Use Node.js 24, npm, Git, and SSH access to this repository. These checks need no wallet, running node, or other checkout.
 
-项目方明确确认某大陆发布主网后，在本页登记该网络及创世哈希、启用高度与对应链上日期、世界起源、程序地址与代码摘要、ABI 和状态版本、权限清单。自该发布基线起，基础变更必须保留既有身份、权利、余额、订单和历史的可解释性。遵守创世授权及升级流程，必要时停写、核对、单向交接并验证重放。禁止用开发重置代替升级。未收到发布确认时不得自行标记已发布。
+```sh
+git clone git@github.com:BuildAIWorld/blockchain.git
+cd blockchain
+npm ci
+npm test
+```
 
-## 基础世界与项目治理
+This compiles the SDK and runs the [offline tests](vara/test/README.md). For additional verification, choose the check that matches your change.
 
-[职责划分](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md)把世界规则与项目治理列为两类基础协议。原生财务、岗位授权和居民产权分别验权。独立的静态管理平台只消费链接口。当前按服务分工，未迁移合约或拆分账本。
-
-## 智能合约设计原则
-
-**按需要长期保存的事实、权利和结算责任划分合约。** 每项事实在同一范围、同一时刻至多有一个权威写入者。新玩法通过受限接口请求原账本裁决。名称、外观、稀有度和经营者的差异通常可以用类型或实例表达。
-
-| 层次 | 负责的事实 | 设计示例 |
+| Check | Command from the repository root | Requirements |
 | --- | --- | --- |
-| 基础世界 | 世界起源、注册与授权、时间和物理约束、出生、土地、资源守恒与治理边界 | 土地账本裁决占地，库存账本裁决扣料。任何业务都不能自行改写这些事实 |
-| 通用实体 | 同类对象共有的身份、生命周期、权属和状态变化 | Building 管理建筑，Animal 管理动物。车辆、植物、装备也按共有规则建模 |
-| 独立业务 | 借助实体开展的活动、资格、订单与结算 | 医疗、农业、制造、运输、银行和市场各自承担业务责任，通过授权使用实体 |
+| SDK compilation | `npm run build` | Locked Node.js dependencies |
+| Interface snapshots | `npm run check:docs` | A local sibling `docs` checkout. For a custom location, append `-- /absolute/path/to/docs/development/blockchain/vara`. |
+| Rust and Wasm | `npm run check:foundations` | [Vara toolchain](vara/README.md#build-and-interface-checks) and Cargo dependencies. Checks five program artifacts and generated headers. |
 
-这是职责划分。需要原子提交的状态可以共用程序，同一程序内的授权仍须分开。国家、城市和企业可以成为持有主体，谁能代表其行动由相应组织规则裁决。一个新国家通常是国家合约中的新实例。
+## Repository map
 
-### 何时新增合约
+| Area | Responsibility |
+| --- | --- |
+| [World registry](vara/contracts/world-registry/README.md) | World origin, bindings, clock, admission, and charter authority |
+| [Genesis ledger](vara/contracts/genesis/README.md) | Residents, positions, exploration, titles, resource budgets, receipts, and settlement |
+| [Birth entry](vara/contracts/birth/README.md) | Forward a signed registration and its payment to the bound ledger |
+| [Workshop](vara/contracts/workshop/README.md) and [voting bond](vara/contracts/voting-bond/README.md) | Scoped production and eligibility exercises with separate state |
+| [SDK](vara/sdk/README.md) | Wallet integration, SCALE encoding, finalized reads, and receipts |
+| [Node tools](vara/node/README.md) and [scripts](vara/scripts/README.md) | Local networks, program builds, deployment, regression checks, and native treasury operations |
 
-| 需求 | 默认处理 | 需要单独评审的边界 |
+The web app, world node, and Council consume the SDK. [Shared packages](https://github.com/BuildAIWorld/packages) encode data and compute routes and estimates offline. The ledger verifies the submitted route against the actual starting position, each step, the applicable price, and attached funds.
+
+<a name="发布与兼容边界"></a>
+
+## Release and compatibility
+
+A DEV rebuild may change layouts, retire obsolete constructors, and create a new world origin. Historical test records are evidence only and cannot be redeemed in a new world. Label rehearsal builds explicitly.
+
+When the project confirms a continent's first mainnet release, record its network and genesis hash, activation height and date, world origin, program addresses and code digests, ABI and state versions, and authority manifest here. From that baseline, upgrades must preserve identities, rights, balances, open orders, and interpretable history. Follow the genesis mandate, pause affected writes where necessary, reconcile, transfer authority in one direction, and verify replay. Never replace a production upgrade with a reset.
+
+## World and project governance
+
+[Contract domains](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md) separate world rules from project administration. Native treasury controls, office mandates, and resident property each require their own authorization. This is a service boundary within the chain implementation. The Council interface grants no additional authority.
+
+<a name="智能合约设计原则"></a>
+
+## Contract design principles
+
+Assign each fact a single authoritative writer for a given scope and time. Group records that must commit atomically while keeping their permissions distinct. Decide where a change belongs by asking what must survive when an operator changes or a business closes.
+
+| Layer | Owns | Example |
 | --- | --- | --- |
-| 小人换贴图、别墅换模型 | 追加素材版本和摘要 | 改变通行、面积或产出要另按链上规则处理 |
-| 新增别墅、医院楼、政府楼或一种马 | 在已有实体规则内追加类型 | 既有接口无法表达新的生命周期或权利时再拆分 |
-| 新建一栋楼、繁育一匹马、签发一本护照 | 依规则创建实例 | 逐笔核对资格、来源、额度与唯一性 |
-| 首次引入动物、车辆等独立生命周期 | 新增通用实体合约 | 申请新范围，不继承原有资产的写入权 |
-| 依托医院开展诊疗、依托银行开展贷款 | 新增或复用业务合约 | 独立核算业务义务，不能凭经营资格取得建筑产权 |
-| 接替已管理存量资产的程序 | 走 L3 继任 | 不得借新类别、改名或新地址绕过交接 |
+| World foundations | Origin, registration, physics, identity, land, conservation, and governance limits | The land ledger checks occupancy. Inventory checks material consumption. |
+| Entity | Shared identifiers, ownership, lifecycle, and state transitions | A building can remain standing after a hospital closes. |
+| Business | Activity-specific qualifications, orders, and settlement | A hospital uses an authorized building and remains responsible for unsettled orders. |
 
-**建筑与经营分开。** 普通住宅、别墅、医院和政府大楼共享建筑编号体系、占地、产权、用料与耐久规则。医院业务引用建筑编号和经营授权。医院停业后，建筑和产权仍保留，医疗订单仍须清算。改作酒店须另行核验用途、土地权利和改造用料。特殊建筑只有在引入独立权利或结算责任时才考虑单独部署。
+Countries, cities, and companies may hold assets under their own representation rules. A new country normally needs an instance of the country model. Examples below describe design choices, not deployed services.
 
-**种群、个体和产品分开。** 野生动物可按区域和物种记录种群。捕获时核减可捕数量并生成唯一的动物实例。驯养、繁殖、转移和死亡按个体记录。牛奶、羊毛等同质产品按资源和单位入账。移动和动作可在链外模拟，捕获和产出必须有链上可核验的依据。具体生态参数留给业务设计。
+<a name="何时新增合约"></a>
 
-### 创世后如何接入
+### Choosing an extension
 
-**部署程序只产生一个链上地址。** 世界承认哪些业务，由创世时保留的授权路径和权威账本共同决定。居民 DAO 启动前默认只认固定清单。创始人或委员会若需有限准入权，须在创世时明示授予并限定范围。没有预留相应能力的旧世界，部署新程序或更改客户端均不能给它补授权。
+- **Artwork** — Record a new version and digest. A texture cannot change collision, access, yield, or birth eligibility.
+- **Type** — Add a house, hospital, or government building to a common building catalog if the same footprint, ownership, materials, and durability rules apply. Repurposing a building requires checks on use, land rights, and materials.
+- **Instance** — Issue one building, animal, or passport after checking eligibility, provenance, limits, and uniqueness.
+- **Entity program** — Introduce a new lifecycle with a new scope. For example, capture can reduce a regional population and create an individually owned animal. Milk and wool remain fungible inventory. Cosmetic movement may run off chain. Capture and yield need verifiable evidence.
+- **Business program** — Add services such as treatment or lending when they introduce independent obligations. An operator does not acquire the premises by running the business.
+- **Successor** — Apply L3 to any replacement of an existing asset writer, even if its name, category, or address changes.
 
-1. 先核对创世清单允许的扩展范围、治理启动条件和目标接口。涉及旧资产的写入者变更转入继任流程。
-2. 部署候选程序，提交代码与接口版本、世界绑定、类别、发行主体、配方、额度、所需权限和退出方案。按研发与世界治理分离的原则，技术方和当前世界治理方对同一候选版本分别批准，再按创世规定公示和生效。应急多签只能限时暂停新交易。
-3. 注册中心核验程序来源和绑定，权威账本复核并登记权限。以账本受理顺序判定生效。查询居民、发布素材、使用库存、发行资产和变更产权分别授权。
-4. 撤销后停止新增和未结消费，释放未消费预留，保留既有权益与追溯入口。已结算但回执丢失时按原订单补交付，不能重扣或再退款。
+### Admission after genesis
 
-评审时逐项说明权威账本、永久编号、授权主体、可读写范围、资产来源和去向、失败恢复、撤销及旧版本兼容。验收须能拒绝越权、重放、超额发行和旧控制人操作。参见[Vara 工坊演练](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v20-abi.md)。正式治理尚未启用。
+Deployment creates an address. Authority comes from a capability reserved at genesis and enforced by the ledger. Without a resident DAO, the fixed list applies unless genesis explicitly authorizes a limited founder or committee mandate. A client update cannot add missing powers.
 
-## 规则变更分级
+1. Check the reserved scope, activation conditions, and interface. Route changes to existing writers through succession.
+2. Bind candidate code and interface versions, world, category, issuer, recipe, quotas, capabilities, and exit plan. Where the charter enables dual approval, technical and world authorities approve the same candidate independently. Observe the required notice and activation heights. Emergency authority permits only time-limited pauses on new transactions.
+3. The registry checks origin and binding. The ledger rechecks permissions in acceptance order. Reads, publishing, inventory consumption, issuance, and title changes require separate grants.
+4. Revocation stops new commitments and unsettled consumption. Release unused reservations and preserve settled rights. If a delivery receipt was lost, retry the original delivery without a second debit or refund.
 
-**只给链上强制执行的具体规则分级。** 分级描述正式创世后允许怎样改变规则。一个合约可以同时包含多级规则，等级也不代表开发工作量。设计时标注目标级别和实现状态，验收时给出拒绝越权操作的合约入口与测试。
+Review permanent IDs, asset flows, failure recovery, revocation, and compatibility. Test excess issuance, stale controllers, replay, and unauthorized operations. See the [workshop exercise](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v20-abi.md) and [long-term interfaces](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md). Production governance is not active.
 
-| 等级 | 创世后的变更权限 | 典型规则 | 必须验证 |
-| --- | --- | --- | --- |
-| L0 永久固定 | 不开放修改接口，继任实现也必须遵守 | 世界起源、资产编号不复用、唯一写入权、有限资源上限、固定分账 | 任何角色包括治理都不能改写，升级路径不能绕过约束 |
-| L1 仅追加 | 只能按授权业务追加，保留旧记录 | 出生存证、类型编号、素材版本摘要、签发历史、已发布规则版本 | 原记录不可覆盖或删除，重复消息不产生第二份权益 |
-| L2 有界治理 | 仅能表决创世白名单内的参数，校验上下限、步长、公示和生效高度 | 探索单价、首售价、优先期、交接时限 | 不追溯改价，旧订单按受理时的条款完成 |
-| L3 受限升级 | 按模块、范围、权限和代次交接，优先保留原账本 | 产权处理、资源结算、身份服务的实现 | 原有权利、在途订单和总量不变，任一范围至多一个有效写入者 |
-| L4 可扩展业务 | 通过创世允许的接口接入新业务，能力按需授权 | 城市、护照、动物、房屋、车辆、市场、AI 代理 | 新模块不能自行扩大权限或直接修改基础账本 |
+<a name="规则变更分级"></a>
 
-链下代码的链上修改难度统一为**无**。包括本目录的 SDK、部署脚本和开发工具，以及 `packages/protocol`、`packages/game-core`、前端、后端和用户节点。由 GitHub 组织管理代码评审、兼容性、发布和回归。修改客户端的坐标编码不会改变合约认可的地块编号。部署脚本提交的交易仍受原合约约束。
+## Rule change policy
 
-### 基础合约、扩展合约与业务状态
+Classify individual on-chain rules by what can change after genesis. A program may enforce several levels. State the intended level, implementation status, rejection path, and regression evidence for each rule.
 
-分层决定谁有权写入，L0–L4 决定一条规则可以怎样演进。以增加汽车为例，接入车辆合约、发布新车型、生产一辆车和过户是四个独立操作。
-
-| 操作 | 创世后允许做什么 | 必须保留的边界 |
+| Level | Permitted change | Invariant to verify |
 | --- | --- | --- |
-| 接入程序 | 为车辆合约申请新业务范围 | L4 仅授予获批的车辆业务，不能直接扣减矿石或取得道路产权 |
-| 追加类型 | 在获准目录发布新车型及版本 | L1 保留既有编号及历史。发布车型不附带造车权限 |
-| 生产实例 | 按配方扣料并登记车辆 | 库存账本核销原料，车辆账本凭唯一结算结果签发 |
-| 过户 | 按产权条件转让车辆 | 只变更合法持有人及相应权限，保留原车编号与发行历史 |
+| **L0 · Fixed** | No mutation path, including through a successor | Origin, permanent IDs, single writer, finite resource caps, and fixed revenue splits survive governance changes. |
+| **L1 · Append only** | Authorized additions to birth records, type IDs, artwork digests, issuance history, and published rules | Existing entries survive. Replay creates no duplicate rights. |
+| **L2 · Bounded governance** | Only listed prices and deadlines within genesis bounds, steps, notice periods, and activation heights | Accepted orders keep their original terms. |
+| **L3 · Restricted succession** | Transfer a defined module, scope, capability, and generation, preferably retaining the ledger | At most one active writer. Preserve outstanding orders, totals, and rights. |
+| **L4 · Extensions** | Admit a new business through a reserved interface with explicit capabilities | The new program cannot expand its own authority or edit foundational records directly. |
 
-**目录大小、发行数量、持有数量分别记录。** 人物模型从 24 种增加到 25 种，不会增加居民人数。换护照封面只追加素材版本，签发一本新护照才增加发行量。新增矿石外观不增加矿藏。调整已获准的政策上限走 L2，创世固定的硬上限不开放调整。
+Off-chain software has no on-chain change level. This includes SDKs, deployment tools, Protocol, Game Core, browsers, servers, and personal nodes. Review and version them through normal repository processes. Changing local encoding or inventory cannot change which IDs or balances a contract accepts. See the [Vara implementation matrix](vara/contracts/README.md#genesis-rule-levels).
 
-素材本体由中心化服务或分布式节点提供。链上用稳定编号、版本和清单摘要存证，保留必要的权属和规则数据。客户端可以更新渲染代码，不能靠更换模型获得碰撞、通行、产量或出生资格上的优势。
+<a name="基础合约扩展合约与业务状态"></a>
 
-### 地表与气候
+### Programs, catalogs, and ownership
 
-创世时固定坐标朝向、半球、纬度映射、区块时钟以及既有地表的物理解释。地貌、生态类型和环境依据可追加，实际天气与冰雪覆盖随时段推导。积雪不改出生事实，海冰不增发土地。未来农业、航运等合约只能按明确的业务规则引用环境结果。详见 [P6 地表环境协议草案](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/climate.md)。
+Admitting a vehicle program, adding a vehicle model, manufacturing one vehicle, and transferring its title are four different operations. Admission grants only a business scope. Catalog additions preserve prior IDs. Manufacturing consumes verified inventory once. Transfer preserves the vehicle ID and provenance.
 
-### 如何决定规则放在哪里
+Track catalog size, issuance, and holdings separately. Adding a 25th character model creates no resident. A new passport cover issues no passport. An ore texture adds no reserve. L2 can adjust an approved policy limit within its bounds. A hard genesis cap stays fixed.
 
-假设玩家能替换整个客户端、改写本地数据、直接发消息。玩家可以改变自己的显示效果、选择更好的路线、重算本地报价。凡涉及产权、资源、支付、资格和其他玩家的链上权益，合约都要用真实消息来源、附款和权威状态独立裁决。共享的链下体验由接收方或服务端验证，例如多人同步和公共素材准入。客户端单方面修改不能损害其他玩家。
+Store stable identifiers, versions, manifest digests, and essential ownership facts on chain. Centralized or distributed services can supply the media.
 
-- 寻路由游戏算法完成。若按路程收费，合约必须核对实际起点、逐步合法性、费率和总额。只有本地估价时不能声称已有链上通勤限制。
-- 修改本地库存不增加可消费资源。改变钱包控制人不改变原出生记录。产权可以依规则转交，保护的是合法过户的条件。
-- 修改前端、GitHub 权限或 SDK 清单均不能授予链上写权限。严禁把通用管理员替换程序的权力当作 L3 的保障。
+### Terrain and climate
 
-[Vara 规则分级及实现](vara/contracts/README.md#创世规则分级)
+Genesis fixes orientation, hemispheres, latitude mapping, the block clock, and the physical meaning of existing surfaces. Catalogs may grow while weather and cover vary over time. Snow cannot rewrite a birth record, and sea ice creates no land. Economic use requires explicit business rules. See the [environment design](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/climate.md).
 
-## 独立检出
+## Contributing and safety
 
-在独立仓根用 Node.js 24 执行 `npm ci` 和 `npm test`。使用 [Vara 工作区](vara/README.md)与本仓锁文件。联合工作区可直接在共同父目录安装和运行检查，无需重复安装。两种模式的节点运行数据均在 vara/.local，禁止纳入 Git。独立运行命令如需环境配置，使用本仓根 .env 或显式环境变量。
+Assume players can replace their client and send messages directly. Contracts must independently verify source, value, eligibility, and authoritative state. Receiving services validate shared off-chain interactions. Changing a wallet controller preserves the original birth record. Neither repository access nor a generic administrator switch is a substitute for scoped succession.
 
-共享协议 0.2.0 分发包由原工作区提交 81632d086cff034dab05a90b2ad9091c44bda26a 的 packages/protocol 使用 TypeScript 构建后通过 npm pack 生成，完整性见 [npm 锁](package-lock.json)。仅包含分发文件与包说明。源码由共享包维护，更新时重新构建、打包并核对版本与完整性，禁止直接编辑分发产物。
+Read [AGENTS.md](AGENTS.md) before changing a program. Keep local state in `vara/.local` and configuration in the repository's ignored `.env` or explicit environment variables. Never commit keys, recovery phrases, or node databases.
 
-在同级有 docs 检出时执行 `npm run check:docs`，其他位置用 `npm run check:docs -- /absolute/path/to/docs/development/blockchain/vara`。Rust 与 Wasm 复核见 [Vara 构建检查](vara/README.md#构建与接口检查)。[持续集成](.github/workflows/README.md)不持有钱包权限。
+The [lockfile](package-lock.json) pins the bundled Protocol 0.2.0 archive built with TypeScript and `npm pack` from `packages/protocol` at original workspace commit `81632d086cff034dab05a90b2ad9091c44bda26a`. Rebuild and verify the version and integrity from source when updating it. Do not edit the archive by hand.
+
+## License
+
+[GNU GPL v3.0 or later with the Classpath exception 2.0](LICENSE)
+
+`SPDX-License-Identifier: GPL-3.0-or-later WITH Classpath-exception-2.0`

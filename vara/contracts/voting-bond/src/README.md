@@ -1,3 +1,5 @@
-# 质押账本
+# Bond ledger
 
-按原签名人记录有效区间，拒绝覆盖未领取记录。参见[演练范围](../README.md)。
+Track validity by original signer and reject any attempt to overwrite an unclaimed record.
+
+[Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)

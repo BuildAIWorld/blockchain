@@ -1,5 +1,5 @@
-# 出生消息处理
+# Birth message handling
 
-处理调用者、附款、登记转发与锁存接口。避免在入口重复维护一套居民状态。
+Check the caller and attached value, forward registration, and maintain the bound entry points. The ledger holds the only resident state.
 
-[上级目录](../README.md) · [开发约定](../../../../AGENTS.md)
+[Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)

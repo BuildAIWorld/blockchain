@@ -1,3 +1,3 @@
-# 合约接口导出
+# Contract interface export
 
-headers.rs 从[所属合约](../README.md)导出 SDK 调用头。修改接口时通过构建脚本重新生成并核对编码，禁止在示例中实现业务逻辑。
+[headers.rs](headers.rs) exports SDK call headers from the [parent program](../README.md). Regenerate them with the build script and verify encoding after interface changes. Keep business logic out of examples.

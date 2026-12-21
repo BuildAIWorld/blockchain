@@ -1,5 +1,5 @@
-# 旧版护照程序
+# Legacy passport program
 
-维护旧国家与护照合约的兼容行为。当前无主之地使用同级 genesis 和 birth。
+Preserve the country and passport behavior of existing deployments. The current wilderness uses [Genesis](../genesis/README.md) and [Birth](../birth/README.md).
 
-[上级目录](../README.md) · [开发约定](../../../AGENTS.md)
+[Parent guide](../README.md) · [Contributor instructions](../../../AGENTS.md)

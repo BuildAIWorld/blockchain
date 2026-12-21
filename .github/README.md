@@ -1,3 +1,3 @@
-# 仓库自动化
+# Blockchain automation
 
-[工作流](workflows/README.md)只使用只读权限，不配置钱包、部署或跨仓密钥。
+[Workflows](workflows/README.md) use read-only repository access without wallet, deployment, or cross-repository credentials.

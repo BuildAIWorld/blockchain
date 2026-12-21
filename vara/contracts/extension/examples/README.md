@@ -1,3 +1,3 @@
-# 演练调用头
+# Extension call headers
 
-[headers.rs](headers.rs) 从 Sails 元数据输出本版入口，供[本机演练脚本](../../../scripts/extension.mjs)使用。不会生成或替换默认 SDK。
+[headers.rs](headers.rs) exports this edition's Sails entry points for the [local exercise](../../../scripts/extension.mjs). It does not generate or replace the default SDK.

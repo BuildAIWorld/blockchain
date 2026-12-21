@@ -1,5 +1,5 @@
-# P4 回归
+# P4 regressions
 
-验证规则版本与继任交接场景。测试夹具不得作为生产状态或真实治理配置。
+Exercise rule versions and succession handovers. Fixtures cannot serve as production state or real governance configuration.
 
-[上级目录](../README.md) · [开发约定](../../../../../AGENTS.md)
+[Parent guide](../README.md) · [Contributor instructions](../../../../../AGENTS.md)

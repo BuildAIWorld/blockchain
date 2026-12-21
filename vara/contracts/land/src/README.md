@@ -1,5 +1,5 @@
-# 旧土地逻辑
+# Legacy land logic
 
-维护旧国别地图的登记与结算回归。禁止将新世界寻路或无主之地新协议写入此处。
+Maintain regression coverage for registration and settlement on country maps. Keep new wilderness rules and route planning out of this module.
 
-[上级目录](../README.md) · [开发约定](../../../../AGENTS.md)
+[Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)

@@ -1,3 +1,5 @@
-# 居民治理质押演练
+# Resident governance bond
 
-只供隔离 DEV 创世显式绑定。每地址一份 1 TVARA，锁定 300 个 Gear 块（约 15 分钟），到期只能由原付款人取回。无管理员、罚没、收益或自动续期。世界注册中心只查询资格。见[合约目录](../README.md)。
+An isolated DEV world must bind this program explicitly at genesis. Each address may lock one bond of 1 TVARA for 300 Gear blocks (about 15 minutes). Only the original payer can withdraw after maturity. The registry reads eligibility. There is no administrator, slashing, yield, or automatic renewal.
+
+[Parent guide](../README.md) · [Contributor instructions](../../../AGENTS.md)

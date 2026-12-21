@@ -1,7 +1,7 @@
-# Vara 交易与查询
+# Vara transactions and queries
 
-适配消息、SCALE 编解码、钱包、最终区块快照和回执。复用共享坐标与路径编码，只接收用户确认的路线。不要选择边界、搜索路径或实现地形模拟。生成调用头从合约导出。
+Adapt messages, SCALE codecs, wallets, finalized snapshots, and receipts. Use shared coordinate and route encodings with a user-confirmed path. Frontier selection, route search, and terrain simulation belong outside this SDK. Generate call headers from program metadata.
 
-[上级目录](../README.md) · [开发约定](../../AGENTS.md)
+In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md), [worldRegistryHeaders.ts](worldRegistryHeaders.ts) exports office headers. [worldRegistry.ts](worldRegistry.ts) validates the optional charter. The committee must be empty or have two valid members. Read `Mandate` for historical founding authority and `Current` for the incumbent. Tests must leave the web manifest unchanged.
 
-[v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md)由 worldRegistryHeaders.ts 导出岗位调用头。worldRegistry.ts 验证可选章程配置，委员会只能全空或两席有效。读取历史创始人与当前任职须区分 Mandate 和 Current。默认网页清单不随测试切换。
+[Vara](../README.md) · [Contributor instructions](../../AGENTS.md)

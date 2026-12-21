@@ -1,5 +1,3 @@
-# 注册接口导出
+# Registry headers
 
-通过 Sails 元数据生成 SDK 调用头。运行上级链目录的 [构建脚本](../../../scripts/contract.mjs)。
-
-[headers.rs](headers.rs)导出 [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md) 的 Offices 服务，路由 7。构建时与文档快照逐项比对。
+Run the [build script](../../../scripts/contract.mjs) to generate SDK headers from Sails metadata. [headers.rs](headers.rs) exports [v26 Offices](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md) on route 7. Compare each header with the interface snapshot during the build.

@@ -1,5 +1,5 @@
-# 世界账本集成测试
+# World ledger integration tests
 
-按协议阶段验证跨模块不变量。单模块测试可随 src 放置。避免改动默认部署或持久世界。
+Check cross-module invariants by protocol stage. Keep unit tests beside their implementation. Do not change the default deployment or persistent world.
 
-[上级目录](../README.md) · [开发约定](../../../../AGENTS.md)
+[Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)

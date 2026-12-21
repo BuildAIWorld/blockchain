@@ -1,5 +1,5 @@
-# 持续集成
+# Continuous integration
 
-[检查工作流](ci.yml)在推送及拉取请求时验证当前检出。检出后不保留访问凭证。仅允许离线检查本仓内容，不签名或发布。
+[ci.yml](ci.yml) runs on pushes and pull requests. It checks out this repository without persisting credentials, installs locked dependencies on Node.js 24, compiles the SDK, and runs offline tests. It never signs or publishes transactions.
 
-使用 Node.js 24 安装锁定依赖、编译 SDK、执行离线测试。Rust 与五个 Wasm 在配有锁定工具链的环境另验。
+Rust tests and verification of the five Wasm artifacts run separately with the [pinned toolchain](../../vara/README.md).

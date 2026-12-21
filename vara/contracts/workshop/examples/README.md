@@ -1,3 +1,3 @@
-# 工坊接口导出
+# Workshop interface
 
-从[工坊](../README.md)的 Sails 元数据提取调用头供构建检查。
+Extract call headers from the [workshop's](../README.md) Sails metadata for build verification.

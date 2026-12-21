@@ -1,5 +1,5 @@
-# 旧版采集程序
+# Legacy gathering program
 
-为旧国别土地提供采集回归。当前资源扣减和库存维护在 genesis 中。
+Regression support for country-based land. [Genesis](../genesis/README.md) handles resource debits and inventory in the current world.
 
-[上级目录](../README.md) · [开发约定](../../../AGENTS.md)
+[Parent guide](../README.md) · [Contributor instructions](../../../AGENTS.md)

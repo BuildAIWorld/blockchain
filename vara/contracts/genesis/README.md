@@ -1,217 +1,256 @@
-# world-genesis · 无主之地 DEV v23 接口
+# World Genesis · Wilderness ledger
 
-[v25](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v25-abi.md)修改 Trade 的调用头和 InstallIssuer 参数，在主账受理时拒绝超期授权。生命周期专用构建关闭工坊写入，查询返回空记录。普通版与工坊版继续使用实际授权、订单和库存。
+**Vara DEV v23 · Ledger schema 17 · Birth entry schema 4**
 
-[v23 账本 schema 17](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v23-abi.md) 在出生时创建链上位置，WorldMobility 暴露 Position、Journey、QuoteRoute、Move、TravelManifest 和 TravelTotals。WorldExploration 暴露 Register、MoveAndRegister、Exploration 和 SurveyLimits。落脚格和最多 10 个未知目标组成四邻连通图，全轮最多 32 个申请格次。新增 [WorldAtlas、地表算法 3 与创世准入](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v24-abi.md)，地图预览不移动居民。
+[Program catalog](../README.md) · [Versioned interfaces](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-contracts.md) · [Local operations](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara.md) · [Source guide](src/README.md)
 
-[合约目录](../README.md) · [下一版设计](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-contracts.md) · [本机操作](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara.md#无主之地创世测试)
+The game at `/vara` uses one program for land, travel, exploration rounds, payments, and inventory. A separate [birth entry](../birth/src/lib.rs) forwards signed registrations. No legacy country, passport, land, or gathering program is needed. Values below describe local DEV. Block heights are authoritative. Wall-clock estimates assume approximately three seconds per block.
 
-`/vara` 的土地、探索轮次、付款分配和库存共用这一个程序。签名出生入口为独立的 [world-birth](../birth/src/lib.rs)。无需部署旧国家、护照、土地或采集程序。本页记录当前实现，参数仅供本机测试。
+## Code map
 
-## 修改入口
-
-| 文件 | 职责 |
+| Entry | Responsibility |
 | --- | --- |
-| [Cargo.toml](Cargo.toml) 与 [Cargo.lock](Cargo.lock) | world-genesis 构建、Sails 与哈希依赖 |
-| [src/lib.rs](src/lib.rs) | Genesis 构造、Wilderness 服务、发送者与附款、定时自消息、退款和项目款 |
-| [identity.rs](src/identity.rs)、[residents.rs](src/residents.rs)、[transfers.rs](src/transfers.rs) | 永久身份、控制证明、出生与交接历史 |
-| [src/climate.rs](src/climate.rs) | 第六路 WorldClimate，气候清单、公开天气与已揭晓地块覆盖 |
-| [src/atlas.rs](src/atlas.rs) | 第九路 WorldAtlas，创世来源、分区揭晓位图、已结轮次的原始付款索引 |
-| [src/map.rs](src/map.rs) | Matrix、Plot、常量与创世 |
-| [grid.rs](src/grid.rs)、[exploration.rs](src/exploration.rs) | 全局格号、首期边界、扩区、探索竞争与揭晓 |
-| [title.rs](src/title.rs)、[resources.rs](src/resources.rs)、[development.rs](src/development.rs) | 首售、采集、库存与整备 |
-| [receipts.rs](src/receipts.rs)、[tests.rs](src/tests.rs) | 竞探结算回执与回归测试 |
-| [examples/headers.rs](examples/headers.rs) 与 [构建脚本](../../scripts/contract.mjs) | 导出 SDK 调用头到 [genesisHeaders.ts](../../sdk/genesisHeaders.ts) |
-| [部署与回归](../../scripts/genesis.mjs) | DEV 部署、复用、隔离实例测试，默认部署写入 [genesisDeployment.ts](../../sdk/genesisDeployment.ts) |
-| [genesis.ts](../../sdk/genesis.ts) | SCALE 参数与返回值、最终区块快照、钱包操作。改接口须同步核对字段顺序与类型，重新生成调用头不能代替解码测试 |
+| [Cargo.toml](Cargo.toml), [Cargo.lock](Cargo.lock) | Build, Sails, and hashing dependencies |
+| [lib.rs](src/lib.rs) | Constructor, Wilderness, sender and value handling, timed self-messages, refunds, project payments |
+| [identity](src/identity.rs), [residents](src/residents.rs), [transfers](src/transfers.rs) | Permanent identity, control proofs, birth records, and handovers |
+| [climate](src/climate.rs), [atlas](src/atlas.rs) | WorldClimate route 6 for atmosphere and visible cover. WorldAtlas route 9 for provenance, reveal maps, and original payment indexes for closed rounds |
+| [map](src/map.rs), [grid](src/grid.rs), [exploration](src/exploration.rs) | Matrix, Plot, genesis constants, global IDs, initial boundaries, expansion, competition, and reveal |
+| [mobility](src/mobility.rs), [frontier](src/frontier.rs) | Route validation, fares, positions, and connected survey targets |
+| [title](src/title.rs), [resources](src/resources.rs), [development](src/development.rs) | First sale, gathering, inventory, and preparation |
+| [receipts](src/receipts.rs), [tests](src/tests.rs) | Settlement records and regressions |
+| [Header export](examples/headers.rs), [build](../../scripts/contract.mjs) | Generate [genesisHeaders.ts](../../sdk/genesisHeaders.ts) |
+| [Deployment](../../scripts/genesis.mjs) | Create or reuse DEV instances and run isolated tests. Default deployment writes [genesisDeployment.ts](../../sdk/genesisDeployment.ts). |
+| [SDK](../../sdk/genesis.ts) | SCALE inputs and outputs, finalized snapshots, and wallet operations. Test field order, types, and decoding after regenerating headers. |
 
-## 协议与兼容性
+## Protocol and compatibility
 
-[v22 气候服务](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v22-abi.md)沿用账本 schema 14 和出生 schema 4，追加 WorldClimate。现行构造仅支持全新创世，普通构建拒绝演练权限。当前普通版账本 schema 17，rehearsal 和 workshop 沿用 v20 模块标记与服务列表，账本 schema 16。新构建均为地表算法 3、模型目录 2。v21 独立程序不属于账本部署版本。
+The current constructor supports fresh genesis only. Standard builds reject rehearsal authorities. Verify the network hash independently against the deployment node. The SDK stops on unknown versions, untrusted origins, or rule mismatches. Production governance takeover is disabled.
 
-[v20 业务授权与预留](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v20-abi.md)追加 Trade 服务与状态，地表和时钟版本不变。普通版不开放新业务签发。
-
-[v19 空间与地表](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v19-abi.md)使用账本 schema 13、地表算法 2，新增 SurfaceAt。v18 沿用 v15 两个模块的状态版本，[世界时钟](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v18-clock.md)由注册程序固定。两者复用[格号编码](../coordinates.rs)。v15 使用账本 schema 12 和出生入口 schema 4，增加[居民身份服务](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v15-abi.md)。v14 使用居民 schema 11，复用 v13 主服务，新增[人物目录与出生版本](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v14-abi.md)。v13 使用居民 schema 10。v12 保留 schema 9 与独立调用头。v11 保留 schema 8 与独立调用头。v9 保留 schema 6 与独立调用头。v8 使用 schema 5 和冻结的调用头，仍可读写。部署清单显式选择版本，SDK 遇到未知版本、错误来源或不匹配的规则会停止接入。v8 没有控制权版本保护，不得伪造一个默认版本。合约构造参数中的网络哈希来自部署节点，客户端必须独立核对。正式网络的治理接管尚未启用。
-
-| 方法 | 内容 |
+| Revision | Compatibility notes |
 | --- | --- |
-| `Manifest()` | 世界身份（链创世哈希、初始世界程序）、schema、格宽米数、初始边长、容量、坐标与地形算法版本、两项资源预算、模型目录版本与初始数量 |
-| `Rules()` | 规则版本、探索费、首售价、出生费、交接费、优先期、竞探窗口、交接有效期、单批上限、单轮人数上限 |
-| `ObjectId(kind, id)` | 已存在的对象返回链、起源、类型和本地编号，未知返回空。1 居民、2 地块、3 资源类型、7 建筑。居民从 1 开始，地块 0 合法，木材为 0，矿石为 1 |
-| `Controller(token)` | 当前控制钱包及该居民的 u64 控制权版本。铸造从 1 开始，仅成功签收递增。转回旧地址也不恢复旧版本 |
-| `CanAct(wallet, (kind, id), expected, action)` | 只读预检主体、版本、操作和交接状态。实际执行用消息发送者复核，并额外检查票据、产权、金额和库存等业务条件 |
+| [v25](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v25-abi.md) | Changes Trade headers and `InstallIssuer` arguments. The ledger rejects expired grants on acceptance. Lifecycle-only builds disable workshop writes and return empty queries. Standard and workshop builds use actual grants, orders, and inventory. |
+| [v24](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v24-abi.md) | Adds WorldAtlas, terrain algorithm 3, and genesis admission. Map previews never move residents. Current builds use model catalog 2. |
+| [v23](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v23-abi.md) | Standard deployment uses ledger schema 17. Birth creates a position. WorldMobility exposes `Position`, `Journey`, `QuoteRoute`, `Move`, `TravelManifest`, and `TravelTotals`. WorldExploration exposes `Register`, `MoveAndRegister`, `Exploration`, and `SurveyLimits`. |
+| [v22](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v22-abi.md) | Added WorldClimate on ledger schema 14 and birth schema 4. |
+| [v20](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v20-abi.md) | Added Trade and reservations without changing the surface or clock. The original standard version did not admit new issuers. Current rehearsal and workshop variants retain v20 module tags and service lists with schema 16. Standalone v21 is separate. |
+| [v19](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v19-abi.md) and [v18](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v18-clock.md) | v19 added `SurfaceAt` on schema 13 with terrain algorithm 2. v18 retained v15 state versions and registry time. Both share [coordinate encoding](../coordinates.rs). |
+| [v15](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v15-abi.md) through v13 | v15 introduced identity on ledger schema 12 and birth schema 4. [v14](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v14-abi.md) used resident schema 11, retained v13 services, and added character editions. v13 used resident schema 10. |
+| Earlier deployments | v12, v11, v9, and v8 retain separate headers and schemas 9, 8, 6, and 5 respectively. v8 remains readable and writable but lacks control version checks. Never supply an invented default version. |
 
-[protocol.rs](src/protocol.rs) 统一判断操作权限。居民写操作中的 `expected` 为 `(控制权版本 u64, 规则版本 u32)`，交接双方使用同一居民的版本。公开触发超时清理无需控制权。出生前没有居民版本，Born 绑定规则版本及截止高度。普通构建只有规则 v1。探索和交接回执保留受理时的规则版本。
-
-[SDK](../../sdk/protocol.ts) 用 `worldKey` 和 `objectKey` 组成稳定键。世界起源取首次部署的 Genesis 程序地址，未来继任程序必须沿用原始值。替换收款权限、角色转移、切换业务模块均不应修改起源。新建独立 DEV 世界另有起源，旧档案保留原始签发程序。不凭地址别名复制资产。交易和回执仍按实际收发程序、签名人及请求号隔离。SDK 的 `worldId(x,z)` 是旧地块编码函数。
-
-## 初代授权流程
-
-P4.3 引入独立的 [world-registry](../world-registry/README.md)。世界仍由网络创世哈希和初代账本地址标识。注册中心不接收业务款，也不能替换账本。授权范围 `scope = (partition: u32, generation: u32)` 当前仅允许全域第 1 代 `(0, 1)`。
-
-1. 注册中心从代码哈希和部署盐计算三个地址并核对自身。两个业务程序在构造时固定注册中心地址 root 和各自的确认调用头 attest。
-2. 任何人可调用两个业务程序的 `RequestBinding()`。程序自行发送绑定信息，注册中心核对消息来源、账本与出生入口的配对及登记调用头，同时核对账本提交的网络、代码哈希、项目收款人和权限账户。
-3. 双方确认后，任何人可触发注册中心的 `Activate()`。授权消息的目标及内容由合约确定。两个程序只接受指定注册中心的 `Grant`。首次授权记录起始高度，补发沿用原高度。各程序收到授权前均拒绝新单。
-4. `Descriptor()` 返回网络、两个业务地址及代码哈希、收款人、权限账户、范围、代次、首次授权高度。`Registration()` 返回注册中心、范围、代次和本程序收到的授权高度，0 表示未激活。[SDK](../../sdk/worldRegistry.ts) 要求两边和注册中心的记录一致，并核验可信部署清单与链上代码。
-5. 出生及转发登记、探索登记、首售、采集、整备、居民交接和安全配置都在消息末尾携带 scope。范围或代次不符时拒绝操作，付费入口退附款。公开清理和补付仍依原单独立校验。
-
-此流程仅建立初代授权，不能据此封存或接管其他代次的主账本。
-
-## 合约生命周期与玩家保护
-
-### 世界登记
-
-[生命周期](src/lifecycle.rs)与[SDK 校验](../../sdk/lifecycle.ts)配套使用。签名入口与世界账本保持独立。Modules 按顺序返回两个模块的类型、地址、代码哈希、接口版本、状态版本、权限、生效高度、前任和后继。普通账本使用接口 23、状态 15、权限 1。出生入口使用接口 23、状态 4、权限 2，只能提交登记。登记高度指注册中心首次发出初代授权的高度。SDK 在同一最终区块核对清单、链上三个程序实际的 codeId 和初始化状态，并校验出生入口反向绑定。部署文件来自可信构建，禁止仅凭合约自报的哈希启用新代码。
-
-普通构建强制治理和应急账户均为空。演练版由 Cargo `rehearsal` 特性单独输出，脚本只允许随机盐测试，不写回部署清单。普通 SDK 拒绝演练权限。开发链使用 Charlie 和 Dave 分别代演应急、治理。演练参数不代表正式治理决议。项目 Pure Proxy、出生入口和世界程序均无法担任这两个角色。
-
-### 暂停与停写
-
-- Lifecycle 给出阶段、高度、应急账户、治理账户、各模块最近一次暂停、公示和归档结果。Pause 的模块编号依次为 1 探索、2 购地、3 采集和开荒、4 出生、5 角色转移。v23 在规则层另设 6 通勤，普通部署无暂停账户，v20 演练仍只认前五项。原因最多 128 字节，至少包含一个字母或数字，支持汉字。最长暂停 120 块（约 6 分钟），同模块结束后冷却 120 块（约 6 分钟）。不能提前续期。公开退出、退款和已受理的探索结算继续运行。
-- 阶段 0 正常。演练治理账户提交 Announce，绑定候选地址、候选代码哈希和不可复用的提案摘要，进入阶段 1。公示 12 块（约 36 秒）后自动进入阶段 2，账本拒绝新增业务，保留撤销、否决、清理及到期退款。1200 块（约 1 小时）内未归档，自动恢复运行。旧提案不能重放。
-- 阶段 2 的 Checkpoint 校验未结业务、居民索引、地块数量、产权、已整备地块与资源供应。仍有交接押金、探索登记或待确认的安全配置会阻止归档。使用固定域、世界、状态与规则版本和按 SCALE 顺序编码的 Matrix 生成 Blake2s256 摘要。无效退出请求不会写入回执扰动摘要。Archive 重新核对调用者、阶段、提案与摘要，成功后记录最终高度，进入永久只读的阶段 3。原入口继续查询，新的出生请求由账本退还附款。
-- verifyArchive 从最终区块核对来源、提案、候选者、时间窗口、代码和摘要。演练到此为止。候选者没有写入权，不复制可花费资产。现有 v8、v9 不具备停写入口。正式接管还需要治理表决、继任程序的实际代码和状态核验、分批快照、资金到账对账及唯一写入权切换。当前全量摘要仅适合小型 DEV 世界，不能代替完整资金审计。
-
-### 自愿转移保护
-
-`Protect(nonce, action, token, expected, target, delay, ticket, scope)` 中的 expected 为控制权版本与安全配置版本，均为 u64。
-
-[保护逻辑](src/security.rs)的 Protection 查询返回安全配置版本、当前安全钱包和延迟、待处理变更以及最早可签收高度。SDK 的 readProtection 还会读取控制权版本和当前转移票据。quoteProtection 使用调用方看过的双版本生成交易，网络费另付，合约不收保护费。
-
-| Protect 操作 | 权限和效果 |
+| Query | Result |
 | --- | --- |
-| 11 propose | 当前持有人提议，安全钱包须与本人不同，延迟 1–300 块（约 3 秒至 15 分钟）。空地址和 0 表示申请撤销现有保护 |
-| 12 confirm | 新安全钱包需主动确认，移除时由持有人确认。更换、移除均按原配置延迟，从最早确认高度起 600 块（约 30 分钟）后失效 |
-| 13 cancel | 持有人或原安全钱包取消配置变更 |
-| 14 veto | 当前安全钱包否决具体转移票据。押金退给原付款方，旧票据无法否决后续转移 |
-| 15 cleanup | 任何人可清理到期变更 |
+| `Manifest()` | Network genesis hash and original world program, schema, plot width in meters, initial side, capacity, coordinate and terrain versions, two resource budgets, model version and initial count |
+| `Rules()` | Rule version, exploration, sale, birth, and handover prices, priority, round and transfer windows, batch and player limits |
+| `ObjectId(kind, id)` | Network, origin, kind and local ID for an existing object, otherwise empty. Kinds 1 resident, 2 plot, 3 resource, 7 building. Resident IDs start at 1. Plot 0 is valid. Timber is 0 and ore is 1. |
+| `Controller(token)` | Wallet and u64 control version. Starts at 1 and increases on acceptance, including a return to a former wallet. |
+| `CanAct(wallet, (kind, id), expected, action)` | Preflight principal, version, action and handover. Execution rechecks sender, ticket, title, amount and inventory. |
 
-配置变更与转移互斥。默认无保护，启用后等待期计入原签收窗口。成功签收清除原保护配置，同时增加居民控制权版本。安全钱包只具否决权，无取款、代签或找回账户权限。安全钱包持续否决可能导致无法转移或更换保护，正式恢复机制尚待讨论。
+[Authorization](src/protocol.rs) expects `(control_version: u64, rule_version: u32)` on resident writes. Both sides use the same resident version. Anyone can trigger timeout cleanup. Before a resident exists, `Born` binds the rule version and deadline. The standard build uses rule v1. Survey and handover receipts keep the accepted rule version.
 
-## 资产与资金
+The [SDK](../../sdk/protocol.ts) combines `worldKey` and `objectKey`. The original Genesis address remains the origin across successor programs, beneficiary changes, transfers, and business replacements. A fresh DEV world gets a new origin. Historical records retain their issuer. Address aliases cannot duplicate assets. Isolate transactions and receipts by actual programs, signer, and request. The SDK function `worldId(x,z)` encodes a plot.
 
-### 付款与到账
+<a name="初代授权流程"></a>
 
-[资金账本](src/funds.rs)和业务回执共享世界程序、付款钱包、请求号。请求号按钱包隔离，居民换钱包后仍可用原钱包查历史。出生入口仅转发，资金在世界账本记账。未受理的格式错误、重复请求和停写后拒绝的附款直接退回，不覆盖原订单。零附款操作仅有业务回执。
+## Initial authorization
 
-| 查询或操作 | 含义 |
+The [registry](../world-registry/README.md) introduced in P4.3 holds no business funds and cannot replace the ledger. Network genesis hash and initial ledger address identify the world. Only the global first generation is supported, with `scope = (partition: u32, generation: u32) = (0, 1)`.
+
+1. The registry derives three addresses from code hashes and deployment salt and checks its own address. Both business constructors pin the registry `root` and respective `attest` headers.
+2. Anyone can invoke `RequestBinding()` on both programs. Each sends its binding. The registry checks the actual sender, ledger and entry pair, registration header, network, code hashes, project recipient, and authority accounts.
+3. After both attestations, anyone may trigger `Activate()`. The registry fixes the destinations and messages. Each program accepts `Grant` only from this registry and refuses new orders until granted. Retries preserve the original grant height.
+4. `Descriptor()` reports network, addresses, code hashes, beneficiary, authorities, scope, generation, and grant height. `Registration()` reports registry, scope, generation, and local grant height, with 0 indicating inactive. The [SDK](../../sdk/worldRegistry.ts) requires both records and the registry to agree with trusted deployment data and actual code.
+5. Append scope to birth, forwarded enrollment, survey, purchase, gathering, preparation, handover, and protection calls. Reject mismatched scope or generation and refund attached value. Public cleanup and retries validate the original order separately.
+
+This process cannot seal or assume control of a later generation.
+
+<a name="合约生命周期与玩家保护"></a>
+
+## Lifecycle and player protection
+
+### Module registration
+
+[Lifecycle](src/lifecycle.rs) and the [SDK](../../sdk/lifecycle.ts) keep the ledger and signing entry separate. `Modules` reports kind, address, code hash, interface, schema, permissions, effective height, predecessor, and successor in order. Standard ledger values are 23, 17, and 1 for interface, schema, and permissions. Birth uses 23, 4, and 2 and can only submit registrations. Activation records the first grant height. Check all three programs' actual code IDs, initialization, manifest, and reverse birth binding at one finalized block. Never enable code solely from a self-reported hash.
+
+Standard governance and emergency accounts are empty. The Cargo `rehearsal` feature produces a separate random-salt test build without writing the deployment manifest. Standard SDKs reject rehearsal privileges. Charlie and Dave simulate emergency and governance respectively. Neither role can be assigned to the project Pure Proxy, birth entry, or world program.
+
+### Pauses and write freezes
+
+`Lifecycle` reports phase, height, authorities, last pause per module, notice, and archive result. `Pause` covers 1 exploration, 2 purchases, 3 gathering and preparation, 4 birth, and 5 transfers. v23 also defines 6 travel. Standard deployments lack a pause account and v20 rehearsals accept only the first five. A reason needs a letter or digit, accepts Chinese text, and allows up to 128 bytes. A pause lasts at most 120 blocks (about 6 minutes), followed by a per-module cooldown of 120 blocks (about 6 minutes). No early extension. Public exits, refunds, and accepted survey settlement continue.
+
+| Phase | Transition and restrictions |
 | --- | --- |
-| `Money()` | 累计入账、待结算托管、应付未发、已发项目款、已发退款、无提取入口的锁存、已验证原生销毁。第一项等于其余各项之和。金额均为最小单位，原生销毁当前为 0 |
-| `Order(wallet, nonce)` | 原始消息、受理高度、附款、可空的结算消息及高度、锁存额、各笔应付款。用途 1 为项目分成，2 为原路退款，另存收款人、金额、发送次数、可空的出站消息及高度 |
-| `RetryPayment(wallet, nonce, index)` | 仅允许重试无出站消息号的应付款。任何人可承担网络费，不能改收款人、金额或重复付款。索引从 0 开始 |
+| 0 · Normal | Rehearsal governance calls `Announce` with candidate address, code hash, and a unique proposal digest. |
+| 1 · Notice | After 12 blocks (about 36 seconds), new business stops. |
+| 2 · Drain | Cancellation, veto, cleanup, and expired refunds remain available. Without archival within 1,200 blocks (about 1 hour), normal operation resumes. Old proposals cannot replay. |
+| 3 · Archive | `Archive` rechecks caller, phase, proposal, and digest before recording final height. Permanently read-only. Existing queries work and the ledger refunds new birth requests. |
 
-竞探和身份交接在受理时暂存，分别在揭晓或签收时实扣。超时清理、撤销、否决和拒收走原订单。未发送的应付款阻止归档。已发送金额与实际入账证据分别查询。合约不读取外部事件，归档前运营方还需核对全部已发记录。
+In phase 2, `Checkpoint` checks pending business, resident indexes, plot counts, titles, prepared land, and supply. Handover deposits, pending surveys, and unconfirmed protection changes block archival. Blake2s256 covers the fixed domain, world, schema and rule versions, and SCALE-ordered Matrix. Invalid exits cannot affect the digest through new receipts.
 
-[SDK](../../sdk/assets.ts) 的 `readOrder(nonce, wallet?)` 合并同一最终高度的业务回执与付款记录。它按 Gear 高度定位原生区块，用消息号、来源、收款人、金额和紧邻的 Gear Bank 转账交叉验证。只有立即入账且证据一致才返回 `credited` 及区块哈希和事件位置。消息已发送但事件缺失、已裁剪、进入信箱或格式改变时返回 `sent`，需到归档节点核实。仅 `due` 可调用 `retryPayment`。角色交接冻结操作权限，工程托管材料，锁存款永久留在程序内，三者分别核算。
+`verifyArchive` checks finalized origin, proposal, candidate, timing, code, and digest. The rehearsal ends there. No write authority or spendable assets move. v8 and v9 lack the freeze entry. Production succession would need votes, actual successor code and state checks, batched snapshots, payment reconciliation, and exclusive writer transfer. The full digest suits small DEV worlds only and cannot replace a financial audit.
 
-### 资源与房地
+### Optional transfer protection
 
-- `readLedger()` 在同一最终区块读取资金账本、资源目录和总量。木材与矿石均为不可再生的有限原料。逐类核对总量等于未分配、地下剩余、背包、工程托管、已安装和不可回收消耗之和。开荒直接登记实际消耗，拆除按该建筑原始用料和回收比例向下取整，余数计入损耗。
-- `Title(id)` 返回地质高度、用途、产权居民、管辖区、独立使用人、限制位、产权版本、建筑号、在途订单。用途 0 至 4 分别为公共、待售、私有、已整备和已建造。独立使用人为 0 时使用权随产权。限制位 1、2、4 分别禁止施工、过户、采集。地质和原始储量不随管辖变化。首售仅接受版本 0，采集和整备另验产权版本。
-- `EstateOrder(id)` 保存地块、原业主、锁定版本、到期高度、指定买方及其控制权版本、建筑种类、用料、回收基点及配方版本、结局、实际返料与拆除标记。完工单号即永久建筑号。SDK 的 `readTitle(id)` 同时返回在途订单与附属建筑。过户只交割地块和固定建筑，独立使用权保留，背包及本地设计草稿不交割。
-- 仅地产演练版允许治理账户调用 `RehearseZone` 分配模拟管辖区、使用权和限制。居民通过 `RehearseEstate` 测试开工 16、完工 17、取消 18、指定买方 19、交割 20、拆除 21、公开超时清理 22。每笔订单锁定地块 100 个 Gear 块（约 5 分钟），到期后只能取消或清理。演练配方为 2 木材回收 50%，或 4 木材和 2 矿石回收 75%。两种配方均仅用于验证账本。普通构建拒绝这些操作。正式建造、国籍、交易价款、跨国税费和国家货币留待后续阶段。
+`Protect(nonce, action, token, expected, target, delay, ticket, scope)` expects two u64 versions for control and protection.
 
-## 初始状态
+[Protection](src/security.rs) returns configuration version, guardian, delay, pending change, and earliest acceptance height. The SDK's `readProtection` also fetches control version and current transfer ticket. `quoteProtection` binds the two reviewed versions. Only network fees apply.
 
-`New(developer, birth, network, codes, authorities, root, attest)` 要求非零收款人。DEV v23 部署工具核验并绑定[原生 Pure Proxy](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-project-control.md)。财务、延迟和否决权限由运行时执行。程序用自身地址作为随机输入主题，将首期地图均分为 4 列 × 3 行，在每个分区中心沿两轴各随机偏移最多 6 格。12 个中心至少相距 52 格。格号为 `u64`，首期仍为 0 到 65,535。首期坐标换算为 `x = id % 256 - 128`，`z = floor(id / 256) - 128`。每处揭晓 3 × 3 格，共 108 格，全部开放首售。中心仅作定位记录，产权、采集与开荒规则和周边相同。所有格子初始无发现者和产权人。其余格按揭晓写入稀疏表。测试总池按有效格总数乘以 16 木材、8 矿石设定，从创世分配起扣减，单格实际储量随机。两类资源均为有限资源。
-
-首期以外格号为 `65536 + (z + 524288) × 1048576 + x + 524288`，首期格禁止用第二种编码。见 [SDK 坐标转换](../../sdk/worldGrid.ts)。坐标两轴都在 -524288 至 524287 内。创世区全部 65,536 格揭晓后，下一轮可从任意已揭晓格沿共边向外探索，无预设轮廓。每个新格包括海域占用一份容量。39,765,626,880 格用尽后邻格位图归零，既有产权、采集与漫游不变。若末轮去重后申请格数超过余量，按轮次随机种子和格号的域 2 摘要升序保留剩余名额，再按原规则进行同格竞争，未中选的申请退还探索费。
-
-## 居民登记 schema 13
-
-部署脚本以三个程序各自的 Wasm 和承诺网络、代码、收款、权限和清单的共同 32 字节盐推导地址，构造时绑定对应程序。SDK 在打开大陆时核对 Binding 的目标地址、Enroll 调用头和初始模型数。自 v14 起同时检查目录世界、版本、人物类别和 EnrollEdition 转发目标。新实例与旧版的身份、产权和库存隔离。
-
-1. 钱包向 world-birth 的 Born(nonce, tile, name, model, gender, rules, valid_before, scope) 按报价附款，默认 1 TVARA，网络费另计。名字限制 1–24 个 Unicode 标量，必须包含字母或数字，不允许首尾空白、控制符或指定的不可见字符。原入口只允许 1–24 中仍为版本 0 的模型。已发布的版本需调用 BornEdition，在 scope 后附加版本和摘要。性别 0 未指定、1 男、2 女。公开存储，勿填真实敏感信息。
-2. Birth 从消息上下文提取发送者、原始 MessageId，向唯一绑定的世界转发。Born 返回成功只表示已转发。Genesis 的 Enroll 只允许绑定的 Birth 调用。按已揭晓地块的地形校验资格，在一条消息内完成资格校验、分配序号和写入出生记录。转发失败没有半完成身份。签名不授予产权或优先权。
-3. 同一大陆每个账户只能出生一次，出生地不可修改。任何已揭晓的干燥平地或高原（类别 1 或 2）都可供多人出生，包括公共、待售及他人私有土地。水陆混合格、坡地（≥ 3）和水域（≤ 0）不可用。出生与产权、成交时间、优先期无关。首售不改变可出生地块数，可售地块按各自首售规则售出。初版无城市和国籍，后续按世界地址、格号及区块高度关联行政历史。
-4. Census() 返回出生合约、人口、可出生地块数、记录版本。Resident(who) 返回可空元组，按顺序为序号、格号、高度、毫秒时间、原始签名消息 ID、出生姓名、模型号、性别。Account(serial) 反查当前持有人。消息 ID 可关联 Gear 的 MessageQueued 事件，和外部交易哈希是两种标识。
-5. 查询最终区块的 Resident 和 Receipt。SDK 不自动重签。仅当前居民持有人可登记竞探、首售购买、采集或整备。超时退款仍可公开触发。出生地不限制交易距离。
-
-6. 成功后向项目账户发送一半，另一半 锁存在 Genesis，累计额由 Money 查询。无提现入口，不代表原生币总发行量减少。Born 前置校验失败随回复退附款，不产生 Genesis 回执。Enroll 业务拒绝退回出生费，实耗网络费不退。
-
-SDK 的 `modelCatalog()` 查询当前人物数量和发布授权，`modelEdition(model)` 查询现行版本，`modelPublication(model, revision)` 追溯发布者，`birthEdition(serial)` 查询原始出生版本。新模型通过 `profile.edition` 提交已确认的版本与摘要。SDK 与账本分别校验，不会代选新版。
-
-## 居民身份与控制证明
-
-第三个服务 ResidentIdentity 在独立路由返回出生、现任控制人和交接历史。对外传递完整的世界内居民引用。账本内部用非零编号查找，控制版本等于成功交接次数加一。控制索引和全局交接日志分别按连续序号追加，每页 64 条。封存前检查双向持有索引、铸造名额、出生原版、交接链与结算回执。旧版摘要不能当作 v15 的检查点。
-
-`ControlOf` 的冲突位供预检。发起和签收均重新检查竞探、工程交割和保护配置。一次性证明通过 `ApproveProof`、`ConsumeProof` 和 `RevokeProof` 管理，无代签或资产权限。字段、有效期和失败边界见[接口表](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v15-abi.md)。运行 `npm run identity:test -w @myaiworld/vara` 在独立普通构建世界执行回归。
-
-## 居民 NFT 与双签交接
-
-[residents.rs](src/residents.rs) 保存出生档案、每钱包首次铸造记录和当前持有人。[transfers.rs](src/transfers.rs) 负责提案和过户。居民编号是非零 u64。地块归属、发现者、库存和竞探状态按编号保存，Page 对发现者和产权人各返回一组（当前钱包、居民编号），无主体时两项都为零。原交易回执仍按签名人查询。客户端在过户计数变化后重新读取地块，避免显示旧钱包。
-
-| 方法 | 约定 |
+| Action | Authority and effect |
 | --- | --- |
-| `TokenOf(who)`、`BalanceOf(who)` | 当前编号（空为 0），持有量 0 或 1 |
-| `OwnerOf(token)` | 当前钱包，空为全零 |
-| `TokenMetadata(token)` | 可空，原始签名人、出生时世界和 Birth 程序、原始出生记录 |
-| `Handovers(who)` | 累计过户数、是否已铸造过、可空发出项、最多八条有效收件、有效期区块数。每项依次为编号、发件人、收件人、提案号、失效高度 |
-| `Handover(nonce, action, token, target, ticket, expected, valid_before, scope)` | 7 发起（ticket 为 0）按报价附款，默认 1 TVARA。8 签收、9 撤销、10 拒收均零附款。target 始终是接收方。后续操作绑定原提案号，发起回执状态 1 表示暂存，签收结算改为 2，撤销、拒收或到期退款改为 3，业务拒绝为 0 |
-| `HandoverFee()` | 发起时的暂存额，独立于出生费，初始值为 10¹² 最小单位 |
-| `ExpireOffer(token, ticket)` | 到期自消息或公开补偿调用，核对高度与原提案号，重复或过期提案号不重复退款 |
-| `TransferAt(index)` | 从 1 开始，依次返回编号、原持有人、新持有人、过户高度和签收消息 ID |
+| 11 · Propose | The owner nominates a different wallet and a delay of 1–300 blocks (about 3 seconds to 15 minutes). Zero address and delay request removal. |
+| 12 · Confirm | The incoming guardian confirms, or the owner confirms removal. Apply the old delay for replacement or removal. The change expires 600 blocks (about 30 minutes) after the earliest confirmation height. |
+| 13 · Cancel | Owner or previous guardian cancels the pending change. |
+| 14 · Veto | Current guardian vetoes a specific ticket. Return the deposit to the original payer. A stale ticket cannot affect a later offer. |
+| 15 · Cleanup | Anyone may clear expired changes. |
 
-发起方暂付，签收才结算。成功时向项目账户发送原托管款的一半，另一半 锁存在 Genesis。签收方只承担自己交易的网络费。撤销、拒收和超时退回全部托管款 至原发起账户，网络费不退。如果定时消息延迟，重新发起前先结清旧提案。回执记载退款指令，实际入账按链上记录核对。
+Configuration changes and transfers exclude each other. Protection starts disabled. Its wait fits inside the existing acceptance window. Acceptance clears the former configuration and increments the control version. A guardian can veto only, with no withdrawal, signing, or recovery authority. Repeated vetoes may obstruct transfers or protection changes. Production recovery remains unresolved.
 
-每名居民同时只有一个发出项。有效期按受理时版本锁定，默认 600 块（约 30 分钟），截止高度本身已失效。禁止向已有居民的钱包发起，签收再次检查。过户在一次处理内交换所有权索引，无需扫描地块。待结算竞探阻止发起。提案有效期内暂停通勤、购买、竞探、采集与开荒。剩余优先权随编号保留，到期不顺延。
+<a name="资产与资金"></a>
 
-## Wilderness 查询
+## Assets and funds
 
-| 方法 | 按编码顺序返回 |
+### Payment evidence
+
+[Funds](src/funds.rs) and business receipts share the world program, original payer, and wallet-scoped nonce. Query the original address after a handover. Birth only forwards value. Malformed, duplicate, and frozen requests return unaccepted funds without overwriting earlier orders. Zero-value calls have business receipts only.
+
+| Call | Result |
 | --- | --- |
-| `Config()` | 边长、目标容量、中心格号列表、单格探索费、单格首售价、优先期、登记窗口、批量上限、项目收款人 |
-| `Status(who)` | 高度、轮次、截止高度、已揭晓数、探索和首售累计锁存额、已售格数、本人待结算格号、本人最近一次结果（可空，含轮次、登记格号和实扣总额） |
-| `BirthRules()` | 出生费、按 Config 中心顺序排列的累计出生人数（曼哈顿距离最近者，平局取首项） |
-| `Page(start)` | 按格号升序返回从 start 起最多 256 条已揭晓记录，每条为格号、发现者、产权人、可首售类型、海拔、剩余木材、剩余矿石、优先截止高度、揭晓轮次、已开荒、原始储量对、开放邻格位图。位图的西、东、负 z、正 z 分别为 1、2、4、8 |
-| `Inventory(who)` | 全局采集操作计数、本人木材、本人矿石 |
-| `Territory()` | 以原点为中心的包围正方形边长、当前阶段容量（首期 65,536，填满后为总上限）、保留的创世种子、已开荒数 |
-| `Supply()` | 按木材、矿石返回编号、总量、未分配、地下剩余、背包合计、托管、已安装、不可回收消耗 |
-| `Evidence(round)` | 已结算轮次的随机输入及来源高度，仅用于复核 |
-| `Receipt(who, nonce)` | 可空。操作码、状态、轮次、格号、实扣额、退款额、受理规则版本。登记完成后格号只列赢得的格子 |
+| `Money()` | Total received equals escrow + unsent dues + sent project payments + sent refunds + inaccessible locked funds + verified native burns. All amounts are base units. Verified native burns are currently zero. |
+| `Order(wallet, nonce)` | Original message, acceptance height, value, optional settlement message and height, locked amount, and payables. Purpose 1 denotes project share and 2 original-payer refund. Each stores recipient, amount, attempts, optional outbound message and height. |
+| `RetryPayment(wallet, nonce, index)` | Anyone may pay gas to retry an entry without an outbound ID. Index starts at zero. Recipient and amount are fixed. Duplicate payment is prohibited. |
 
-用同一最终区块读取各页，下一页从末条格号加一开始。最近登记列表包含未赢得的格子，须按地块的轮次和发现者核对。零地址表示空缺。`sale` 在售出后保持为真，须同时核对产权人及优先期。
+Survey and handover escrow settles on reveal or acceptance. Expiry, cancellation, veto, and refusal follow the original order. Unsent payments block archival. Operators must separately reconcile sent transfers before archival because the contract cannot read external events.
 
-## Wilderness 写入
+The [SDK](../../sdk/assets.ts) merges receipts and payments at one finalized height in `readOrder(nonce, wallet?)`. It maps Gear height to the native block and matches message ID, source, recipient, amount, and adjacent Gear Bank transfer. Only immediate matching deposits return `credited` with block hash and event position. Missing, pruned, mailbox, or changed-format evidence leaves a payment `sent` pending archive-node review. Only `due` allows `retryPayment`. Account separately for handover restrictions, construction escrow, and permanently locked funds.
 
-下表金额与区块数为 v1 初值。新单读取 Rules，已开轮次读取 RoundTerms。
+### Resources and property
 
-玩家请求包含非零 u128 随机请求号。按程序与发送者去重，重复附款退回，不改写旧回执。空批、超限、零请求号不建回执。操作码 1 至 6 依次是探索、首售、采集、开荒、超时取消、出生登记，7 至 10 见上方交接接口。v23 增加 23 通勤、24 通勤并登记。状态 0 拒绝、1 已登记、2 完成、3 超时退回。登记期间只计已收路费。组合订单中登记状态为 0 或 3 时仍可能有已收路费。SDK 按网络、程序和账户缓存最近提交的请求号，刷新后重新查链，不重发交易。
+- `readLedger()` reads funds, resource catalog, and totals at one finalized block. Timber and ore are finite. Per resource, supply equals unallocated + remaining deposits + inventories + escrow + installed + unrecoverable consumption. Preparation records actual consumption. Demolition rounds recovery down from the original materials and counts the remainder as loss.
+- `Title(id)` returns elevation, use, owner ID, jurisdiction, separate user, restriction bits, revision, building ID, and open order. Uses 0–4 mean public, for sale, private, prepared, and built. User 0 follows title. Restriction bits 1, 2, and 4 forbid building, transfer, and gathering respectively. Jurisdiction changes cannot change geology or original reserves. First sale requires revision 0. Gathering and preparation check the title revision.
+- `EstateOrder(id)` stores plot, former owner, locked revision, expiry, buyer and control version, building kind, materials, recovery basis points, recipe version, outcome, recovered materials, and demolition flag. A completed order ID becomes the permanent building ID. SDK `readTitle(id)` includes pending order and attached building. Transfer includes land and fixed buildings, preserves independent usage rights, and excludes inventory and design drafts.
+- In estate rehearsals only, governance uses `RehearseZone` for jurisdiction, use, and restrictions. Residents use `RehearseEstate` with 16 start, 17 finish, 18 cancel, 19 name buyer, 20 deliver, 21 demolish, or 22 public expiry cleanup. Orders lock plots for 100 Gear blocks (about 5 minutes), then allow only cancellation or cleanup. Recipes use 2 timber at 50% recovery or 4 timber plus 2 ore at 75%. Standard builds reject these operations. Production construction, nationality, sale payments, cross-border tax, and national currencies remain outside this exercise.
 
-| 方法 | 受理与结果 |
+## Initial state
+
+`New(developer, birth, network, codes, authorities, root, attest)` requires a nonzero recipient. DEV v23 tooling binds a verified [native Pure Proxy](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-project-control.md). The runtime enforces financial authority, delay, and veto.
+
+The program address supplies the randomness subject. A 4 × 3 partition grid places 12 origins within 6 cells of each partition center on each axis, at least 52 cells apart. Each reveals 3 × 3 plots. All 108 start available for first sale without discoverers or owners. Center markers have no special purchase, gathering, or preparation rights. The sparse table records other plots on reveal.
+
+The finite initial test budgets are 16 timber and 8 ore times total capacity. Deduct allocations starting at genesis. Actual per-plot deposits vary.
+
+| Region | Canonical u64 plot encoding |
 | --- | --- |
-| [v23 Move、Register、MoveAndRegister](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v23-abi.md) | 带起点和位置版本，按进入格收路费。一次登记 1 至 4 个同一抵达格的共边未知目标。合并时合法通勤独立结算 |
-| 旧 `Register(nonce, token, round, ids, expected, valid_before, scope)` | v23 拒绝并退附款。旧版每格附 0.01 TVARA。1 至 4 个不同的未揭晓格，各自与已揭晓格共边。每账户每轮一次，最多 8 个账户。整批通过返回 true，校验失败返回 false 并退附款 |
-| `Settle(round)` | 只接受程序自消息。首笔登记高度 H 启动窗口，H+8（约 24 秒后）起停止登记并允许结算。按格竞争，每格一位发现者，退回未中格费用。按固定种子和坐标生成原始地表，轮次输入影响丰度和首售抽签 |
-| `Expire(nonce, round)` | 截止再过 8 块（约 24 秒）仍未处理时，任何人可触发本轮探索预付全退并推进轮次。已收路费不退。过期旧消息不能再次结算 |
-| `Buy(nonce, token, ids, expected, valid_before, priority_mask, scope)` | 1 至 4 个不同可售格，每格附 1 TVARA。结算高度 S 产生的可售地在 [S, S+200) 内（约 10 分钟）仅发现者可买，此后先成交者获得产权。整批成功返回 true，校验失败整批退附款 |
-| `Harvest(nonce, token, id, kind, remaining, n, revision, expected, scope)` | 零附款。0 为木，1 为矿。剩余量必须匹配，数量 1 至 10 且库存充足。公共地允许任何人采，已售地由有效使用人采集，待售地禁采。成功同步扣减并入账 |
-| `PrepareLand(nonce, token, id, revision, expected, scope)` | 零附款，仅产权人能整备海拔 1 至 3 的地块。一次消耗 2 木材和 1 矿石。重复、库存不足或越权均拒绝 |
+| First 256 × 256 | IDs 0–65,535. `x = id % 256 - 128`, `z = floor(id / 256) - 128`. |
+| Outside | `65536 + (z + 524288) × 1048576 + x + 524288`. Both axes range from −524288 to 524287. Never use the outer encoding for an initial plot. |
 
-每 TVARA 为 10¹² 最小单位。探索实扣全部、首售款一半累计在 `burn`，首售另一半发送给项目账户。路费全额单列在 TravelTotals，已包含在 Money 的锁定额中。**锁存额没有销毁凭证，当前程序也没有提取或转移该余额的入口。** 网络费另计。消息入队只能证明提交，断线后先核对最终状态。回执记录合约侧退款指令，不能单独证明收款方最终到账。
+See [grid conversion](../../sdk/worldGrid.ts). Once all 65,536 initial cells are revealed, the next round permits connected outward growth without a predefined outline. Every new plot, including sea, consumes capacity. At 39,765,626,880 plots, open-neighbor masks become zero while existing ownership, gathering, and travel continue.
 
-## 规则账本与订单快照
+If distinct targets exceed remaining capacity, sort by ascending domain-2 digest of round seed and plot ID, retain only the available slots, then resolve competing claims per plot. Refund unsuccessful requests.
 
-[规则历史](src/rules.rs)保存在受理交易的世界程序内，按生效高度检索。v20 的作用范围是整个 DEV 世界。首版从高度 0 开始，提案号和摘要留零。后续摘要使用 SCALE 编码的域、世界、提案号、父版本、生效高度、价格和时限。规则与继任公告共用提案去重表，两个流程互斥。
+## Resident enrollment
 
-| 方法 | 语义 |
+The deployer derives addresses from each program's Wasm and a shared 32-byte salt committing to network, code, recipient, authorities, and manifest. Constructors bind the programs. The SDK checks `Binding`, target, `Enroll` header, and initial model count. From v14 it also checks catalog world, version, character category, and `EnrollEdition` target. New instances isolate identity, title, and inventory.
+
+1. Submit `Born(nonce, tile, name, model, gender, rules, valid_before, scope)` to world-birth with the quoted payment, initially 1 TVARA plus network fees. Names require 1–24 Unicode scalars with a letter or digit. No surrounding whitespace, controls, or prohibited invisible characters. Original calls require a model from 1–24 still at edition 0. For a published edition use `BornEdition` with version and digest after scope. Gender codes are 0 unspecified, 1 male, 2 female. Records are public. Avoid sensitive personal information.
+2. Birth forwards the actual sender and original `MessageId` to its sole ledger. A successful forward does not guarantee registration. Only the bound Birth may call `Enroll`. The ledger checks terrain, assigns a serial, and writes the birth atomically. Failed forwarding creates no partial identity. Birth grants neither title nor purchase priority.
+3. An account can be born once per continent. The birthplace is immutable. Multiple residents may use the same revealed dry plain or plateau (class 1 or 2), including public, listed, or privately owned land. Exclude mixed water cells, slopes (≥3), and water (≤0). Sales and priority periods do not affect eligibility. Administrative history can reference world, plot, and height independently of birth. No current city or nationality assignment.
+4. `Census()` returns birth program, population, eligible plot count, and record version. `Resident(who)` optionally returns serial, plot ID, height, milliseconds, original signing message ID, birth name, model, and gender. `Account(serial)` looks up the current holder. A Gear `MessageQueued` message ID differs from the extrinsic hash.
+5. Check finalized `Resident` and `Receipt` records. The SDK never signs again automatically. The current holder can survey, buy, gather, and prepare. Anyone can trigger timeout refunds. Birthplace imposes no transaction distance restriction.
+6. On success, send half to the project and permanently lock half in Genesis. `Money` tracks the locked balance without a withdrawal entry. This does not establish native supply reduction. Early rejection by Birth refunds attached value without a Genesis receipt. Rejection by `Enroll` refunds the birth payment. Network fees remain spent.
+
+SDK `modelCatalog()` returns count and publication authority. `modelEdition(model)` reads the current edition, `modelPublication(model, revision)` its publisher, and `birthEdition(serial)` the original birth edition. Supply the reviewed edition and digest through `profile.edition`. Neither SDK nor ledger silently upgrades the selection.
+
+## Resident identity and control proofs
+
+Service 3, `ResidentIdentity`, returns birth, current control, and transfer history on a separate route. Send a complete world-scoped reference externally. The ledger uses a nonzero serial internally. The control version equals successful transfers plus one. Control indexes and the global transfer log append consecutive entries in pages of 64. Before archival, check both ownership directions, mint quotas, original editions, handover history, and settlement receipts. An earlier digest cannot serve as a v15 checkpoint.
+
+Conflict bits from `ControlOf` are preflight hints. Offering and accepting both recheck survey, property delivery, and protection conflicts. Manage one-time proofs with `ApproveProof`, `ConsumeProof`, and `RevokeProof`. They grant no signing or asset authority. See the [v15 interface](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v15-abi.md). Run `npm run identity:test -w @myaiworld/vara` against an isolated standard DEV instance.
+
+<a name="居民-nft-与双签交接"></a>
+
+## Resident NFT and two-party handover
+
+[Residents](src/residents.rs) stores birth records, first mint by wallet, and current ownership. [Transfers](src/transfers.rs) handles offers and acceptance. Ownership, discovery, inventory, and surveys use the nonzero u64 resident ID. `Page` returns a wallet and resident ID pair for each discoverer and owner, both zero when absent. Read original receipts by signer. Refresh plots when the transfer counter changes.
+
+| Call | Result or action |
 | --- | --- |
-| `RuleVersion(id)` | 查询已公布的历史或下一版，返回生效高度、提案号、内容摘要、四个单价和三个期限 |
-| `ScheduleRules(proposal, parent, start, prices, windows)` | 仅演练版治理主体可调用，零附款。至少公告 12 块（约 36 秒），同时最多一版待生效，不得覆盖已有轮次或原样重发 |
-| `OrderTerms(who, nonce)` | 报价版本、报价失效高度、居民编号、受理单价、原始目标、最早签收或封单高度、到期或可清理高度、固定项目地址、优先期位图。拒单的受理单价与窗口填零。结合 Order 与 Receipt 核对原始附款、受理版本、实收、退款与消息 |
-| `OfferTerms(token)` | 仍有效的交接票号、托管版本和原单价。护卫延迟从发起高度计算并保留，不受以后有效期变化影响 |
-| `RoundTerms()` | 当前轮次版本、原窗口和下一版生效高度。未开轮时返回可用于开轮的版本和窗口 |
+| `TokenOf(who)`, `BalanceOf(who)` | Current ID or 0, balance 0 or 1 |
+| `OwnerOf(token)` | Current wallet or all zeros |
+| `TokenMetadata(token)` | Optional original signer, birth world and entry, original record |
+| `Handovers(who)` | Total transfers, prior mint flag, optional outgoing offer, up to eight active incoming offers, validity in blocks. Entries contain token, sender, recipient, ticket, expiry. |
+| `Handover(nonce, action, token, target, ticket, expected, valid_before, scope)` | 7 offer with ticket 0 and quoted payment, initially 1 TVARA. Actions 8 accept, 9 cancel, and 10 decline require zero value. Target always means recipient. Follow-ups bind the ticket. Offer receipt states are 0 rejected, 1 escrowed, 2 settled, 3 refunded. |
+| `HandoverFee()` | Escrow amount independent of birth, initially 10¹² base units |
+| `ExpireOffer(token, ticket)` | Scheduled or public cleanup verifies height and ticket. Stale and repeated messages cannot refund twice. |
+| `TransferAt(index)` | From 1, returns token, former owner, new owner, transfer height, and acceptance message ID. |
 
-DEV 临时范围按探索、首售、出生、交接顺序分别为 0.01–0.05、0.10–10、0.10–10、0.10–10 TVARA，步长均为 0.01。优先期 50–1000 块（约 2.5 至 50 分钟）、竞探窗口 4–32 块（约 12 至 96 秒）、转移有效期 600–2400 块（约 30 分钟至 2 小时），步长 1 块（约 3 秒）。分账、收款地址、保护延迟上限、地块与人数上限不在调价参数中。正式世界的上下限和治理尚未确定。
+The sender prepays. Acceptance sends half to the project and locks half in Genesis. The recipient pays their network fee only. Cancellation, refusal, or timeout refunds all escrow to the original sender, excluding network fees. Clear delayed offers before reapplying. Check actual credits separately from refund instructions.
 
-SDK 以最终高度加 120 块（约 6 分钟）作为报价失效高度，合约在该高度起拒单。出生入口按原值转发版本、期限与附款，世界账本按受理高度裁决。被拒订单退回签名人的业务附款，网络费另计。已受理交接按原始订单结算，签收、拒收、撤销仍需核对原票号和控制版本。首售的优先期位图按请求格号顺序从最低位开始，跨过优先期必须重新报价。首售仍要求产权版本与管辖均为零。
+Only one outgoing offer is allowed per resident. Terms freeze on acceptance of the order. Default lifetime is 600 blocks (about 30 minutes), excluding the expiry height. Reject an occupied recipient on both offer and acceptance. Swap ownership indexes atomically without scanning plots. Pending surveys block offers. Active offers block travel, purchase, survey, gathering, and preparation. Remaining priority follows the resident without an extension.
 
-竞探窗口可以恰好在新版本生效高度封单。窗口会跨过生效点时，禁止开启该轮。已登记轮次按原价、原窗口和原优先期结算。最早清理高度起迟到的结算自消息不再抽签，任何人可调用 Expire 退款。每轮仍由同一个账本裁决。
+## Wilderness queries
 
-## 回归入口
+| Call | Fields in encoding order |
+| --- | --- |
+| `Config()` | Side, target capacity, center IDs, survey unit fee, first-sale price, priority, registration window, purchase batch limit, project recipient |
+| `Status(who)` | Height, round, deadline, revealed count, locked survey and first-sale totals, sold count, pending IDs, optional last result with round, registered IDs, and total charge |
+| `BirthRules()` | Birth fee and cumulative births by nearest center in Config order. Use Manhattan distance and the first center in a tie. |
+| `Page(start)` | Up to 256 revealed entries in ascending ID order. Each holds ID, discoverer, owner, sale category, elevation, timber, ore, priority deadline, reveal round, preparation flag, initial deposits, open-neighbor mask. West, east, negative z, and positive z use bits 1, 2, 4, and 8. |
+| `Inventory(who)` | Global gathering counter, personal timber, personal ore |
+| `Territory()` | Origin-centered bounding square side, phase capacity (65,536 then full cap), reserved genesis seed, prepared count |
+| `Supply()` | For timber then ore, ID, total, unallocated, remaining deposits, inventory, escrow, installed, permanent consumption |
+| `Evidence(round)` | Settled randomness and source height for review |
+| `Receipt(who, nonce)` | Optional action, status, round, IDs, charged amount, refund, and accepted rule version. Settled survey IDs include winners only. |
 
-运行 `npm run catalog:test -w @myaiworld/vara` 验证发布授权、追加人物、历史记录和退款。运行 `npm run vara:rules:test` 创建随机盐的 v20 演练世界，核对应急越权、旧版签收、过期出生转发、首售截止与优先期、竞探及资金总额。使用本地公开测试签名人和同链项目收款地址，请与其他链上回归串行运行。
+Read all pages at one finalized block. Resume at the last returned ID plus one. The recent registration list includes unsuccessful targets. Cross-check the plot's round and discoverer. Zero address denotes absence. The `sale` flag stays true after purchase, so check the owner and priority window too.
 
-在仓库根目录执行 `npm run vara:contract -- --genesis` 检查构建与单测。运行 `npm run vara:genesis:test` 使用随机盐创建独立测试实例。运行 `npm run vara:assets:test` 验证首售到账、工程托管、产权交割、返料和守恒快照。需要让前端连接默认实例时用 `npm run vara:genesis`。相同代码和默认盐可复用已有状态。旧版 `npm run vara:deploy` 不部署本程序。
+## Wilderness writes
 
-在 blockchain/vara 目录执行 `node scripts/burn-dev.mjs` 会由本机 DEV 测试账户给临时账户转 3 TVARA，临时账户执行一次 0.01 TVARA 的 balances.burn，核对 Burned 事件后转回剩余余额。独立运行，避免 Alice 同时参与其他测试。该脚本不处理任何游戏资金。
+Read `Rules` for new orders and `RoundTerms` for an open round. Values here are the initial v1 settings. Use a nonzero random u128 nonce per player request. Deduplicate by program and sender. Return duplicate value without overwriting receipts. Empty or oversized batches and zero nonces create no receipt.
+
+Actions 1–6 denote survey, purchase, gathering, preparation, timeout, and birth. Actions 7–10 cover handover. v23 adds 23 travel and 24 travel plus registration. Receipt states are 0 rejected, 1 registered, 2 complete, and 3 expired refund. While pending, only travel is charged. A combined order can still have a fare in state 0 or 3. The SDK caches recent nonces by network, program, and account. On refresh, query the chain without resubmitting.
+
+| Call | Acceptance and result |
+| --- | --- |
+| [v23 Move, Register, MoveAndRegister](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v23-abi.md) | Bind starting plot and position version. Charge for entering each plot along a route of 1–256 steps. A valid travel leg settles independently. The landing plot and 1–10 distinct eligible unknown targets must form an edge-connected set, regardless of selection order. One entry per resident per round. `SurveyLimits` reports 32 requested cells across up to 8 players, counting competing requests separately. |
+| Legacy `Register(nonce, token, round, ids, expected, valid_before, scope)` | v23 rejects and refunds. Earlier versions took 0.01 TVARA per cell for 1–4 distinct unknown cells, each adjacent to revealed land. One application per account, up to 8 accounts per round. Entire batch succeeds or returns false and refunds. |
+| `Settle(round)` | Self-message only. First entry at H opens the round. Stop registration and allow settlement at H+8 (about 24 seconds). One discoverer per plot. Refund unsuccessful cells. Fixed seed and coordinates determine original terrain. Round input affects abundance and first-sale selection. |
+| `Expire(nonce, round)` | If still pending 8 blocks (about 24 seconds) after cutoff, anyone may refund survey prepayments and advance the round. Fares stay charged. Stale messages cannot settle again. |
+| `Buy(nonce, token, ids, expected, valid_before, priority_mask, scope)` | 1–4 distinct eligible plots, 1 TVARA each. The discoverer alone may buy during [S, S+200) from settlement S (about 10 minutes). Then the first accepted buyer wins. Entire batch succeeds or refunds. |
+| `Harvest(nonce, token, id, kind, remaining, n, revision, expected, scope)` | Zero value. Timber 0, ore 1. Match remaining amount and take 1–10 available units. Public land permits any eligible resident, sold land requires the effective user, listed land forbids gathering. Debit and credit atomically. |
+| `PrepareLand(nonce, token, id, revision, expected, scope)` | Zero value. Owner only, elevation 1–3. Spend 2 timber and 1 ore. Reject repeats, insufficient inventory, or unauthorized calls. |
+
+One TVARA equals 10¹² base units. All charged exploration fees and half of first-sale proceeds accumulate in `burn`. The project receives the other half of first sales. Fares appear separately in `TravelTotals` and are already included in locked `Money`. **The program cannot withdraw or transfer the locked balance. There is no proof of native burning.** Network fees are separate. Queuing proves submission only. Check finalized state after disconnection and verify recipient credits independently of refund instructions.
+
+<a name="规则账本与订单快照"></a>
+
+## Rules and order snapshots
+
+The accepting world stores [rule history](src/rules.rs) by effective height. v20 applies world-wide on DEV. Version one starts at height zero with zero proposal and digest. Subsequent digests cover SCALE-encoded domain, world, proposal, parent version, start height, prices, and windows. Rules and succession notices exclude each other and share proposal deduplication.
+
+| Call | Semantics |
+| --- | --- |
+| `RuleVersion(id)` | Published or next version, activation height, proposal, digest, four prices, and three windows |
+| `ScheduleRules(proposal, parent, start, prices, windows)` | Rehearsal governance only, zero value. Give at least 12 blocks (about 36 seconds) of notice. Allow one pending version. No overlap with existing rounds or identical resubmission. |
+| `OrderTerms(who, nonce)` | Quote version and expiry, resident ID, accepted price, original targets, earliest acceptance or close, expiry or cleanup, fixed project address, and priority mask. Rejections zero the accepted price and windows. Cross-check `Order` and `Receipt` for payment, version, charges, refunds, and messages. |
+| `OfferTerms(token)` | Active ticket, escrow version, and original price. Guardian delay remains anchored at offer creation despite later window changes. |
+| `RoundTerms()` | Round version, original window, and next activation height. Before opening, returns the usable version and window. |
+
+DEV price bounds in TVARA are 0.01–0.05 for exploration and 0.10–10 each for first sale, birth, and transfer. Increment is 0.01. Priority spans 50–1,000 blocks (about 2.5–50 minutes), survey windows 4–32 blocks (about 12–96 seconds), and offers 600–2,400 blocks (about 30 minutes–2 hours). Increment is 1 block (about 3 seconds). Splits, recipients, maximum protection delay, plot limits, and player limits are excluded. Production bounds and governance remain undecided.
+
+The SDK sets expiry to finalized height plus 120 blocks (about 6 minutes). Reject from that height onward. The birth entry forwards the original version, expiry, and value. The ledger judges at acceptance height. Rejected orders return business value, excluding network fees. Accepted offers keep their original terms. Acceptance, refusal, and cancellation still require the original ticket and control version. First-sale priority uses the lowest bit for the first requested plot. Requote after crossing a priority boundary. Title revision and jurisdiction must both be zero.
+
+A round can close exactly at the next activation height but cannot open across it. Keep the accepted price, window, and priority period. From the first cleanup height, late self-messages cannot draw winners. Anyone may call `Expire` for a refund. A single ledger settles each round.
+
+## Local regression commands
+
+Use the blockchain root. Run chain exercises serially with local DEV signers and a same-chain project recipient. Confirm the network and deployment effects before running any write.
+
+| Command | Scope |
+| --- | --- |
+| `npm run contract -w @myaiworld/vara -- --genesis` | Build and unit tests |
+| `npm run genesis:test -w @myaiworld/vara` | Separate random-salt test instance |
+| `npm run catalog:test -w @myaiworld/vara` | Publisher grants, appended models, history, refunds |
+| `npm run rules:test -w @myaiworld/vara` | Random-salt v20 rehearsal covering emergency limits, old offers, late birth forwarding, sale deadlines, priority, surveys and aggregate funds |
+| `npm run assets:test -w @myaiworld/vara` | First-sale credits, escrow, title delivery, recovery and conservation |
+| `npm run genesis -w @myaiworld/vara` | Default web instance. Matching code and salt can reuse state. Legacy deployment does not deploy this program. |
+
+The original game parent provides the corresponding `vara:` scripts. From `vara/`, [burn-dev.mjs](../../scripts/burn-dev.mjs) is a separate real DEV transaction test. It funds a temporary account with 3 TVARA, burns 0.01 TVARA via `balances.burn`, verifies `Burned`, and returns the remainder. Do not share Alice with concurrent tests. This test never handles game funds.
