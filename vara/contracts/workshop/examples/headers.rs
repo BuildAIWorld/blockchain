@@ -1,5 +1,5 @@
 use sails_rs::meta::{InterfaceId, ProgramMeta, SailsMessageHeader, ServiceMeta};
-use world_workshop::{Craft, Production, Workshop};
+use world_workshop::{Craft, Production, Succession, Workshop};
 
 fn print_header(name: &str, id: InterfaceId, entry: u16) {
     let bytes = SailsMessageHeader::v1(id, entry, 0).to_bytes();
@@ -18,6 +18,13 @@ fn main() {
     println!("export const productionHeaders = {{");
     let id = Workshop::SERVICES[1].1.interface_id();
     for method in Production::METHODS {
+        print_header(method.name, id, method.entry_id);
+    }
+    println!("}} as const");
+
+    println!("export const successionHeaders = {{");
+    let id = Workshop::SERVICES[2].1.interface_id();
+    for method in Succession::METHODS {
         print_header(method.name, id, method.entry_id);
     }
     println!("}} as const");

@@ -1,3 +1,4 @@
+import { bondHeaders } from '../dist/bondHeaders.js'
 import { issuedAsset } from '../dist/business.js'
 import {
   tradeHeaders as trade,
@@ -45,7 +46,7 @@ import {
   worldOrigin,
   wildernessProgram as previous,
 } from '../dist/genesisDeployment.js'
-import { activeControl, setup, verify } from './project-control.mjs'
+import { activeControl, setup, setupSolo, verify } from './project-control.mjs'
 if (process.argv.some((arg) => arg.startsWith('--migrate') || arg === '--legacy')) {
   throw Error(
     'DEV snapshots are no longer imported. Run the ordinary genesis command for a fresh world.',
@@ -56,7 +57,10 @@ const registryTest = process.argv.includes('--registry')
 const smoke = process.argv.includes('--smoke')
 const workshop = process.argv.includes('--workshop')
 const surveyTest = process.argv.includes('--survey')
-const integrated = process.argv.includes('--integrated')
+const solo = process.argv.includes('--solo')
+assert(!solo || (smoke && process.argv.length === 4), 'Use --smoke --solo only')
+const governed = solo || process.argv.includes('--governance')
+const integrated = governed || process.argv.includes('--integrated')
 const assets = process.argv.includes('--assets')
 const rulesTest = process.argv.includes('--rules')
 const catalogTest = process.argv.includes('--catalog')
@@ -66,11 +70,14 @@ assert(!surveyTest || (smoke && !integrated && !rehearsal && !registryTest && !i
 assert(!integrated || (smoke && !rehearsal && !registryTest && !identityTest))
 assert(!identityTest || (!rehearsal && !registryTest))
 assert(!(rehearsal || registryTest || identityTest) || smoke)
-await onDev(async (ctx) => {
+const isolated = solo || process.argv.includes('--isolated')
+assert(!isolated || smoke, 'Temporary nodes require --smoke')
+const run = isolated ? (await import('./project-node.mjs')).withProjectNode : onDev
+await run(async (ctx) => {
   const { api, ws, alice, operator, aurora, solara } = ctx
   // Fresh --dev --tmp chains can start with just Alice and Bob funded.
   // Only isolated smoke tests use these public local signers.
-  if (smoke) {
+  if (smoke && !solo) {
     const topUps = []
     for (const pair of [aurora, solara, operator]) {
       const { data } = await api.query.system.account(pair.publicKey)
@@ -109,7 +116,11 @@ await onDev(async (ctx) => {
     moduleCodes[0] === blake2AsHex(wasm) &&
     moduleCodes[1] === blake2AsHex(birthWasm) &&
     !(await api.query.gearProgram.programStorage(previous)).isNone
-  const { control } = active ? await activeControl(ctx) : await setup(ctx)
+  const { control } = active
+    ? await activeControl(ctx)
+    : solo
+      ? await setupSolo(ctx)
+      : await setup(ctx)
   const project = control.pure
   if (active) {
     const source = { api, ws, owner, program: previous, deployment, root: registryPin }
@@ -146,14 +157,29 @@ await onDev(async (ctx) => {
         )
       : null
   const manifest = blake2AsHex('MAW/workshop/1:wood=2;cap=2;cycle=10;units=32')
-  const list = integrated ? [[blake2AsHex(workshopCode), manifest, [2, 0], 2]] : []
+  const bondCode = governed
+    ? readFileSync(
+        (process.env.CARGO_TARGET_DIR || 'contracts/voting-bond/target') +
+          '/wasm32v1-none/release/world_voting_bond.wasm',
+      )
+    : null
+  const charter = governed
+    ? [
+        solo ? owner : dev,
+        solo ? [emptyAddress, emptyAddress] : [owner, u8aToHex(aurora.publicKey)],
+        blake2AsHex(workshopCode),
+        blake2AsHex(bondCode),
+      ]
+    : null
+  const list = integrated && !governed ? [[blake2AsHex(workshopCode), manifest, [2, 0], 2]] : []
   const inputs =
     [...codes, blake2AsHex(rootWasm), project, ...roles].map((k) => k.slice(2)).join('') +
-    encode('Vec<(H256,H256,[u64;2],u64)>', list)
+    encode('Vec<(H256,H256,[u64;2],u64)>', list) +
+    encode('Option<(H256,[H256;2],H256,H256)>', charter)
   const rootArgs = network.slice(2) + u8aToHex(deployNonce).slice(2) + inputs
   const salt = blake2AsU8a(
     Buffer.concat([
-      Buffer.from('MAW/World/v1'),
+      Buffer.from('MAW/World/v2'),
       deployNonce,
       Buffer.from(network.slice(2) + inputs, 'hex'),
     ]),
@@ -163,6 +189,12 @@ await onDev(async (ctx) => {
   const program = address(wasm),
     birth = address(birthWasm)
   const root = { address: address(rootWasm), code: blake2AsHex(rootWasm), origin: program, project }
+  if (governed)
+    root.charter = {
+      founder: charter[0],
+      committee: charter[1],
+      bond: [address(bondCode), charter[3]],
+    }
   const reg = { api, ws, program, owner, deployment, root }
   const scope = encode('(u32,u32)', genesisScope)
   const read = async (payload, type) => query(reg, payload, await head(), type)
@@ -187,6 +219,7 @@ await onDev(async (ctx) => {
         rh.AttestBirth.slice(2),
     ],
   ]
+  if (governed) deployments.push([address(bondCode), bondCode, bondHeaders.New])
   // Reject oversized ledgers before registering a world that cannot start.
   if ((await api.query.gearProgram.programStorage(program)).isNone) {
     await ws.send('gear_calculateGasForUpload', [owner, u8aToHex(wasm), deployments[1][2], 0, true])
@@ -261,6 +294,24 @@ await onDev(async (ctx) => {
   assert.equal(BigInt(fee), unit)
   assert.equal(BigInt(await read(h.HandoverFee, 'u128')), unit)
   assert.equal(origins.length, 12)
+  if (solo) {
+    const { checkSolo } = await import('./governance-check.mjs')
+    await checkSolo({
+      api,
+      reg,
+      root,
+      call,
+      batch,
+      head,
+      encode,
+      owner,
+      emptyAddress,
+      manifest,
+      target: dev,
+      alternate: u8aToHex(solara.publicKey),
+    })
+    return
+  }
   if (!smoke) {
     await verify(ctx, control)
     writeFileSync(
@@ -378,6 +429,28 @@ export const worldOrigin = '${program}'
       }),
     )
     await Promise.all(actors.map((p, i) => submit(travel.tx(submissions[i].order), p)))
+    // Capture both payers after submission fees and before the draw. No
+    // subsequent fixture transaction may change either balance in this window.
+    const balancesAt = async (hash) => {
+      const view = await api.at(hash)
+      return Promise.all(
+        submissions.map(async ({ addr }) =>
+          (await view.query.system.account(addr)).data.free.toBigInt(),
+        ),
+      )
+    }
+    const accepted = await head()
+    const before = await balancesAt(accepted)
+    const closed = (hash) =>
+      query(
+        reg,
+        atlas.ClosedRound + encode('u32', 1),
+        hash,
+        'Option<(u32,u32,u32,Vec<(u64,H256,u128)>,Option<(H256,u32)>)>',
+        0,
+        9,
+      )
+    assert.equal(await closed(accepted), null)
     for (let i = 0; i < 40 && (await status())[1] === 1; i++) await wait(1500)
     const at = await head()
     const origin = await query(reg, atlas.Origin, at, '(u16,u16,u32,H256,u32,u32)', 0, 9)
@@ -389,6 +462,14 @@ export const worldOrigin = '${program}'
         assert.equal(receipt.business.state, 2)
         assert.equal(receipt.business.paid + receipt.business.refund, unit / 10n)
         assert.equal(receipt.locked, receipt.business.paid)
+        assert.equal(receipt.payments.length, receipt.business.refund ? 1 : 0)
+        for (const leg of receipt.payments) {
+          assert.equal(leg.purpose, 2)
+          assert.equal(leg.recipient, addr)
+          assert.equal(leg.value, receipt.business.refund)
+          assert.equal(leg.state, 'credited')
+          console.log('PASS original payer refund', addr, String(leg.value), leg.credit)
+        }
         assert.deepEqual((await travel.position(resident, at)).slice(0, 2), [site, 0])
         return receipt.business
       }),
@@ -396,6 +477,42 @@ export const worldOrigin = '${program}'
     assert.deepEqual(results.flatMap((r) => r.ids).sort(), ids.slice().sort())
     assert.equal(results[0].paid + results[1].paid, unit / 10n)
     assert.equal(results[0].refund + results[1].refund, unit / 10n)
+    // A delayed Gear dispatch may return unused gas in the same block.
+    // Reconcile all inbound transfers separately from the specific message above.
+    const incoming = submissions.map(() => 0n)
+    const height = async (hash) => (await api.rpc.chain.getHeader(hash)).number.toNumber()
+    const last = await height(at)
+    for (let n = (await height(accepted)) + 1; n <= last; n++) {
+      const view = await api.at(await api.rpc.chain.getBlockHash(n))
+      for (const { event } of await view.query.system.events()) {
+        if (!api.events.balances.Transfer.is(event)) continue
+        const i = submissions.findIndex(({ addr }) => addr === event.data[1].toHex())
+        if (i >= 0) incoming[i] += event.data[2].toBigInt()
+      }
+    }
+    const after = await balancesAt(at)
+    const journal = await closed(at)
+    assert(journal?.[4] && journal[4][0] !== emptyAddress)
+    assert(journal[1] >= journal[0] && journal[1] < journal[0] + 8)
+    assert.equal(journal[3].length, 2)
+    for (const [i, { addr, resident }] of submissions.entries()) {
+      assert(
+        journal[3].some(([id, payer, nonce]) => id === resident && payer === addr && nonce === 2),
+      )
+      assert.equal(after[i] - before[i], incoming[i], 'finalized payer balance mismatch')
+      assert(incoming[i] >= results[i].refund)
+    }
+    console.log(
+      'PASS balance reconciliation, other credits',
+      incoming.map((v, i) => String(v - results[i].refund)),
+      {
+        origin: origin[2],
+        originSource: origin[4],
+        deadline: journal[0],
+        draw: journal[1],
+        source: journal[4][1],
+      },
+    )
     assert.equal((await status())[3], 118)
     assert.equal((await money(reg, at)).pending, 0n)
     console.log(
@@ -661,8 +778,8 @@ export const worldOrigin = '${program}'
     const world = root.address
     const terms = [[10, 1, 1], [2, 0], 2]
     const group = (pair, ...calls) => submit(api.tx.utility.batchAll(calls), pair)
-    const get = async (address, payload, type, route) =>
-      query({ ...reg, program: address }, payload, await head(), type, 0, route)
+    const get = async (address, payload, type, route, at) =>
+      query({ ...reg, program: address }, payload, at ?? (await head()), type, 0, route)
     const key = encode('u64', 1)
     const proposal = () =>
       get(
@@ -697,7 +814,7 @@ export const worldOrigin = '${program}'
     if (integrated) {
       await born(alice, 1, site, 'Maker')
       assert.deepEqual(await controller(1), [owner, 1])
-      assert.equal((await proposal())[2], shop)
+      if (!governed) assert.equal((await proposal())[2], shop)
       assert.equal(await issuer(), null)
     }
     const item = () => get(shop, craft.Item + key, 'Option<(H256,u64,u64)>', 1)
@@ -732,7 +849,7 @@ export const worldOrigin = '${program}'
       api.tx.gear.uploadProgram(
         u8aToHex(code),
         u8aToHex(shopSalt),
-        craft.New + world.slice(2) + program.slice(2) + key,
+        craft.New + world.slice(2) + program.slice(2) + key + emptyAddress.slice(2),
         50000000000,
         0,
         true,
@@ -751,7 +868,33 @@ export const worldOrigin = '${program}'
             ),
           ]),
     )
-    if (!integrated) assert.equal(await proposal(), null)
+    if (!integrated || governed) assert.equal(await proposal(), null)
+    const governance = governed
+      ? (await import('./governance-check.mjs')).scenario({
+          api,
+          head,
+          alice,
+          aurora,
+          operator,
+          solara,
+          world,
+          shop,
+          program,
+          key,
+          code,
+          manifest,
+          encode,
+          call,
+          group,
+          get,
+          issuer,
+          proposal,
+          emptyAddress,
+          address,
+          bond: address(bondCode),
+        })
+      : null
+    if (governed) await governance.admit()
     assert.deepEqual(await controller(1), [owner, 1])
     await group(
       operator,
@@ -761,7 +904,7 @@ export const worldOrigin = '${program}'
       ),
       nominate(),
     )
-    assert.deepEqual((await proposal()).slice(2), [shop, ...terms, false, false])
+    if (!governed) assert.deepEqual((await proposal()).slice(2), [shop, ...terms, false, false])
     await group(
       aurora,
       call(
@@ -780,10 +923,16 @@ export const worldOrigin = '${program}'
       call(
         program,
         trade.InstallIssuer +
-          encode('(u64,(H256,(u32,u32,u32),[u64;2],u64),bool)', [1, [target, ...terms], false]),
+          encode('(u64,(H256,(u32,u32,u32),[u64;2],u64),bool,u32)', [
+            1,
+            [target, ...terms],
+            false,
+            0xffffffff,
+          ]),
       ),
     )
     assert.equal(await issuer(), null)
+    if (governed) await governance.executeGrant()
     await batch(
       call(shop, craft.Bind, 0n, 45000000000),
       call(
@@ -898,6 +1047,17 @@ export const worldOrigin = '${program}'
     assert.equal(issued.controller, owner)
     assert.equal(issued.program, shop)
     assert.equal(issued.resident, 1n)
+    if (governed) {
+      await born(aurora, 1, site, 'Voter')
+      assert.deepEqual(await controller(2), [target, 1])
+      const { check } = await import('./succession-check.mjs')
+      await check({ governance, order, reserve, audit, make })
+      if (process.argv.includes('--withdraw')) {
+        const { verifyWithdrawal } = await import('./bond-check.mjs')
+        await verifyWithdrawal(ctx, address(bondCode))
+      }
+      return
+    }
     await batch(await reserve(1), call(world, admission.RevokeIssuer + key))
     assert.equal((await issuer())[4], 0)
     assert.deepEqual(await audit(), [0, 2, 2])

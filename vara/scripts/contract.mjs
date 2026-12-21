@@ -1,11 +1,14 @@
 import { verifyAbi } from './abi.mjs'
-import { existsSync, writeFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 if (process.argv.includes('--legacy'))
   throw Error('Legacy DEV import was removed. Build --genesis instead.')
+if (process.env.CARGO_TARGET_DIR)
+  process.env.CARGO_TARGET_DIR = resolve(process.env.CARGO_TARGET_DIR)
 const local = resolve('.local/cargo')
 if (existsSync(local + '/bin/cargo')) {
   process.env.CARGO_HOME = local
@@ -21,6 +24,7 @@ function cargo(cwd, ...args) {
 const outputs = new Map()
 for (const [cwd, filename] of [
   ['contracts/world-registry', 'worldRegistryHeaders'],
+  ['contracts/voting-bond', 'bondHeaders'],
   ['contracts/workshop', 'workshopHeaders'],
   ['contracts/birth', 'birthHeaders'],
   ['contracts/genesis', 'genesisHeaders'],
@@ -30,9 +34,13 @@ for (const [cwd, filename] of [
 ]) {
   if (
     process.argv.includes('--genesis') &&
-    !['worldRegistryHeaders', 'birthHeaders', 'genesisHeaders', 'workshopHeaders'].includes(
-      filename,
-    )
+    ![
+      'worldRegistryHeaders',
+      'birthHeaders',
+      'genesisHeaders',
+      'workshopHeaders',
+      'bondHeaders',
+    ].includes(filename)
   )
     continue
   process.stdout.write(cargo(cwd, 'test'))
@@ -69,4 +77,9 @@ for (const [cwd, filename] of [
   verifyAbi(filename, headers)
   outputs.set('sdk/' + filename + '.ts', headers)
 }
-for (const [file, headers] of outputs) writeFileSync(file, headers)
+if (process.argv.includes('--check')) {
+  for (const [file, headers] of outputs)
+    assert.equal(readFileSync(file, 'utf8'), headers, 'Stale generated headers: ' + file)
+} else {
+  for (const [file, headers] of outputs) writeFileSync(file, headers)
+}

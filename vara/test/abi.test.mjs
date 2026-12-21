@@ -1,11 +1,39 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { verifyAbi } from '../scripts/abi.mjs'
+import { checkDocs, docs } from '../scripts/abi-snapshot.mjs'
+import { checkLock, checkProgram } from '../scripts/check-foundations.mjs'
+import candidate from '../scripts/foundations.json' with { type: 'json' }
 
-test('all v13 to v24 world routes match their snapshots, including the cross-program pin', () => {
+test('offline ABI lock matches the approved candidate and documentation when present', () => {
+  checkLock()
+  assert.throws(() => checkLock(Buffer.from('unreviewed')), /ABI lock/)
+  if (
+    existsSync(docs) ||
+    existsSync(new URL('../../../docs/development/blockchain/', import.meta.url))
+  )
+    checkDocs()
+})
+
+test('candidate requires all five programs and rejects same-length code changes', () => {
+  assert.deepEqual(Object.keys(candidate.programs).sort(), [
+    'birth',
+    'genesis',
+    'voting-bond',
+    'workshop',
+    'world-registry',
+  ])
+  for (const artifact of Object.values(candidate.programs)) {
+    assert.throws(() => checkProgram(Buffer.alloc(0), artifact), /size mismatch/)
+    assert.throws(() => checkProgram(Buffer.alloc(artifact.bytes), artifact), /code mismatch/)
+  }
+})
+
+test('all v13 to v26 world routes match their snapshots, including the cross-program pin', () => {
   for (const name of [
     'worldRegistryHeaders',
+    'bondHeaders',
     'birthHeaders',
     'workshopHeaders',
     'genesisHeaders',
@@ -42,6 +70,16 @@ test('spatial queries cannot silently change selectors', () => {
     ['genesisHeaders', 'ClosedRound'],
     ['genesisHeaders', 'Chunk'],
     ['workshopHeaders', 'Collect'],
+    ['bondHeaders', 'Position'],
+    ['worldRegistryHeaders', 'RecordSeal'],
+    ['worldRegistryHeaders', 'Vote'],
+    ['worldRegistryHeaders', 'Schedule'],
+    ['worldRegistryHeaders', 'Finish'],
+    ['worldRegistryHeaders', 'Current'],
+    ['worldRegistryHeaders', 'Change'],
+    ['worldRegistryHeaders', 'Preimage'],
+    ['workshopHeaders', 'Activate'],
+    ['genesisHeaders', 'InstallIssuer'],
   ]) {
     const source = readFileSync(new URL('../sdk/' + name + '.ts', import.meta.url), 'utf8')
     const changed = source.replace(method + ": '0x474d", method + ": '0x474e")

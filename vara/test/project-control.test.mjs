@@ -1,12 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { TypeRegistry } from '@polkadot/types'
 import { Keyring } from '@polkadot/api'
 import { cryptoWaitReady, createKeyMulti } from '@polkadot/util-crypto'
 import { u8aToHex } from '@polkadot/util'
 import {
+  creationProof,
   account,
   members,
   checkPolicy,
+  checkIncomingGroup,
   payment,
   rotate,
   DELAY,
@@ -89,4 +92,69 @@ test('payment rejects fractional, zero, oversized values and invalid recipient l
     assert.throws(() => payment({}, m, value), /Positive integer/)
   }
   assert.throws(() => payment({}, '0x01', '1'), /Invalid account/)
+})
+
+// Public creation receipt from a temporary Gear 2.2.1 Development node.
+test('single signer creation proof binds the finalized creator, block and extrinsic', async () => {
+  const registry = new TypeRegistry()
+  registry.register({ ProxyType: { _enum: ['Any', 'CancelProxy'] } })
+  const creator = u8aToHex(finance[0].publicKey)
+  const pure = '0x95790c8d74784240f50483d8c6981fd0b264e377b1c6ced85020335e3ad480ab'
+  const event = {
+    section: 'proxy',
+    method: 'PureCreated',
+    data: [pure, creator].map((id) => registry.createType('AccountId32', id)),
+  }
+  const height = registry.createType('u32', 13)
+  const phase = { isApplyExtrinsic: true, asApplyExtrinsic: registry.createType('u32', 1) }
+  const api = {
+    tx: { proxy: { createPure: { meta: { args: [{ type: 'ProxyType' }] } } } },
+    createType: registry.createType.bind(registry),
+    rpc: {
+      chain: {
+        getFinalizedHead: async () => 13,
+        getHeader: async () => ({ number: height }),
+        getBlockHash: async (block) => block,
+      },
+    },
+    at: async (block) => ({
+      query: { system: { events: async () => (block === 13 ? [{ event, phase }] : []) } },
+    }),
+  }
+  assert.deepEqual(await creationProof(api, [event], creator), {
+    pure,
+    creator,
+    block: 13,
+    index: 1,
+  })
+  await assert.rejects(creationProof(api, [event], g))
+  phase.asApplyExtrinsic = registry.createType('u32', 2)
+  await assert.rejects(creationProof(api, [event], creator), /Invalid pure account derivation/)
+  phase.isApplyExtrinsic = false
+  await assert.rejects(creationProof(api, [event], creator), /PureCreated not found/)
+})
+
+test('rotation requires a clean target group at the chosen finalized block', async () => {
+  const state = (pending, approvals) => ({
+    query: {
+      proxy: {
+        announcements: async (id) => {
+          assert.equal(id, g)
+          return [pending, 0]
+        },
+      },
+      multisig: {
+        multisigs: {
+          entries: async (id) => {
+            assert.equal(id, g)
+            return approvals
+          },
+        },
+      },
+    },
+  })
+  await checkIncomingGroup(state([], []), veto)
+  await assert.rejects(checkIncomingGroup(state([{ real: 'another' }], []), veto), /announcements/)
+  await assert.rejects(checkIncomingGroup(state([], [{}]), veto), /unfinished/)
+  await assert.rejects(checkIncomingGroup({ query: {} }, veto))
 })

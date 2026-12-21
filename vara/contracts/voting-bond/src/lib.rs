@@ -1,0 +1,66 @@
+#![cfg_attr(target_arch = "wasm32", no_std)]
+use sails_rs::{
+    gstd::{exec, msg},
+    prelude::*,
+};
+
+// Isolated DEV stake. No admin, slash, delegation, voting or destination parameter.
+const BOND: u128 = 1_000_000_000_000;
+const HOLD: u32 = 300;
+pub struct VotingBond(cell::RefCell<collections::BTreeMap<ActorId, (u32, u32)>>);
+#[program]
+impl VotingBond {
+    pub fn new() -> Self {
+        assert_eq!(msg::value(), 0);
+        Self(Default::default())
+    }
+    pub fn stake(&self) -> Stake<'_> {
+        Stake(self)
+    }
+}
+pub struct Stake<'a>(&'a VotingBond);
+#[service]
+impl Stake<'_> {
+    #[export]
+    pub fn position(&self, who: ActorId) -> Option<(u32, u32)> {
+        self.0.0.borrow().get(&who).copied()
+    }
+    #[export]
+    pub fn lock(&mut self) -> bool {
+        let now = exec::block_height();
+        let Some(end) = now.checked_add(HOLD) else {
+            return refund();
+        };
+        let who = msg::source();
+        if msg::value() != BOND || self.position(who).is_some() {
+            return refund();
+        }
+        self.0.0.borrow_mut().insert(who, (now, end));
+        true
+    }
+    #[export]
+    pub fn withdraw(&mut self) -> bool {
+        if msg::value() != 0 {
+            return refund();
+        }
+        let who = msg::source();
+        if !self
+            .position(who)
+            .is_some_and(|(_, end)| exec::block_height() >= end)
+        {
+            return false;
+        }
+        if msg::send_bytes_with_gas(who, [], 0, BOND).is_err() {
+            return false;
+        }
+        self.0.0.borrow_mut().remove(&who);
+        true
+    }
+}
+fn refund() -> bool {
+    if msg::value() != 0 {
+        msg::send_bytes_with_gas(msg::source(), [], 0, msg::value())
+            .expect("return invalid deposit");
+    }
+    false
+}

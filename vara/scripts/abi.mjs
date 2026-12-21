@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
 const targets = {
+  bondHeaders: ['voting-bond', 'VotingBond', 4],
   workshopHeaders: ['workshop', 'Workshop', 4],
   worldRegistryHeaders: ['world-registry', 'WorldRegistry', 5],
   birthHeaders: ['birth', 'Birth', 6, 'selectionHeaders', 2],
@@ -15,18 +16,19 @@ function signature(text) {
   return text.replaceAll(/\s/g, '').replaceAll(/,(?=\))/g, '')
 }
 
+const routes = read('./abi.lock')
+  .trimEnd()
+  .split(/\r?\n/)
+  .map((row) => row.split('\t'))
+
 function expected(version, program, count, source) {
-  const table = read('../../../docs/development/vara-v' + version + '-abi.md')
-    .split('## ' + program + ' · ')[1]
-    ?.split('\n## ')[0]
-  assert.ok(table, program)
+  const rows = routes.filter(([v, service]) => v === 'v' + version && service === program)
+  assert.ok(rows.length, program)
   // Keep historical documentation intact. Only the current constructor is executable.
   const replaced = ['Genesis', 'WorldRegistry'].includes(program) && version === 13
-  const headers = replaced ? expected(program === 'Genesis' ? 23 : 24, program, 1, source) : {}
-  const rows = table.matchAll(
-    /^\| `(\w+)` [^|]+\| `([^`]+)` \| `([^`]+)` \| `(0x[\da-f]{32})` \|/gm,
-  )
-  for (const [, method, args, result, header] of rows) {
+  const headers = replaced ? expected(program === 'Genesis' ? 23 : 25, program, 1, source) : {}
+  for (const [, , method, args, result, header] of rows) {
+    assert.ok(method && args && result && /^0x[\da-f]{32}$/.test(header), program)
     if (replaced && method === 'New') continue
     const fn =
       program === 'WorldMobility' && method === 'Move'
@@ -53,8 +55,22 @@ export function verifyAbi(name, generated) {
   if (!target) return
   const [dir, program, count, extra, extraCount] = target
   const source = read('../contracts/' + dir + '/src/lib.rs')
-  const wanted = { [name]: expected(name === 'workshopHeaders' ? 20 : 13, program, count, source) }
+  const wanted = {
+    [name]: expected(
+      ['workshopHeaders', 'bondHeaders'].includes(name) ? 25 : 13,
+      program,
+      count,
+      source,
+    ),
+  }
   if (name === 'workshopHeaders') wanted.productionHeaders = expected(24, 'Production', 4, source)
+  if (name === 'workshopHeaders')
+    wanted.successionHeaders = expected(
+      25,
+      'Succession',
+      7,
+      read('../contracts/workshop/src/succession.rs'),
+    )
   if (extra)
     wanted[extra] = expected(
       14,
@@ -63,6 +79,24 @@ export function verifyAbi(name, generated) {
       dir === 'genesis' ? read('../contracts/genesis/src/catalog.rs') : source,
     )
   if (name === 'worldRegistryHeaders') {
+    wanted.officeHeaders = expected(
+      26,
+      'Offices',
+      4,
+      read('../contracts/world-registry/src/governance.rs'),
+    )
+    wanted.reviewHeaders = expected(
+      25,
+      'Review',
+      2,
+      read('../contracts/world-registry/src/governance.rs'),
+    )
+    wanted.governanceHeaders = expected(
+      25,
+      'Governance',
+      16,
+      read('../contracts/world-registry/src/governance.rs'),
+    )
     wanted.admissionHeaders = expected(
       20,
       program,
@@ -89,7 +123,7 @@ export function verifyAbi(name, generated) {
       wanted[headers] = expected(23, service, count, body)
     }
     wanted.atlasHeaders = expected(24, 'WorldAtlas', 3, read('../contracts/genesis/src/atlas.rs'))
-    wanted.tradeHeaders = expected(20, program, 7, read('../contracts/genesis/src/trade.rs'))
+    wanted.tradeHeaders = expected(25, 'Trade', 7, read('../contracts/genesis/src/trade.rs'))
     wanted.climateHeaders = expected(22, program, 3, read('../contracts/genesis/src/climate.rs'))
     wanted.surfaceHeaders = expected(19, program, 1, read('../contracts/genesis/src/terrain.rs'))
     wanted.residentHeaders = expected(15, program, 9, identity)
@@ -116,9 +150,23 @@ export function verifyAbi(name, generated) {
     pin('world-registry/src/admission', 'PUBLISH', wanted.catalogHeaders.Publish)
     pin('world-registry/src/admission', 'INSTALL', wanted.tradeHeaders.InstallIssuer)
     pin('workshop/src/lib', 'SETTLE', wanted.tradeHeaders.Settle)
+    pin('workshop/src/succession', 'ISSUER', wanted.tradeHeaders.Issuer)
+    for (const file of ['workshop/src/succession', 'world-registry/src/governance'])
+      pin(file, 'CONTROLLER', wanted.genesisHeaders.Controller)
   }
   if (name === 'worldRegistryHeaders')
     pin('workshop/src/lib', 'ATTEST', wanted.admissionHeaders.AttestIssuer)
+  if (name === 'bondHeaders')
+    pin('world-registry/src/governance', 'POSITION', wanted.bondHeaders.Position)
+  if (name === 'workshopHeaders') {
+    pin('world-registry/src/governance', 'ACTIVATE', wanted.successionHeaders.Activate)
+    pin('world-registry/src/governance', 'PLAN', wanted.successionHeaders.Schedule)
+    pin('workshop/src/succession', 'STAGE', wanted.successionHeaders.Stage)
+  }
+  if (name === 'worldRegistryHeaders') {
+    pin('workshop/src/succession', 'RECORD_ABORT', wanted.governanceHeaders.RecordAbort)
+    pin('workshop/src/succession', 'RECORD_SEAL', wanted.governanceHeaders.RecordSeal)
+  }
   const actual = {}
   for (const [, service, body] of generated.matchAll(
     /export const (\w+) = \{([^}]+)\} as const/g,

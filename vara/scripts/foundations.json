@@ -1,0 +1,33 @@
+{
+  "snapshot": 26,
+  "deployment": 23,
+  "schema": 17,
+  "abiSha256": "76cd9cd6373e9630ea7c64c5405da2f49defe9f998efe6ff605f803d1280aa9a",
+  "programs": {
+    "world-registry": {
+      "file": "world_registry.wasm",
+      "bytes": 239789,
+      "code": "0x0e81df04d1401c9e22e8c72667ea726f007217fa521726e482f55f20f988bcaf"
+    },
+    "genesis": {
+      "file": "world_genesis.opt.wasm",
+      "bytes": 303383,
+      "code": "0xfedbceebc3079f95a74cfdbc8cd2cc225995cc00309b9abad3e4a49f0912e717"
+    },
+    "birth": {
+      "file": "world_birth.wasm",
+      "bytes": 70236,
+      "code": "0x240085c7fb2684478b0dce36f13635aee5a2fcf818f7f5bb7ce4d1c4bbb1fd43"
+    },
+    "workshop": {
+      "file": "world_workshop.wasm",
+      "bytes": 180365,
+      "code": "0x0d7d307bd29437bbd1e47804ed4578a9836f344b56574bff0c9c554cf1e6c994"
+    },
+    "voting-bond": {
+      "file": "world_voting_bond.wasm",
+      "bytes": 58270,
+      "code": "0xd64c32e182142dabd419fa2c64083738c02ec7cae3a32642f636e8acb29738c7"
+    }
+  }
+}

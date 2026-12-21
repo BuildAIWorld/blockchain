@@ -559,9 +559,9 @@ mod tests {
     fn scale_identity_fixtures_preserve_full_width_ids() {
         let subject = reference(WORLD, u64::MAX);
         let request = (subject, u64::MAX, MSG, [9u8; 32], (0u32, 1u32));
-        let fixtures = include_str!("../../../../../docs/development/vara-v15-abi.md")
+        let fixtures = include_str!("../../../scripts/abi.lock")
             .lines()
-            .filter_map(|s| s.strip_prefix("0x"))
+            .filter_map(|s| s.strip_prefix("v15\t0x"))
             .collect::<Vec<_>>();
         assert_eq!(fixtures.len(), 2);
         assert_eq!(sails_rs::hex::encode(subject.encode()), fixtures[0]);

@@ -1,14 +1,18 @@
 # Vara 合约目录
 
-[v23 位置和到场登记](../../../docs/development/vara-v23-abi.md)采用同一账本下的两个服务。L0 约束实际位置、到场和资金守恒，L1 追加行程，L2 仅允许既有范围内的探索参数，L3 接管须保留完整历史，L4 新业务不能代签移动或揭晓。
+[基础合约分工](../../../docs/development/blockchain/contract-domains.md)按服务划分游戏、项目治理和共用注册职责。岗位和审批仍在 world-registry，项目资金由原生代理管理。网页接入不得引入额外管理员。
 
-[v22 环境服务](../../../docs/development/vara-v22-abi.md)在普通账本追加只读查询。注册中心与账本共用 [solar.rs](solar.rs) 的世界时间、坐标与太阳公式。更改此文件须回归两份程序及旧版日照向量。
+[v25 受限治理](../../../docs/development/blockchain/vara/vara-v25-abi.md)把[居民质押](voting-bond/README.md)、[双轨审批](world-registry/README.md)、[工坊产出账本](workshop/README.md)和[主账本](genesis/README.md)分开。章程与创世清单、旧演练角色互斥。已登记世界没有补装章程的入口。
 
-[v13 接口快照](../../../docs/development/vara-v13-abi.md)列出三个程序的构造、查询与写入入口。[v14 追加服务](../../../docs/development/vara-v14-abi.md)、[v15 身份服务](../../../docs/development/vara-v15-abi.md)和 [v16 世界时钟](../../../docs/development/vara-v16-abi.md)保留旧调用头，构建时逐项检查。新增或更换合约时先核对[长期接口设计](../../../docs/development/foundations.md)与[创世前检查表](../../../docs/status/foundations.md)。保留旧版本快照，不能以改写生成文件代替兼容性验证。
+[v23 位置和到场登记](../../../docs/development/blockchain/vara/vara-v23-abi.md)采用同一账本下的两个服务。L0 约束实际位置、到场和资金守恒，L1 追加行程，L2 仅允许既有范围内的探索参数，L3 接管须保留完整历史，L4 新业务不能代签移动或揭晓。
 
-当前 `/vara` 从无主之地开始。开发使用 [world-genesis](genesis/README.md) 和 [world-birth](birth/src/lib.rs)，在仓库根目录运行 `npm run vara:genesis`。出生后才能探索、买地、采集和整备，不要求护照。下一版文件计划、资金流及建国顺序见[合约重构设计](../../../docs/development/vara-contracts.md)。
+[v22 环境服务](../../../docs/development/blockchain/vara/vara-v22-abi.md)在普通账本追加只读查询。注册中心与账本共用 [solar.rs](solar.rs) 的世界时间、坐标与太阳公式。更改此文件须回归两份程序及旧版日照向量。
 
-[v21 独立扩展账本](extension/README.md)只用于第二轮补充。L0 固定来源、编号、资源上限和守恒检查，L1 保留审批、签发、撤销和退出记录。L2 仅演练两个明确来源批准同一操作，L4 发行者只能按获批配方结算。没有 L3 继任权。详见[接口与限制](../../../docs/development/vara-v21-abi.md)。
+[v13 接口快照](../../../docs/development/blockchain/vara/vara-v13-abi.md)列出三个程序的构造、查询与写入入口。[v14 追加服务](../../../docs/development/blockchain/vara/vara-v14-abi.md)、[v15 身份服务](../../../docs/development/blockchain/vara/vara-v15-abi.md)和 [v16 世界时钟](../../../docs/development/blockchain/vara/vara-v16-abi.md)保留旧调用头，构建时逐项检查。新增或更换合约时先核对[长期接口设计](../../../docs/development/blockchain/foundations.md)。保留旧版本快照，不能以改写生成文件代替兼容性验证。
+
+当前 `/vara` 从无主之地开始。开发使用 [world-genesis](genesis/README.md) 和 [world-birth](birth/src/lib.rs)，在仓库根目录运行 `npm run vara:genesis`。出生后才能探索、买地、采集和整备，不要求护照。
+
+[v21 独立扩展账本](extension/README.md)仅用于隔离演练。L0 固定来源、编号、资源上限和守恒检查，L1 保留审批、签发、撤销和退出记录。L2 仅演练两个明确来源批准同一操作，L4 发行者只能按获批配方结算。没有 L3 继任权。详见[接口与限制](../../../docs/development/blockchain/vara/vara-v21-abi.md)。
 
 ## 创世规则分级
 
@@ -16,25 +20,25 @@
 
 | 级别 | 规则及变更边界 | 当前实现和验证 |
 | --- | --- | --- |
-| L0 永久固定 | 世界起源、初代账本及出生入口、资产编号含义、资源预算、分账规则。任何钱包均无改写入口 | [注册中心](world-registry/src/lib.rs)和[模块绑定](binding.rs)固定初代权限。[资产及资金](genesis/README.md#第三阶段--资产与资金)由账本结算。未验证跨代继承 |
+| L0 永久固定 | 世界起源、初代账本及出生入口、资产编号含义、资源预算、分账规则。任何钱包均无改写入口 | [注册中心](world-registry/src/lib.rs)和[模块绑定](binding.rs)固定初代权限。[资产及资金](genesis/README.md#资产与资金)由账本结算。未验证跨代继承 |
 | L1 仅追加 | 模型编号、发布历史和出生事实随合法登记追加，转移只改控制关系。规则生效后保留历史 | [居民登记](genesis/src/residents.rs)和[规则历史](genesis/src/rules.rs)。在途订单、付款和产权状态可按业务流程变化 |
-| L2 有界治理 | 允许演练治理授予或撤销目录发布权、调整列明的单价和时限，受理后的订单沿用原条款。应急权限仅限有时限的暂停 | [规则约束和回归](genesis/README.md#第四阶段--规则账本与订单快照)仅在隔离演练中开放变更。普通构建无治理或应急账户，正式投票尚未接入 |
-| L3 受限升级 | 继任须经停写、核对、封存、单向授权，优先沿用原账本 | [P4.3](../../../docs/status/registry.md)仅激活全域初代。现有[归档演练](genesis/src/lifecycle.rs)没有授权下一代的能力，P4.4 待做 |
+| L2 有界治理 | 允许演练治理授予或撤销目录发布权、调整列明的单价和时限，受理后的订单沿用原条款。应急权限仅限有时限的暂停 | [规则约束和回归](genesis/README.md#规则账本与订单快照)仅在隔离演练中开放变更。普通构建无治理或应急账户，正式投票尚未接入 |
+| L3 受限升级 | 继任须经停写、核对、封存、单向授权，优先沿用原账本 | [注册中心](world-registry/README.md)仅激活全域初代。现有[归档演练](genesis/src/lifecycle.rs)没有授权下一代的能力 |
 | L4 可扩展业务 | 城市、护照、动物、房屋、车辆等独立业务程序仅可使用明确授权的接口 | [工坊](workshop/README.md)仅在独立 DEV 演练接入。旧护照程序没有新账本的写权限 |
 
 ### 独立业务授权
 
-[v20 准入和结算](../../../docs/development/vara-v20-abi.md)中，物品编号和库存守恒属于 L0，发行记录与已撤销的授权历史属于 L1。隔离治理可在 L2 指定发行程序、已发布类型、固定配方和该授权的发行上限，不能改写已签发物品。新增 L4 业务不能取得居民控制权、土地或其他发行号。v20 普通版只认固定创世清单，没有工坊授权。后续按 [P4 双重批准规则](../../../docs/development/foundations.md#双重批准的核验规则)分别核验技术和世界权限。当前演练的单一治理调用方不具备这项能力。
+[v20 准入和结算](../../../docs/development/blockchain/vara/vara-v20-abi.md)中，物品编号和库存守恒属于 L0，发行记录与已撤销的授权历史属于 L1。隔离治理可在 L2 指定发行程序、已发布类型、固定配方和该授权的发行上限，不能改写已签发物品。新增 L4 业务不能取得居民控制权、土地或其他发行号。v20 普通版只认固定创世清单，没有工坊授权。v25 的[治理服务](world-registry/src/governance.rs)在启用章程的隔离实例中分别核验技术和世界权限。
 
 ### 空间与物理原件
 
-[v19 分区与地表](../../../docs/development/vara-v19-abi.md)为 L0。注册中心公开规范坐标和分区。账本按固定规则生成原貌，已揭晓格只追加一次。木材和矿石是两项独立有限预算。未来工程、生产和气候变化不覆盖原件。物理分片及隐藏地质输入尚未接入。
+[v19 分区与地表](../../../docs/development/blockchain/vara/vara-v19-abi.md)为 L0。注册中心公开规范坐标和分区。账本按固定规则生成原貌，已揭晓格只追加一次。木材和矿石是两项独立有限预算。未来工程、生产和气候变化不覆盖原件。物理分片及隐藏地质输入尚未接入。
 
-[v22 气候与短期覆盖](../../../docs/development/vara-v22-abi.md)沿用 L0 坐标与时钟，同一模型版本的计算规则固定。只读服务按需重算，不产生新产权或储量。普通世界与治理演练均无改天气入口。DEV 种子公开，尚未开放 L4 经济结算。
+[v22 气候与短期覆盖](../../../docs/development/blockchain/vara/vara-v22-abi.md)沿用 L0 坐标与时钟，同一模型版本的计算规则固定。只读服务按需重算，不产生新产权或储量。普通世界与治理演练均无改天气入口。DEV 种子公开，尚未开放 L4 经济结算。
 
 ### 世界方向与时钟
 
-[规范格号](coordinates.rs)供账本与注册程序共同使用。[WorldSky](world-registry/src/sky.rs) 固定世界方向、跨赤道行、时间原点与日年周期，属于 L0。[v18](../../../docs/development/vara-v18-clock.md) 每 560 块（约 28 分钟）推进一个游戏日，四季同速推进。首次授权后没有重置入口，任何账户都不能改写某个地区的时间或季节。按需查询不会改变工资、费用、交易截止高度或资源。验证入口为 `npm run registry:test -w @myaiworld/vara`。
+[规范格号](coordinates.rs)供账本与注册程序共同使用。[WorldSky](world-registry/src/sky.rs) 固定世界方向、跨赤道行、时间原点与日年周期，属于 L0。[v18](../../../docs/development/blockchain/vara/vara-v18-clock.md) 每 560 块（约 28 分钟）推进一个游戏日，四季同速推进。首次授权后没有重置入口，任何账户都不能改写某个地区的时间或季节。按需查询不会改变工资、费用、交易截止高度或资源。验证入口为 `npm run registry:test -w @myaiworld/vara`。
 
 ### 居民身份的变更边界
 
@@ -44,13 +48,13 @@
 
 [v14 目录](genesis/src/catalog.rs)将[初始人物数量](identity_fee.rs)保留为 24。普通构建不绑定治理，不能授权发布者。演练版可在类别 1 顺延人物编号、追加素材摘要，或从类别 10 起分配新目录。旧 Born 只接受仍为原始版本的模型，新版本通过 BornEdition 显式确认。目录授权与资产发行分离，新增目录不改变[对象查询](genesis/src/protocol.rs)、物理属性或库存。
 
-[目录回归模型](genesis/tests/p4/catalog.rs)中的地形物理映射和护照签发仍仅做离线验证。[当前验收](../../../docs/status/registry.md)列出已接入 Wasm 的部分。
+[目录回归模型](genesis/tests/p4/catalog.rs)中的地形物理映射和护照签发仍仅做离线验证。
 
 ## 旧版国家与护照合约
 
 旧版程序包括本目录根包的护照、[国别土地](land/README.md)和[采集](gather/src/lib.rs)。保留用于旧地址回归。以下两国初始化及分账只适用于旧程序。
 
-[运行步骤](../../../docs/development/vara.md) · [Rust 源码](src/lib.rs) · [SCALE 编解码](../sdk/registry.ts) · [链上回归](../scripts/passport.mjs)
+[运行步骤](../../../docs/development/blockchain/vara/vara.md) · [Rust 源码](src/lib.rs) · [SCALE 编解码](../sdk/registry.ts) · [链上回归](../scripts/passport.mjs)
 
 这是本机 Gear 2.2.1 上的 Rust / Sails 2 合约。两国在构造时一次初始化。DEV 中由 Alice 部署，Bob 与 Charlie 分别代表 Aurora 和 Solara 的国库，Dave 代表项目运营。公开开发账户只用于本机测试。
 
@@ -70,3 +74,5 @@
 初代 DEV 的特殊编码仅适用于 SDK 中的 `legacyIssuer`，它只接受 0–3。对新头像或以 `@maw/1/` 开头的留言，SDK 将头像字段置为 3，在原留言前写入 10 字符的 `@maw/1/xx:`（xx 为两位小写十六进制代号）。读取时仅解一层，兼容启用前的记录保留全文。页面统一为前缀预留 10 字符。新合约直接写入完整代号，留言按原文保存。
 
 国家代币尚未发行。[独立土地合约](land/README.md) 在登记时向此合约查询护照，负责地块、资源配额、探索权限和结算。
+
+[v26](../../../docs/development/blockchain/vara/vara-v26-abi.md)只扩展注册中心的章程与岗位交接。财务依赖原生代理，玩家签收仍由主账本约束。可选章程不授予项目方重置资产的权限。

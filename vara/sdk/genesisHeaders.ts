@@ -84,13 +84,13 @@ export const surfaceHeaders = {
   SurfaceAt: '0x474d0110d897809aae05312200000000',
 } as const
 export const tradeHeaders = {
-  InstallIssuer: '0x474d0110cc71dbfc144becce00000000',
-  Issuer: '0x474d0110cc71dbfc144becce01000000',
-  LatestOrder: '0x474d0110cc71dbfc144becce02000000',
-  Release: '0x474d0110cc71dbfc144becce03000000',
-  Reserve: '0x474d0110cc71dbfc144becce04000000',
-  Settle: '0x474d0110cc71dbfc144becce05000000',
-  TradeOrder: '0x474d0110cc71dbfc144becce06000000',
+  InstallIssuer: '0x474d0110decd38bdc91c836600000000',
+  Issuer: '0x474d0110decd38bdc91c836601000000',
+  LatestOrder: '0x474d0110decd38bdc91c836602000000',
+  Release: '0x474d0110decd38bdc91c836603000000',
+  Reserve: '0x474d0110decd38bdc91c836604000000',
+  Settle: '0x474d0110decd38bdc91c836605000000',
+  TradeOrder: '0x474d0110decd38bdc91c836606000000',
 } as const
 export const atlasHeaders = {
   Chunk: '0x474d0110613250c6f486a4c800000000',

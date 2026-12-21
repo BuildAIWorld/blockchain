@@ -1,21 +1,24 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
+mod succession;
 use sails_rs::{
     gstd::{exec, msg},
     prelude::*,
 };
+pub use succession::Succession;
 
 // Checked against Sails metadata in scripts/abi.mjs.
 const ATTEST: [u8; 16] = [
     0x47, 0x4d, 0x01, 0x10, 0x7b, 0x90, 0x33, 0x7c, 0x6d, 0x2d, 0x77, 0x9f, 0, 0, 0, 0,
 ];
 const SETTLE: [u8; 16] = [
-    0x47, 0x4d, 0x01, 0x10, 0xcc, 0x71, 0xdb, 0xfc, 0x14, 0x4b, 0xec, 0xce, 5, 0, 0, 0,
+    0x47, 0x4d, 0x01, 0x10, 0xde, 0xcd, 0x38, 0xbd, 0xc9, 0x1c, 0x83, 0x66, 0x05, 0x00, 0x00, 0x00,
 ];
 // DEV reference recipe. Quantity is in this issuer's namespace, never
 // native timber or ore. Replaying Make cannot change a source's clock.
 const CYCLE: u32 = 10;
 const LIMIT: u32 = 32;
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Encode, Decode, PartialEq, Eq, Debug)]
+#[codec(crate=scale_codec)]
 struct Source {
     owner: u64,
     started: u32,
@@ -39,6 +42,7 @@ impl Source {
 }
 
 pub struct Workshop {
+    migration: cell::RefCell<succession::State>,
     root: ActorId,
     ledger: ActorId,
     issuer: u64,
@@ -47,7 +51,7 @@ pub struct Workshop {
 }
 #[program]
 impl Workshop {
-    pub fn new(root: ActorId, ledger: ActorId, issuer: u64) -> Self {
+    pub fn new(root: ActorId, ledger: ActorId, issuer: u64, predecessor: ActorId) -> Self {
         assert!(
             msg::value() == 0
                 && root != ledger
@@ -56,6 +60,7 @@ impl Workshop {
                 && issuer != 0
         );
         Self {
+            migration: cell::RefCell::new(succession::State::new(predecessor)),
             root,
             ledger,
             issuer,
@@ -68,6 +73,9 @@ impl Workshop {
     }
     pub fn production(&self) -> Production<'_> {
         Production(self)
+    }
+    pub fn succession(&self) -> Succession<'_> {
+        Succession(self)
     }
 }
 
@@ -95,6 +103,9 @@ impl Craft<'_> {
     #[export]
     pub fn bind(&mut self) -> bool {
         assert_eq!(msg::value(), 0);
+        if self.0.migration.borrow().standby() {
+            return false;
+        }
         let mut payload = ATTEST.to_vec();
         (self.0.issuer, self.0.ledger).encode_to(&mut payload);
         msg::send_bytes_with_gas(self.0.root, payload, 30_000_000_000, 0).is_ok()
@@ -104,9 +115,19 @@ impl Craft<'_> {
     #[export]
     pub async fn make(&mut self, serial: u64, version: u64) -> bool {
         assert_eq!(msg::value(), 0);
+        if self.0.migration.borrow().standby()
+            || !self.0.migration.borrow().writable(exec::block_height())
+        {
+            return false;
+        }
         let Some(token) = self.0.confirm(serial, version).await else {
             return false;
         };
+        if self.0.migration.borrow().standby()
+            || !self.0.migration.borrow().writable(exec::block_height())
+        {
+            return false;
+        }
         self.0
             .items
             .borrow_mut()
@@ -174,12 +195,21 @@ impl Production<'_> {
     pub async fn collect(&mut self, serial: u64, version: u64, period: u32) -> bool {
         assert_eq!(msg::value(), 0);
         let accepted = exec::block_height();
-        if !self.0.items.borrow().contains_key(&serial) {
+        if !self.0.migration.borrow().writable(accepted) {
             return false;
         }
-        let Some(token) = self.0.confirm(serial, version).await else {
+        let Some(owner) = self.0.items.borrow().get(&serial).map(|s| s.owner) else {
             return false;
         };
+        let authenticated = if self.0.migration.borrow().standby() {
+            self.0.current(owner, version).await
+        } else {
+            self.0.confirm(serial, version).await == Some(owner)
+        };
+        if !authenticated || !self.0.migration.borrow().writable(exec::block_height()) {
+            return false;
+        }
+        let token = owner;
         let mut items = self.0.items.borrow_mut();
         let Some(item) = items.get_mut(&serial) else {
             return false;
@@ -187,6 +217,13 @@ impl Production<'_> {
         if !item.claim(token, period, accepted) {
             return false;
         }
+        self.0
+            .migration
+            .borrow_mut()
+            .history
+            .entry(serial)
+            .or_default()
+            .push(period);
         // At most LIMIT units per u64 serial.
         *self.0.balances.borrow_mut().entry(token).or_default() += 1;
         true

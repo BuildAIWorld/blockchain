@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  checkMandate,
   checkRegistration,
   checkSkyManifest,
   clockPolicy,
@@ -222,4 +223,59 @@ test('v18 requires world time zero and never derives phase from the archived dat
   manifest[1] = 2
   assert.throws(() => verify(), /WORLD_SKY/)
   verify(17)
+})
+
+test('default worlds reject unexpected governance, charter pins do not freeze later rotations', () => {
+  const expected: NonNullable<RegistryPin['charter']> = {
+    founder: id(1),
+    committee: [id(2), id(3)],
+    bond: [id(4), id(5)],
+  }
+  const actual: NonNullable<Parameters<typeof checkMandate>[1]> = [
+    id(1),
+    [id(2), id(3)],
+    id(4),
+    id(9),
+    2,
+    3,
+    0,
+    id(0),
+    7,
+  ]
+  checkMandate(undefined, null)
+  checkMandate(expected, actual)
+  assert.throws(() => checkMandate(undefined, actual), /WORLD_CHARTER/)
+  assert.throws(() => checkMandate(expected, null), /WORLD_CHARTER/)
+  for (const pin of [
+    { founder: id(9) },
+    { committee: [id(3), id(2)] as [string, string] },
+    { bond: [id(6), id(5)] as [string, string] },
+  ]) {
+    assert.throws(() => checkMandate({ ...expected, ...pin }, actual), /WORLD_CHARTER/)
+  }
+})
+
+test('vacant committee is explicit, cannot receive authority or enter G2', () => {
+  const charter: NonNullable<RegistryPin['charter']> = {
+    founder: id(1),
+    committee: [id(0), id(0)],
+    bond: [id(2), id(3)],
+  }
+  const state: NonNullable<Parameters<typeof checkMandate>[1]> = [
+    id(1),
+    charter.committee,
+    id(2),
+    id(1),
+    1,
+    1,
+    0,
+    id(0),
+    0,
+  ]
+  checkMandate(charter, state)
+  state[5] = 2
+  assert.throws(() => checkMandate(charter, state), /WORLD_CHARTER/)
+  state[5] = 1
+  charter.committee[0] = id(8)
+  assert.throws(() => checkMandate(charter, state), /WORLD_CHARTER/)
 })

@@ -1,8 +1,10 @@
 # world-genesis · 无主之地 DEV v23 接口
 
-[v23 账本 schema 17](../../../../docs/development/vara-v23-abi.md) 在出生时创建链上位置，WorldMobility 暴露 Position、Journey、QuoteRoute、Move、TravelManifest 和 TravelTotals。WorldExploration 暴露 Register、MoveAndRegister、Exploration 和 SurveyLimits。落脚格和最多 10 个未知目标组成四邻连通图，全轮最多 32 个申请格次。新增 [WorldAtlas、地表算法 3 与创世准入](../../../../docs/development/vara-v24-abi.md)，地图预览不移动居民。金额与状态见[验收记录](../../../../docs/status/frontier.md)。
+[v25](../../../../docs/development/blockchain/vara/vara-v25-abi.md)修改 Trade 的调用头和 InstallIssuer 参数，在主账受理时拒绝超期授权。生命周期专用构建关闭工坊写入，查询返回空记录。普通版与工坊版继续使用实际授权、订单和库存。
 
-[合约目录](../README.md) · [下一版设计](../../../../docs/development/vara-contracts.md) · [本机操作](../../../../docs/development/vara.md#无主之地创世测试)
+[v23 账本 schema 17](../../../../docs/development/blockchain/vara/vara-v23-abi.md) 在出生时创建链上位置，WorldMobility 暴露 Position、Journey、QuoteRoute、Move、TravelManifest 和 TravelTotals。WorldExploration 暴露 Register、MoveAndRegister、Exploration 和 SurveyLimits。落脚格和最多 10 个未知目标组成四邻连通图，全轮最多 32 个申请格次。新增 [WorldAtlas、地表算法 3 与创世准入](../../../../docs/development/blockchain/vara/vara-v24-abi.md)，地图预览不移动居民。
+
+[合约目录](../README.md) · [下一版设计](../../../../docs/development/blockchain/vara/vara-contracts.md) · [本机操作](../../../../docs/development/blockchain/vara/vara.md#无主之地创世测试)
 
 `/vara` 的土地、探索轮次、付款分配和库存共用这一个程序。签名出生入口为独立的 [world-birth](../birth/src/lib.rs)。无需部署旧国家、护照、土地或采集程序。本页记录当前实现，参数仅供本机测试。
 
@@ -25,11 +27,11 @@
 
 ## 协议与兼容性
 
-[v22 气候服务](../../../../docs/development/vara-v22-abi.md)沿用账本 schema 14 和出生 schema 4，追加 WorldClimate。现行构造仅支持全新创世，普通构建拒绝演练权限。当前普通版账本 schema 17，rehearsal 和 workshop 沿用 v20 模块标记与服务列表，账本 schema 16。新构建均为地表算法 3、模型目录 2。v21 独立程序不属于账本部署版本。
+[v22 气候服务](../../../../docs/development/blockchain/vara/vara-v22-abi.md)沿用账本 schema 14 和出生 schema 4，追加 WorldClimate。现行构造仅支持全新创世，普通构建拒绝演练权限。当前普通版账本 schema 17，rehearsal 和 workshop 沿用 v20 模块标记与服务列表，账本 schema 16。新构建均为地表算法 3、模型目录 2。v21 独立程序不属于账本部署版本。
 
-[v20 业务授权与预留](../../../../docs/development/vara-v20-abi.md)追加 Trade 服务与状态，地表和时钟版本不变。普通版不开放新业务签发。
+[v20 业务授权与预留](../../../../docs/development/blockchain/vara/vara-v20-abi.md)追加 Trade 服务与状态，地表和时钟版本不变。普通版不开放新业务签发。
 
-[v19 空间与地表](../../../../docs/development/vara-v19-abi.md)使用账本 schema 13、地表算法 2，新增 SurfaceAt。v18 沿用 v15 两个模块的状态版本，[世界时钟](../../../../docs/development/vara-v18-clock.md)由注册程序固定。两者复用[格号编码](../coordinates.rs)。v15 使用账本 schema 12 和出生入口 schema 4，增加[居民身份服务](../../../../docs/development/vara-v15-abi.md)。v14 使用居民 schema 11，复用 v13 主服务，新增[人物目录与出生版本](../../../../docs/development/vara-v14-abi.md)。v13 使用居民 schema 10。v12 保留 schema 9 与独立调用头。v11 保留 schema 8 与独立调用头。v9 保留 schema 6 与独立调用头。v8 使用 schema 5 和冻结的调用头，仍可读写。部署清单显式选择版本，SDK 遇到未知版本、错误来源或不匹配的规则会停止接入。v8 没有控制权版本保护，不得伪造一个默认版本。合约构造参数中的网络哈希来自部署节点，客户端必须独立核对。正式网络的治理接管尚未启用。
+[v19 空间与地表](../../../../docs/development/blockchain/vara/vara-v19-abi.md)使用账本 schema 13、地表算法 2，新增 SurfaceAt。v18 沿用 v15 两个模块的状态版本，[世界时钟](../../../../docs/development/blockchain/vara/vara-v18-clock.md)由注册程序固定。两者复用[格号编码](../coordinates.rs)。v15 使用账本 schema 12 和出生入口 schema 4，增加[居民身份服务](../../../../docs/development/blockchain/vara/vara-v15-abi.md)。v14 使用居民 schema 11，复用 v13 主服务，新增[人物目录与出生版本](../../../../docs/development/blockchain/vara/vara-v14-abi.md)。v13 使用居民 schema 10。v12 保留 schema 9 与独立调用头。v11 保留 schema 8 与独立调用头。v9 保留 schema 6 与独立调用头。v8 使用 schema 5 和冻结的调用头，仍可读写。部署清单显式选择版本，SDK 遇到未知版本、错误来源或不匹配的规则会停止接入。v8 没有控制权版本保护，不得伪造一个默认版本。合约构造参数中的网络哈希来自部署节点，客户端必须独立核对。正式网络的治理接管尚未启用。
 
 | 方法 | 内容 |
 | --- | --- |
@@ -53,9 +55,9 @@ P4.3 引入独立的 [world-registry](../world-registry/README.md)。世界仍�
 4. `Descriptor()` 返回网络、两个业务地址及代码哈希、收款人、权限账户、范围、代次、首次授权高度。`Registration()` 返回注册中心、范围、代次和本程序收到的授权高度，0 表示未激活。[SDK](../../sdk/worldRegistry.ts) 要求两边和注册中心的记录一致，并核验可信部署清单与链上代码。
 5. 出生及转发登记、探索登记、首售、采集、整备、居民交接和安全配置都在消息末尾携带 scope。范围或代次不符时拒绝操作，付费入口退附款。公开清理和补付仍依原单独立校验。
 
-此流程仅建立初代授权。正式创世清单、跨代封存和接管仍需单独验收。[验收记录](../../../../docs/status/registry.md)
+此流程仅建立初代授权，不能据此封存或接管其他代次的主账本。
 
-## 第二阶段 · 合约生命周期与玩家保护
+## 合约生命周期与玩家保护
 
 ### 世界登记
 
@@ -86,7 +88,7 @@ P4.3 引入独立的 [world-registry](../world-registry/README.md)。世界仍�
 
 配置变更与转移互斥。默认无保护，启用后等待期计入原签收窗口。成功签收清除原保护配置，同时增加居民控制权版本。安全钱包只具否决权，无取款、代签或找回账户权限。安全钱包持续否决可能导致无法转移或更换保护，正式恢复机制尚待讨论。
 
-## 第三阶段 · 资产与资金
+## 资产与资金
 
 ### 付款与到账
 
@@ -111,7 +113,7 @@ P4.3 引入独立的 [world-registry](../world-registry/README.md)。世界仍�
 
 ## 初始状态
 
-`New(developer, birth, network, codes, authorities, root, attest)` 要求非零收款人。DEV v23 部署工具核验并绑定[原生 Pure Proxy](../../../../docs/development/vara-project-control.md)。财务、延迟和否决权限由运行时执行。程序用自身地址作为随机输入主题，将首期地图均分为 4 列 × 3 行，在每个分区中心沿两轴各随机偏移最多 6 格。12 个中心至少相距 52 格。格号为 `u64`，首期仍为 0 到 65,535。首期坐标换算为 `x = id % 256 - 128`，`z = floor(id / 256) - 128`。每处揭晓 3 × 3 格，共 108 格，全部开放首售。中心仅作定位记录，产权、采集与开荒规则和周边相同。所有格子初始无发现者和产权人。其余格按揭晓写入稀疏表。测试总池按有效格总数乘以 16 木材、8 矿石设定，从创世分配起扣减，单格实际储量随机。两类资源均为有限资源。
+`New(developer, birth, network, codes, authorities, root, attest)` 要求非零收款人。DEV v23 部署工具核验并绑定[原生 Pure Proxy](../../../../docs/development/blockchain/vara/vara-project-control.md)。财务、延迟和否决权限由运行时执行。程序用自身地址作为随机输入主题，将首期地图均分为 4 列 × 3 行，在每个分区中心沿两轴各随机偏移最多 6 格。12 个中心至少相距 52 格。格号为 `u64`，首期仍为 0 到 65,535。首期坐标换算为 `x = id % 256 - 128`，`z = floor(id / 256) - 128`。每处揭晓 3 × 3 格，共 108 格，全部开放首售。中心仅作定位记录，产权、采集与开荒规则和周边相同。所有格子初始无发现者和产权人。其余格按揭晓写入稀疏表。测试总池按有效格总数乘以 16 木材、8 矿石设定，从创世分配起扣减，单格实际储量随机。两类资源均为有限资源。
 
 首期以外格号为 `65536 + (z + 524288) × 1048576 + x + 524288`，首期格禁止用第二种编码。见 [SDK 坐标转换](../../sdk/worldGrid.ts)。坐标两轴都在 -524288 至 524287 内。创世区全部 65,536 格揭晓后，下一轮可从任意已揭晓格沿共边向外探索，无预设轮廓。每个新格包括海域占用一份容量。39,765,626,880 格用尽后邻格位图归零，既有产权、采集与漫游不变。若末轮去重后申请格数超过余量，按轮次随机种子和格号的域 2 摘要升序保留剩余名额，再按原规则进行同格竞争，未中选的申请退还探索费。
 
@@ -133,7 +135,7 @@ SDK 的 `modelCatalog()` 查询当前人物数量和发布授权，`modelEdition
 
 第三个服务 ResidentIdentity 在独立路由返回出生、现任控制人和交接历史。对外传递完整的世界内居民引用。账本内部用非零编号查找，控制版本等于成功交接次数加一。控制索引和全局交接日志分别按连续序号追加，每页 64 条。封存前检查双向持有索引、铸造名额、出生原版、交接链与结算回执。旧版摘要不能当作 v15 的检查点。
 
-`ControlOf` 的冲突位供预检。发起和签收均重新检查竞探、工程交割和保护配置。一次性证明通过 `ApproveProof`、`ConsumeProof` 和 `RevokeProof` 管理，无代签或资产权限。字段、有效期和失败边界见[接口表](../../../../docs/development/vara-v15-abi.md)。运行 `npm run identity:test -w @myaiworld/vara` 在独立普通构建世界执行回归。
+`ControlOf` 的冲突位供预检。发起和签收均重新检查竞探、工程交割和保护配置。一次性证明通过 `ApproveProof`、`ConsumeProof` 和 `RevokeProof` 管理，无代签或资产权限。字段、有效期和失败边界见[接口表](../../../../docs/development/blockchain/vara/vara-v15-abi.md)。运行 `npm run identity:test -w @myaiworld/vara` 在独立普通构建世界执行回归。
 
 ## 居民 NFT 与双签交接
 
@@ -178,7 +180,7 @@ SDK 的 `modelCatalog()` 查询当前人物数量和发布授权，`modelEdition
 
 | 方法 | 受理与结果 |
 | --- | --- |
-| [v23 Move、Register、MoveAndRegister](../../../../docs/development/vara-v23-abi.md) | 带起点和位置版本，按进入格收路费。一次登记 1 至 4 个同一抵达格的共边未知目标。合并时合法通勤独立结算 |
+| [v23 Move、Register、MoveAndRegister](../../../../docs/development/blockchain/vara/vara-v23-abi.md) | 带起点和位置版本，按进入格收路费。一次登记 1 至 4 个同一抵达格的共边未知目标。合并时合法通勤独立结算 |
 | 旧 `Register(nonce, token, round, ids, expected, valid_before, scope)` | v23 拒绝并退附款。旧版每格附 0.01 TVARA。1 至 4 个不同的未揭晓格，各自与已揭晓格共边。每账户每轮一次，最多 8 个账户。整批通过返回 true，校验失败返回 false 并退附款 |
 | `Settle(round)` | 只接受程序自消息。首笔登记高度 H 启动窗口，H+8（约 24 秒后）起停止登记并允许结算。按格竞争，每格一位发现者，退回未中格费用。按固定种子和坐标生成原始地表，轮次输入影响丰度和首售抽签 |
 | `Expire(nonce, round)` | 截止再过 8 块（约 24 秒）仍未处理时，任何人可触发本轮探索预付全退并推进轮次。已收路费不退。过期旧消息不能再次结算 |
@@ -188,7 +190,7 @@ SDK 的 `modelCatalog()` 查询当前人物数量和发布授权，`modelEdition
 
 每 TVARA 为 10¹² 最小单位。探索实扣全部、首售款一半累计在 `burn`，首售另一半发送给项目账户。路费全额单列在 TravelTotals，已包含在 Money 的锁定额中。**锁存额没有销毁凭证，当前程序也没有提取或转移该余额的入口。** 网络费另计。消息入队只能证明提交，断线后先核对最终状态。回执记录合约侧退款指令，不能单独证明收款方最终到账。
 
-## 第四阶段 · 规则账本与订单快照
+## 规则账本与订单快照
 
 [规则历史](src/rules.rs)保存在受理交易的世界程序内，按生效高度检索。v20 的作用范围是整个 DEV 世界。首版从高度 0 开始，提案号和摘要留零。后续摘要使用 SCALE 编码的域、世界、提案号、父版本、生效高度、价格和时限。规则与继任公告共用提案去重表，两个流程互斥。
 

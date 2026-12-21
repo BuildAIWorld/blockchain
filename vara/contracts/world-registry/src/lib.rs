@@ -1,5 +1,7 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
 mod admission;
+mod governance;
+pub use governance::{Governance, Offices, Review};
 #[path = "../../coordinates.rs"]
 mod coordinates;
 pub use admission::Admission;
@@ -77,6 +79,7 @@ pub struct WorldRegistry {
     issuers: cell::RefCell<collections::BTreeSet<ActorId>>,
     proposals: cell::RefCell<Vec<admission::Proposal>>,
     proofs: cell::RefCell<Proofs>,
+    polity: cell::RefCell<Option<governance::Polity>>,
 }
 #[program]
 impl WorldRegistry {
@@ -87,6 +90,7 @@ impl WorldRegistry {
         project: ActorId,
         roles: (ActorId, ActorId),
         bootstrap: Vec<([u8; 32], [u8; 32], [u64; 2], u64)>,
+        charter: Option<(ActorId, [ActorId; 2], [u8; 32], [u8; 32])>,
     ) -> Self {
         assert_eq!(msg::value(), 0);
         assert_ne!(network, [0; 32]);
@@ -96,12 +100,17 @@ impl WorldRegistry {
         // Gear addresses alone do not commit constructor arguments. Bind the
         // complete list, payment destination and authority mode into the salt.
         assert!(bootstrap.len() <= 32 && (bootstrap.is_empty() || roles == Default::default()));
-        let salt = admission::world_salt(nonce, network, codes, project, roles, &bootstrap);
+        let salt =
+            admission::world_salt(nonce, network, codes, project, roles, &bootstrap, charter);
         assert_eq!(address(root, salt), exec::program_id());
         let members = [address(ledger, salt), address(birth, salt)];
         for who in [project, roles.0, roles.1] {
             assert!(!members.contains(&who) && who != exec::program_id())
         }
+        let polity = charter.map(|config| {
+            assert!(roles == Default::default() && bootstrap.is_empty());
+            governance::Polity::new(config, codes, members, project, salt)
+        });
         let proposals =
             admission::initial(members[0], &codes, &bootstrap).expect("invalid admission list");
         let issuers = proposals.iter().map(|p| p.2).collect();
@@ -115,6 +124,7 @@ impl WorldRegistry {
             issuers: cell::RefCell::new(issuers),
             proposals: cell::RefCell::new(proposals),
             proofs: Default::default(),
+            polity: cell::RefCell::new(polity),
         }
     }
     pub fn directory(&self) -> Directory<'_> {
@@ -128,6 +138,15 @@ impl WorldRegistry {
     }
     pub fn admission(&self) -> Admission<'_> {
         Admission(self)
+    }
+    pub fn governance(&self) -> Governance<'_> {
+        Governance(self)
+    }
+    pub fn review(&self) -> Review<'_> {
+        Review(self)
+    }
+    pub fn offices(&self) -> Offices<'_> {
+        Offices(self)
     }
 }
 pub struct Directory<'a>(&'a WorldRegistry);

@@ -19,11 +19,8 @@ const hash = (n: number) => '0x' + n.toString(16).padStart(64, '0')
 const edition = { revision: 1, digest: hash(1) }
 
 test('v13 SCALE examples independently encode and round trip with the SDK', () => {
-  const doc = readFileSync(
-    new URL('../../../docs/development/vara-v13-abi.md', import.meta.url),
-    'utf8',
-  )
-  const fixtures = Array.from(doc.matchAll(/^0x([0-9a-f]+)$/gm), (m) => m[1])
+  const doc = readFileSync(new URL('../scripts/abi.lock', import.meta.url), 'utf8')
+  const fixtures = Array.from(doc.matchAll(/^v13\t0x([0-9a-f]+)$/gm), (m) => m[1])
   const birth = birthPayload(encode, birthHeaders.Born, '1', 55909, profile, 1, 101, scope)
   assert.equal(birth, birthHeaders.Born + fixtures[0])
   const rows: [string, unknown][] = [

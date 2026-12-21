@@ -84,6 +84,18 @@ export const partialApprovals = async (view, group) =>
     }
   })
 
+// A returning multisig has the same address. Its old records can outlive
+// its proxy rights. Check all principals, not just this project's Pure Proxy.
+export async function checkIncomingGroup(view, group) {
+  const delegate = account(group)
+  const [[pending], approvals] = await Promise.all([
+    view.query.proxy.announcements(delegate),
+    view.query.multisig.multisigs.entries(delegate),
+  ])
+  assert.equal(pending.length, 0, 'Incoming group has outstanding announcements')
+  assert.equal(approvals.length, 0, 'Incoming group has unfinished multisig approvals')
+}
+
 export async function cancelApproval(api, group, member, outerHash) {
   const { view } = await finalized(api)
   const signer = group[member - 1]
@@ -148,13 +160,8 @@ export function checkPolicy(rows, finance, veto, bootstrap = false) {
   if (!bootstrap) assert(match(veto, 'CancelProxy', 0), 'Missing independent veto multisig')
 }
 
-export async function verify(ctx, control, bootstrap = false) {
-  const { api, keyring } = ctx
-  assert.equal(api.genesisHash.toHex(), VARA_LOCAL)
-  assert.equal((await api.rpc.system.chainType()).toString(), 'Development')
-  const { pure, creator, block, index, finance, veto } = control
-  const creatorId = account(members(keyring, 'finance'))
-  assert.equal(creator, creatorId)
+// The pure address commits to the creator, not the current delegate.
+function checkOrigin(api, { pure, creator: creatorId, block, index }) {
   // Recompute pallet_proxy's pure_account from the original creation event.
   const type = api.tx.proxy.createPure.meta.args[0].type.toString()
   const entropy = api.createType('([u8;16],AccountId32,u32,u32,' + type + ',u16)', [
@@ -166,6 +173,46 @@ export async function verify(ctx, control, bootstrap = false) {
     0,
   ])
   assert.equal(blake2AsHex(entropy.toU8a()), pure, 'Invalid pure account derivation')
+}
+
+export async function creationProof(api, events, creator) {
+  const created = events.find((e) => e.section === 'proxy' && e.method === 'PureCreated')
+  assert(created && created.data[1].eq(creator))
+  const pure = created.data[0].toHex()
+  let index
+  const tip = await finalized(api)
+  let block = tip.height
+  while (block >= 0 && block > tip.height - 10) {
+    const at = await api.at(await api.rpc.chain.getBlockHash(block))
+    const log = await at.query.system.events()
+    const record = log.find(
+      ({ event, phase }) =>
+        phase.isApplyExtrinsic &&
+        event.section === 'proxy' &&
+        event.method === 'PureCreated' &&
+        event.data[0].eq(pure) &&
+        event.data[1].eq(creator),
+    )
+    if (record) {
+      index = record.phase.asApplyExtrinsic.toNumber()
+      break
+    }
+    block--
+  }
+  assert(index !== undefined, 'PureCreated not found')
+  const proof = { pure, creator, block, index }
+  checkOrigin(api, proof)
+  return proof
+}
+
+export async function verify(ctx, control, bootstrap = false) {
+  const { api, keyring } = ctx
+  assert.equal(api.genesisHash.toHex(), VARA_LOCAL)
+  assert.equal((await api.rpc.system.chainType()).toString(), 'Development')
+  const { pure, creator, finance, veto } = control
+  const creatorId = account(members(keyring, 'finance'))
+  assert.equal(creator, creatorId)
+  checkOrigin(api, control)
   const operators = members(keyring, 'finance', finance)
   const guardians = members(keyring, 'veto', veto)
   assert.equal(
@@ -249,6 +296,21 @@ export async function activeControl(ctx) {
   return { control, path }
 }
 
+// Opt-in smoke worlds only. Do not update the fixed two-group deployment cache.
+export async function setupSolo(ctx) {
+  const { api, alice } = ctx
+  assert.equal(api.genesisHash.toHex(), VARA_LOCAL)
+  assert.equal((await api.rpc.system.chainType()).toString(), 'Development')
+  const creator = u8aToHex(alice.publicKey)
+  const events = await dispatch(api, api.tx.proxy.createPure('Any', DELAY, 0), alice)
+  const control = await creationProof(api, events, creator)
+  await fund(ctx, [], control.pure)
+  const { view } = await finalized(api)
+  const [rows] = await view.query.proxy.proxies(control.pure)
+  checkPolicy(rows, creator, null, true)
+  return { control }
+}
+
 export async function setup(ctx, scope = 'project') {
   const { api, keyring, alice } = ctx
   assert.equal(api.genesisHash.toHex(), VARA_LOCAL)
@@ -264,23 +326,7 @@ export async function setup(ctx, scope = 'project') {
   if (!control) {
     await fund(ctx, [finance, veto])
     const events = await quorum(api, finance, proxy.createPure('Any', DELAY, 0))
-    const created = events.find((e) => e.method === 'PureCreated')
-    assert(created && created.data[1].eq(m))
-    const pure = created.data[0].toHex()
-    let index
-    const tip = await finalized(api)
-    let block = tip.height
-    while (block > tip.height - 10) {
-      const at = await api.at(await api.rpc.chain.getBlockHash(block))
-      const log = await at.query.system.events()
-      const record = log.find((e) => e.event.method === 'PureCreated' && e.event.data[0].eq(pure))
-      if (record) {
-        index = record.phase.asApplyExtrinsic.toNumber()
-        break
-      }
-      block--
-    }
-    assert(index !== undefined, 'PureCreated not found')
+    const { pure, block, index } = await creationProof(api, events, m)
     control = { pure, creator: m, block, index, finance: 0, veto: 0, initializing: true }
     save(path, control)
     console.log('Created DEV Pure Proxy', pure, block, index)

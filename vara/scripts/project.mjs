@@ -6,6 +6,7 @@ import { onDev } from './chain.mjs'
 import {
   DELAY,
   activeControl,
+  checkIncomingGroup,
   account,
   announcements,
   partialApprovals,
@@ -166,6 +167,7 @@ await onDev(async (ctx) => {
     rotation ? args.length === 2 : action === 'pay' && args.length === 3,
     'Use pay <Vara address> <base units> or rotate <finance|veto>',
   )
+  if (rotation) await checkIncomingGroup(view, rotation.group)
   const call = rotation?.call ?? payment(api, target, value)
   const hash = call.method.hash.toHex()
   const item = pending.find((a) => a.hash === hash)
@@ -200,7 +202,11 @@ await onDev(async (ctx) => {
     )
   }
   assert(item && height >= item.ready, 'Not announced, vetoed or delay still active')
-  if (rotation) await fund(ctx, [rotation.group])
+  if (rotation) {
+    await fund(ctx, [rotation.group])
+    const latest = await verify(ctx, control)
+    await checkIncomingGroup(latest.view, rotation.group)
+  }
   await dispatch(api, proxy.proxyAnnounced(finance, pure, 'Any', call.method), alice)
   await verify(ctx, rotation?.next ?? control)
   if (rotation) save(path, rotation.next)

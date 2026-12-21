@@ -173,9 +173,11 @@ impl Trade<'_> {
         id: u64,
         terms: (ActorId, (u32, u32, u32), [u64; 2], u64),
         revoked: bool,
+        valid_before: u32,
     ) -> bool {
         require_zero_value();
         ENABLED
+            && exec::block_height() < valid_before
             && self.0.binding.active(binding::SCOPE)
             && msg::source() == self.0.binding.status().0
             && self
@@ -195,6 +197,10 @@ impl Trade<'_> {
         u32,
         u32,
     )> {
+        // Lifecycle-only builds cannot create or import trade records.
+        if !ENABLED {
+            return None;
+        }
         self.0
             .state
             .borrow()
@@ -207,10 +213,16 @@ impl Trade<'_> {
     }
     #[export]
     pub fn latest_order(&self, token: u64) -> u64 {
+        if !ENABLED {
+            return 0;
+        }
         self.0.state.borrow().last_order(token)
     }
     #[export]
     pub fn trade_order(&self, serial: u64) -> Option<(u64, u64, u64, u32, u32, u8, u32)> {
+        if !ENABLED {
+            return None;
+        }
         self.0
             .state
             .borrow()

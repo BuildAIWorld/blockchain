@@ -1,0 +1,183 @@
+v13	WorldRegistry	New	network: [u8; 32], salt: [u8; 32], codes: [[u8; 32]; 3], project: ActorId, roles: (ActorId, ActorId)	Self	0x474d0110000000000000000000000000
+v13	WorldRegistry	Activate	()	bool	0x474d01102c70ad8a5086b15600000000
+v13	WorldRegistry	AttestBirth	origin: ActorId, enroll: [u8; 16], callback: [u8; 16]	bool	0x474d01102c70ad8a5086b15601000000
+v13	WorldRegistry	AttestLedger	network: [u8; 32], birth: ActorId, codes: [[u8; 32]; 2], project: ActorId, roles: (ActorId, ActorId), enroll: [u8; 16], callback: [u8; 16]	bool	0x474d01102c70ad8a5086b15602000000
+v13	WorldRegistry	Descriptor	()	([u8; 32], [ActorId; 2], [[u8; 32]; 2], ActorId, (ActorId, ActorId), u32, u32, u32)	0x474d01102c70ad8a5086b15603000000
+v13	Birth	New	world: ActorId, entry: [u8; 16], root: ActorId, attest: [u8; 16]	Self	0x474d0110000000000000000000000000
+v13	Birth	Binding	()	(ActorId, [u8; 16], u32)	0x474d01108a49ef93eb1ade7500000000
+v13	Birth	Born	nonce: u128, tile: u64, name: String, model: u32, gender: u8, rules: u32, valid_before: u32, scope: (u32, u32)	CommandReply<bool>	0x474d01108a49ef93eb1ade7501000000
+v13	Birth	Grant	partition: u32, generation: u32, start: u32	bool	0x474d01108a49ef93eb1ade7502000000
+v13	Birth	Registration	()	(ActorId, u32, u32, u32)	0x474d01108a49ef93eb1ade7503000000
+v13	Birth	RequestBinding	()	bool	0x474d01108a49ef93eb1ade7504000000
+v13	Genesis	New	developer: ActorId, birth: ActorId, snapshot: Vec<u8>, network: [u8; 32], codes: [[u8; 32]; 2], authorities: (ActorId, ActorId), root: ActorId, attest: [u8; 16]	Self	0x474d0110000000000000000000000000
+v13	Genesis	Account	serial: u64	Option<ActorId>	0x474d011096e72156d3af4b8d00000000
+v13	Genesis	Announce	next: ActorId, code: [u8; 32], proposal: [u8; 32]	bool	0x474d011096e72156d3af4b8d01000000
+v13	Genesis	Archive	proposal: [u8; 32], digest: [u8; 32]	bool	0x474d011096e72156d3af4b8d02000000
+v13	Genesis	BalanceOf	who: ActorId	u64	0x474d011096e72156d3af4b8d03000000
+v13	Genesis	BirthRules	()	(u128, Vec<u64>)	0x474d011096e72156d3af4b8d04000000
+v13	Genesis	Buy	nonce: u128, token: u64, ids: Vec<Id>, expected: (u64, u32), valid_before: u32, priority_mask: u8, scope: (u32, u32)	CommandReply<bool>	0x474d011096e72156d3af4b8d05000000
+v13	Genesis	CanAct	caller: ActorId, subject: (u8, u64), expected: (u64, u32), action: u8	bool	0x474d011096e72156d3af4b8d06000000
+v13	Genesis	Census	()	(ActorId, u64, u64, u16)	0x474d011096e72156d3af4b8d07000000
+v13	Genesis	Checkpoint	()	Option<[u8; 32]>	0x474d011096e72156d3af4b8d08000000
+v13	Genesis	Config	()	(u32, u64, Vec<Id>, u128, u128, u32, u32, u8, ActorId)	0x474d011096e72156d3af4b8d09000000
+v13	Genesis	Controller	token: u64	Option<(ActorId, u64)>	0x474d011096e72156d3af4b8d0a000000
+v13	Genesis	Enroll	who: ActorId, message: MessageId, nonce: u128, tile: Id, name: String, model: u32, gender: u8, quoted: u32, valid_before: u32, scope: (u32, u32)	bool	0x474d011096e72156d3af4b8d0b000000
+v13	Genesis	EstateOrder	id: u64	Option<(Id, u64, u64, u32, u64, u64, u64, [u64; 2], (u16, u16), u8, [u64; 2], bool)>	0x474d011096e72156d3af4b8d0c000000
+v13	Genesis	Evidence	round: u32	Option<([u8; 32], u32)>	0x474d011096e72156d3af4b8d0d000000
+v13	Genesis	Expire	nonce: u128, round: u32	CommandReply<bool>	0x474d011096e72156d3af4b8d0e000000
+v13	Genesis	ExpireOffer	token: u64, ticket: u64	bool	0x474d011096e72156d3af4b8d0f000000
+v13	Genesis	Grant	partition: u32, generation: u32, start: u32	bool	0x474d011096e72156d3af4b8d10000000
+v13	Genesis	Handover	nonce: u128, action: u8, token: u64, target: ActorId, ticket: u64, expected: (u64, u32), valid_before: u32, scope: (u32, u32)	CommandReply<bool>	0x474d011096e72156d3af4b8d11000000
+v13	Genesis	HandoverFee	()	u128	0x474d011096e72156d3af4b8d12000000
+v13	Genesis	Handovers	who: ActorId	(u64, bool, Option<(u64, ActorId, ActorId, u64, u32)>, Vec<(u64, ActorId, ActorId, u64, u32)>, u32)	0x474d011096e72156d3af4b8d13000000
+v13	Genesis	Harvest	nonce: u128, token: u64, id: Id, kind: u8, remaining: u32, n: u32, revision: u64, expected: (u64, u32), scope: (u32, u32)	CommandReply<bool>	0x474d011096e72156d3af4b8d14000000
+v13	Genesis	Inventory	who: ActorId	(u64, u64, u64)	0x474d011096e72156d3af4b8d15000000
+v13	Genesis	Lifecycle	()	(u8, u32, ActorId, ActorId, Vec<(u8, u32, u32, String)>, Option<(ActorId, [u8; 32], [u8; 32], u32, u32, u32)>, Option<(u32, [u8; 32])>)	0x474d011096e72156d3af4b8d16000000
+v13	Genesis	Manifest	()	(([u8; 32], ActorId), u16, (u16, u32, u64, u16, u16), (u64, u64), (u16, u32))	0x474d011096e72156d3af4b8d17000000
+v13	Genesis	Modules	()	Vec<(u8, ActorId, [u8; 32], u16, u16, u8, u32, Option<ActorId>, Option<ActorId>)>	0x474d011096e72156d3af4b8d18000000
+v13	Genesis	Money	()	(u128, u128, u128, u128, u128, u128, u128)	0x474d011096e72156d3af4b8d19000000
+v13	Genesis	ObjectId	kind: u8, id: u64	Option<([u8; 32], ActorId, u8, u64)>	0x474d011096e72156d3af4b8d1a000000
+v13	Genesis	OfferTerms	token: u64	Option<(u64, u32, u128)>	0x474d011096e72156d3af4b8d1b000000
+v13	Genesis	Order	who: ActorId, nonce: u128	Option<(MessageId, u32, u128, Option<(MessageId, u32)>, u128, Vec<(u8, ActorId, u128, u32, Option<(MessageId, u32)>)>)>	0x474d011096e72156d3af4b8d1c000000
+v13	Genesis	OrderTerms	who: ActorId, nonce: u128	Option<(u32, u32, u64, u128, Vec<u64>, u32, u32, ActorId, u8)>	0x474d011096e72156d3af4b8d1d000000
+v13	Genesis	OwnerOf	token: u64	ActorId	0x474d011096e72156d3af4b8d1e000000
+v13	Genesis	Page	start: Id	Vec<(Id, (ActorId, TokenId), (ActorId, TokenId), bool, i8, u32, u32, u32, u32, bool, [u32; 2], u8)>	0x474d011096e72156d3af4b8d1f000000
+v13	Genesis	Pause	module: u8, blocks: u32, reason: String	bool	0x474d011096e72156d3af4b8d20000000
+v13	Genesis	PrepareLand	nonce: u128, token: u64, id: Id, revision: u64, expected: (u64, u32), scope: (u32, u32)	CommandReply<bool>	0x474d011096e72156d3af4b8d21000000
+v13	Genesis	Protect	nonce: u128, action: u8, token: u64, expected: (u64, u64), target: ActorId, delay: u32, ticket: u64, scope: (u32, u32)	bool	0x474d011096e72156d3af4b8d22000000
+v13	Genesis	Protection	token: u64	(u64, Option<(ActorId, u32)>, Option<(ActorId, u32, u32, u32)>, Option<u32>)	0x474d011096e72156d3af4b8d23000000
+v13	Genesis	Receipt	who: ActorId, nonce: u128	Option<Receipt>	0x474d011096e72156d3af4b8d24000000
+v13	Genesis	Register	nonce: u128, token: u64, round: u32, ids: Vec<Id>, expected: (u64, u32), valid_before: u32, scope: (u32, u32)	CommandReply<bool>	0x474d011096e72156d3af4b8d25000000
+v13	Genesis	Registration	()	(ActorId, u32, u32, u32)	0x474d011096e72156d3af4b8d26000000
+v13	Genesis	RehearseEstate	nonce: u128, token: u64, id: Id, revision: u64, op: u8, arg: u64, expected: (u64, u32)	bool	0x474d011096e72156d3af4b8d27000000
+v13	Genesis	RehearseZone	id: Id, revision: u64, country: u64, user: u64, limits: u8	bool	0x474d011096e72156d3af4b8d28000000
+v13	Genesis	RequestBinding	()	bool	0x474d011096e72156d3af4b8d29000000
+v13	Genesis	Resident	who: ActorId	Option<(u64, Id, u32, u64, MessageId, String, u32, u8)>	0x474d011096e72156d3af4b8d2a000000
+v13	Genesis	Resources	()	Vec<(u8, String, u8, String, u64, bool)>	0x474d011096e72156d3af4b8d2b000000
+v13	Genesis	RetryPayment	who: ActorId, nonce: u128, index: u8	bool	0x474d011096e72156d3af4b8d2c000000
+v13	Genesis	RoundTerms	()	(u32, u32, Option<u32>)	0x474d011096e72156d3af4b8d2d000000
+v13	Genesis	Rules	()	(u32, u128, u128, u128, u128, u32, u32, u32, u8, u8)	0x474d011096e72156d3af4b8d2e000000
+v13	Genesis	RuleVersion	id: u32	Option<(u32, [u8; 32], [u8; 32], (u128, u128, u128, u128), (u32, u32, u32))>	0x474d011096e72156d3af4b8d2f000000
+v13	Genesis	ScheduleRules	proposal: [u8; 32], parent: u32, start: u32, prices: (u128, u128, u128, u128), windows: (u32, u32, u32)	bool	0x474d011096e72156d3af4b8d30000000
+v13	Genesis	Settle	round: u32	()	0x474d011096e72156d3af4b8d31000000
+v13	Genesis	Status	who: ActorId	(u32, u32, u32, u64, u128, u64, Vec<Id>, Option<(u32, Vec<Id>, u128)>)	0x474d011096e72156d3af4b8d32000000
+v13	Genesis	Supply	()	Vec<(u8, u64, u64, u64, u64, u64, u64, u64)>	0x474d011096e72156d3af4b8d33000000
+v13	Genesis	Territory	()	(u32, u64, u32, u64)	0x474d011096e72156d3af4b8d34000000
+v13	Genesis	Title	id: Id	Option<(i8, u8, u64, u64, u64, u8, u64, u64, u64)>	0x474d011096e72156d3af4b8d35000000
+v13	Genesis	TokenMetadata	token: u64	Option<(ActorId, ActorId, ActorId, (u64, Id, u32, u64, MessageId, String, u32, u8))>	0x474d011096e72156d3af4b8d36000000
+v13	Genesis	TokenOf	who: ActorId	u64	0x474d011096e72156d3af4b8d37000000
+v13	Genesis	TransferAt	index: u64	Option<(u64, ActorId, ActorId, u32, MessageId)>	0x474d011096e72156d3af4b8d38000000
+v13	0x0100000000000000000000000000000065da00000000000018e58c97e8beb0130000000101000000650000000000000001000000
+v13	0xffffffffffffffffffffffffffffffff010000000000000008000000000000000065da00000000000002000000000000000100000065000000000000000001000000
+v13	0x00000000010000002a000000
+v13	0x0102020100000008000000000000000065da00000000000000204aa9d101000000000000000000000000000000000000000000000000000001000000
+v13	0x00
+v14	Birth	BornEdition	nonce: u128, tile: u64, name: String, model: u32, gender: u8, rules: u32, valid_before: u32, scope: (u32, u32), revision: u32, digest: [u8; 32]	CommandReply<bool>	0x474d01100f7479f7e67c724400000000
+v14	Birth	EditionBinding	()	(ActorId, [u8; 16])	0x474d01100f7479f7e67c724401000000
+v14	Genesis	AuthorizePublisher	category: u32, expected: u32, publisher: ActorId, scope: (u32, u32)	bool	0x474d01106141a8ab7599424b00000000
+v14	Genesis	BirthEdition	token: u64	Option<(u32, u32, [u8; 32])>	0x474d01106141a8ab7599424b01000000
+v14	Genesis	CatalogInfo	()	(([u8; 32], ActorId), u16, u32, u32)	0x474d01106141a8ab7599424b02000000
+v14	Genesis	EditionOf	category: u32, number: u32, revision: u32	Option<([u8; 32], ActorId, u32, u32)>	0x474d01106141a8ab7599424b03000000
+v14	Genesis	EnrollEdition	who: ActorId, message: MessageId, nonce: u128, tile: u64, name: String, model: u32, gender: u8, quoted: u32, valid_before: u32, scope: (u32, u32), revision: u32, digest: [u8; 32]	bool	0x474d01106141a8ab7599424b04000000
+v14	Genesis	Namespace	category: u32	Option<(ActorId, u32, u32)>	0x474d01106141a8ab7599424b05000000
+v14	Genesis	Publish	category: u32, grant: u32, number: u32, parent: Option<u32>, hash: [u8; 32], scope: (u32, u32)	bool	0x474d01106141a8ab7599424b06000000
+v14	Genesis	TypeAt	category: u32, number: u32	Option<(u32, [u8; 32])>	0x474d01106141a8ab7599424b07000000
+v15	Genesis	ApproveProof	subject: ResidentRef, expected: (u64, u64), audience: ActorId, challenge: [u8; 32], valid_before: u32, scope: (u32, u32)	bool	0x474d01102320d6834442404a00000000
+v15	Genesis	BirthOf	subject: ResidentRef	Option<(ActorId, ActorId, ActorId, (u64, u64, u32, u64, MessageId, String, u32, u8), u32, [u8; 32])>	0x474d01102320d6834442404a01000000
+v15	Genesis	ChangeAt	subject: ResidentRef, version: u64	Option<(u64, u64, u128, u64, ActorId, ActorId, u32, MessageId)>	0x474d01102320d6834442404a02000000
+v15	Genesis	ConsumeProof	subject: ResidentRef, version: u64, grant: MessageId, challenge: [u8; 32], scope: (u32, u32)	bool	0x474d01102320d6834442404a03000000
+v15	Genesis	ControlOf	subject: ResidentRef	Option<(ActorId, u64, u64, u8, [u64; 2])>	0x474d01102320d6834442404a04000000
+v15	Genesis	IdentityInfo	()	(([u8; 32], ActorId), u16, u32, u32)	0x474d01102320d6834442404a05000000
+v15	Genesis	ProofOf	subject: ResidentRef	Option<(u64, u64, Option<Proof>)>	0x474d01102320d6834442404a06000000
+v15	Genesis	ResidentOf	wallet: ActorId	(Option<ResidentRef>, Option<ResidentRef>)	0x474d01102320d6834442404a07000000
+v15	Genesis	RevokeProof	subject: ResidentRef, version: u64, grant: MessageId, scope: (u32, u32)	bool	0x474d01102320d6834442404a08000000
+v15	0x04040404040404040404040404040404040404040404040404040404040404040303030303030303030303030303030303030303030303030303030303030303010000000000000000000000ffffffffffffffff
+v15	0x04040404040404040404040404040404040404040404040404040404040404040303030303030303030303030303030303030303030303030303030303030303010000000000000000000000ffffffffffffffffffffffffffffffff050505050505050505050505050505050505050505050505050505050505050509090909090909090909090909090909090909090909090909090909090909090000000001000000
+v16	WorldRegistry	EnvironmentManifest	()	(([u8;32],ActorId),u16,u8,i32,(u32,u64),(u32,u32,u64),u64,[u64;4])	0x474d01106a8060be4f0f412d00000000
+v16	WorldRegistry	SkyAt	plot: u64, height: Option<u32>	Option<(u32,u64,(i32,i32,u8),u64,u8,u32,u32,bool)>	0x474d01106a8060be4f0f412d01000000
+v19	WorldRegistry	GridManifest	()	(([u8;32],ActorId),u16,i32,i32,u16,u16,u32)	0x474d0110bf6538c13994cdba00000000
+v19	WorldRegistry	Locate	plot: u64	Option<((i32,i32),(i32,i32),(u8,u8),u32)>	0x474d0110bf6538c13994cdba01000000
+v19	Genesis	SurfaceAt	plot: u64	Option<([i32;4],i32,u16,u8,bool,i8,i16,i16)>	0x474d0110d897809aae05312200000000
+v20	WorldRegistry	AttestIssuer	id: u64, ledger: ActorId	bool	0x474d01107b90337c6d2d779f00000000
+v20	WorldRegistry	Nominate	id: u64, code: [u8; 32], salt: [u8; 32], edition: (u32, u32, u32), cost: [u64; 2], cap: u64	bool	0x474d01107b90337c6d2d779f01000000
+v20	WorldRegistry	Proposal	id: u64	Option<([u8; 32], [u8; 32], ActorId, (u32, u32, u32), [u64; 2], u64, bool, bool)>	0x474d01107b90337c6d2d779f02000000
+v20	WorldRegistry	RelayIssuer	id: u64	bool	0x474d01107b90337c6d2d779f03000000
+v20	WorldRegistry	RevokeIssuer	id: u64	bool	0x474d01107b90337c6d2d779f04000000
+v20	Genesis	InstallIssuer	id: u64, terms: (ActorId, (u32, u32, u32), [u64; 2], u64), revoked: bool	bool	0x474d0110cc71dbfc144becce00000000
+v20	Genesis	Issuer	id: u64	Option<((ActorId, (u32, u32, u32), [u64; 2], u64), u64, u64, u32, u32)>	0x474d0110cc71dbfc144becce01000000
+v20	Genesis	LatestOrder	token: u64	u64	0x474d0110cc71dbfc144becce02000000
+v20	Genesis	Release	serial: u64	bool	0x474d0110cc71dbfc144becce03000000
+v20	Genesis	Reserve	id: u64, token: u64, expected: (u64, u32), last: u64, until: u32, scope: (u32, u32)	u64	0x474d0110cc71dbfc144becce04000000
+v20	Genesis	Settle	serial: u64, wallet: ActorId, version: u64	u64	0x474d0110cc71dbfc144becce05000000
+v20	Genesis	TradeOrder	serial: u64	Option<(u64, u64, u64, u32, u32, u8, u32)>	0x474d0110cc71dbfc144becce06000000
+v20	Workshop	New	root: ActorId, ledger: ActorId, issuer: u64	Self	0x474d0110000000000000000000000000
+v20	Workshop	Bind	()	bool	0x474d01101faf3f73fd5c44ed00000000
+v20	Workshop	Item	serial: u64	Option<(ActorId, u64, u64)>	0x474d01101faf3f73fd5c44ed01000000
+v20	Workshop	Make	serial: u64, version: u64	bool	0x474d01101faf3f73fd5c44ed02000000
+v22	Genesis	ClimateManifest	()	(u16,u32,u32,u32,u32,u16,u16)	0x474d0110b8effad61bcf6c0900000000
+v22	Genesis	EnvironmentAt	plot: u64	Option<(u32,u32,u8,i16,(i16,u8,u16,u16,u16,i16,u8),[u16;5])>	0x474d0110b8effad61bcf6c0901000000
+v22	Genesis	RegionalWeather	plot: u64, height: Option<u32>	Option<(u32,u32,(i16,u8,u16,u16,u16,i16,u8))>	0x474d0110b8effad61bcf6c0902000000
+v23	Genesis	New	developer: ActorId, birth: ActorId, network: [u8; 32], codes: [[u8; 32]; 2], authorities: (ActorId, ActorId), root: ActorId, attest: [u8; 16]	Self	0x474d0110000000000000000000000000
+v23	WorldMobility	Journey	token:u64,seq:u64	Option<((ActorId,u128),MessageId,u32,(u64,u64),u64,(u16,Vec<u8>),(u64,u32,u16,u8,u32),u128,u32)>	0x474d01107e8fdf2d5d2ce0a700000000
+v23	WorldMobility	Move	nonce:u128,token:u64,origin:(u64,u64),route:(u16,Vec<u8>),quote:(u64,u32,u16,u8,u32),scope:(u32,u32)	CommandReply<u8>	0x474d01107e8fdf2d5d2ce0a701000000
+v23	WorldMobility	Position	token:u64	Option<(u64,u64,u32,Option<(ActorId,u128)>)>	0x474d01107e8fdf2d5d2ce0a702000000
+v23	WorldMobility	QuoteRoute	start:u64,route:(u16,Vec<u8>)	Option<(u64,u128)>	0x474d01107e8fdf2d5d2ce0a703000000
+v23	WorldMobility	TravelManifest	()	(u16,u16,u8,u16,u128,[u8;9])	0x474d01107e8fdf2d5d2ce0a704000000
+v23	WorldMobility	TravelTotals	()	(u128,u128)	0x474d01107e8fdf2d5d2ce0a705000000
+v23	WorldExploration	Exploration	who:ActorId,nonce:u128	Option<(u64,u64,u64,u64,Option<u64>,u32,u8,u128,u128,Vec<(u64,u8,u128)>)>	0x474d011046936de14a7844fe00000000
+v23	WorldExploration	MoveAndRegister	nonce:u128,token:u64,origin:(u64,u64),route:(u16,Vec<u8>),request:(u32,Vec<u64>),quote:(u64,u32,u16,u8,u32),scope:(u32,u32)	CommandReply<u8>	0x474d011046936de14a7844fe01000000
+v23	WorldExploration	Register	nonce:u128,token:u64,origin:(u64,u64),request:(u32,Vec<u64>),quote:(u64,u32,u16,u8,u32),scope:(u32,u32)	CommandReply<u8>	0x474d011046936de14a7844fe02000000
+v23	WorldExploration	SurveyLimits	()	(u16,u8,u8,u8)	0x474d011046936de14a7844fe03000000
+v24	WorldRegistry	New	network: [u8; 32], nonce: [u8; 32], codes: [[u8; 32]; 3], project: ActorId, roles: (ActorId, ActorId), bootstrap: Vec<([u8; 32], [u8; 32], [u64; 2], u64)>	Self	0x474d0110000000000000000000000000
+v24	Production	Balance	token: u64	u128	0x474d0110c09d0e03fb4d642000000000
+v24	Production	Collect	serial: u64, version: u64, period: u32	bool	0x474d0110c09d0e03fb4d642001000000
+v24	Production	Policy	()	(ActorId, ActorId, u64, u32, u32)	0x474d0110c09d0e03fb4d642002000000
+v24	Production	Source	serial: u64	Option<(u64, u32, u32, u32)>	0x474d0110c09d0e03fb4d642003000000
+v24	WorldAtlas	Chunk	x:i32,z:i32	Option<Vec<u64>>	0x474d0110613250c6f486a4c800000000
+v24	WorldAtlas	ClosedRound	round:u32	Option<(u32,u32,u32,Vec<(u64,ActorId,u128)>,Option<([u8;32],u32)>)>	0x474d0110613250c6f486a4c801000000
+v24	WorldAtlas	Origin	()	(u16,u16,u32,[u8;32],u32,u32)	0x474d0110613250c6f486a4c802000000
+v25	WorldRegistry	New	network: [u8; 32], nonce: [u8; 32], codes: [[u8; 32]; 3], project: ActorId, roles: (ActorId, ActorId), bootstrap: Vec<([u8; 32], [u8; 32], [u64; 2], u64)>, charter: Option<(ActorId, [ActorId; 2], [u8; 32], [u8; 32])>	Self	0x474d0110000000000000000000000000
+v25	Governance	Approve	digest: [u8; 32], mask: u8	bool	0x474d01108038e67ecca9161b00000000
+v25	Governance	Ballots	stage: u8, round: u32	Vec<(u64, ActorId, u64, u32)>	0x474d01108038e67ecca9161b01000000
+v25	Governance	EnrollVoter	token: u64, version: u64	bool	0x474d01108038e67ecca9161b02000000
+v25	Governance	Execute	digest: [u8; 32]	bool	0x474d01108038e67ecca9161b03000000
+v25	Governance	Latest	()	Option<(u64, [u8; 32])>	0x474d01108038e67ecca9161b04000000
+v25	Governance	Mandate	()	Option<(ActorId, [ActorId; 2], ActorId, ActorId, u32, u8, u32, [u8; 32], u32)>	0x474d01108038e67ecca9161b05000000
+v25	Governance	Motion	digest: [u8; 32]	Option<(u8, [u8; 32], u32, u8, u32, u32, Option<ActorId>, Vec<ActorId>, Vec<(u64, ActorId, u64, u32)>, u32)>	0x474d01108038e67ecca9161b06000000
+v25	Governance	Propose	action: u8, manifest: [u8; 32], resident: u64	Option<[u8; 32]>	0x474d01108038e67ecca9161b07000000
+v25	Governance	RecordAbort	digest: [u8; 32]	bool	0x474d01108038e67ecca9161b08000000
+v25	Governance	RecordSeal	digest: [u8; 32], target: ActorId, checkpoint: [u8; 32], at: u32	bool	0x474d01108038e67ecca9161b09000000
+v25	Governance	RelayPlan	()	bool	0x474d01108038e67ecca9161b0a000000
+v25	Governance	TransferReview	next: ActorId, epoch: u32	bool	0x474d01108038e67ecca9161b0b000000
+v25	Governance	Transition	()	Option<([u8; 32], ActorId, u32, u32)>	0x474d01108038e67ecca9161b0c000000
+v25	Governance	Vote	stage: u8, round: u32, digest: [u8; 32], token: u64, version: u64	bool	0x474d01108038e67ecca9161b0d000000
+v25	Governance	Voter	token: u64	Option<(ActorId, u64, u32, u32)>	0x474d01108038e67ecca9161b0e000000
+v25	Governance	Writer	()	Option<(ActorId, u32, Option<([u8; 32], ActorId, [u8; 32], u32)>)>	0x474d01108038e67ecca9161b0f000000
+v25	Review	Nomination	()	Option<(ActorId, u32)>	0x474d0110849a4d7c7b31194800000000
+v25	Review	Preimage	seq: u64	Option<([u8; 32], Vec<u8>)>	0x474d0110849a4d7c7b31194801000000
+v25	VotingBond	New	()	Self	0x474d0110000000000000000000000000
+v25	VotingBond	Lock	()	bool	0x474d0110c5a4a886ebb1c17200000000
+v25	VotingBond	Position	who: ActorId	Option<(u32, u32)>	0x474d0110c5a4a886ebb1c17201000000
+v25	VotingBond	Withdraw	()	bool	0x474d0110c5a4a886ebb1c17202000000
+v25	Workshop	New	root: ActorId, ledger: ActorId, issuer: u64, predecessor: ActorId	Self	0x474d0110000000000000000000000000
+v25	Workshop	Bind	()	bool	0x474d01101faf3f73fd5c44ed00000000
+v25	Workshop	Item	serial: u64	Option<(ActorId, u64, u64)>	0x474d01101faf3f73fd5c44ed01000000
+v25	Workshop	Make	serial: u64, version: u64	bool	0x474d01101faf3f73fd5c44ed02000000
+v25	Succession	Activate	id: [u8; 32], old: ActorId, digest: [u8; 32], at: u32	bool	0x474d0110e1b56428676d4d2500000000
+v25	Succession	History	serial: u64	Vec<u32>	0x474d0110e1b56428676d4d2501000000
+v25	Succession	Relay	()	bool	0x474d0110e1b56428676d4d2502000000
+v25	Succession	Schedule	id: [u8; 32], next: ActorId, stop: u32, end: u32	bool	0x474d0110e1b56428676d4d2503000000
+v25	Succession	Seal	id: [u8; 32]	bool	0x474d0110e1b56428676d4d2504000000
+v25	Succession	Stage	plan: ([u8; 32], ActorId, u32, u32), bytes: Vec<u8>, digest: [u8; 32]	Option<[u8; 32]>	0x474d0110e1b56428676d4d2505000000
+v25	Succession	State	()	(ActorId, bool, Option<([u8; 32], ActorId, u32, u32)>, Option<([u8; 32], [u8; 32])>, Option<([u8; 32], ActorId, [u8; 32], u32)>)	0x474d0110e1b56428676d4d2506000000
+v25	Trade	InstallIssuer	id: u64, terms: (ActorId, (u32, u32, u32), [u64; 2], u64), revoked: bool, valid_before: u32	bool	0x474d0110decd38bdc91c836600000000
+v25	Trade	Issuer	id: u64	Option<((ActorId, (u32, u32, u32), [u64; 2], u64), u64, u64, u32, u32)>	0x474d0110decd38bdc91c836601000000
+v25	Trade	LatestOrder	token: u64	u64	0x474d0110decd38bdc91c836602000000
+v25	Trade	Release	serial: u64	bool	0x474d0110decd38bdc91c836603000000
+v25	Trade	Reserve	id: u64, token: u64, expected: (u64, u32), last: u64, until: u32, scope: (u32, u32)	u64	0x474d0110decd38bdc91c836604000000
+v25	Trade	Settle	serial: u64, wallet: ActorId, version: u64	u64	0x474d0110decd38bdc91c836605000000
+v25	Trade	TradeOrder	serial: u64	Option<(u64, u64, u64, u32, u32, u8, u32)>	0x474d0110decd38bdc91c836606000000
+v26	Offices	Schedule	role: u8, next: ActorId, epoch: u32, resign: bool	Option<u64>	0x474d01104bfe9602002af3ef03000000
+v26	Offices	Finish	role: u8, id: u64, cancel: bool	bool	0x474d01104bfe9602002af3ef02000000
+v26	Offices	Current	role: u8	Option<(ActorId,u32,Option<u64>,u64)>	0x474d01104bfe9602002af3ef01000000
+v26	Offices	Change	id: u64	Option<(u8,ActorId,ActorId,u32,bool,u32,u32,u8,u32)>	0x474d01104bfe9602002af3ef00000000

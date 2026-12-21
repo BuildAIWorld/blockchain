@@ -2,11 +2,43 @@ import { mobilityHeaders } from './genesisHeaders.js'
 import { climateManifest } from './climate.js'
 import { verifyGrid } from './surface.js'
 import { query, type Registry } from './registry.js'
-import { worldRegistryHeaders as root, skyHeaders } from './worldRegistryHeaders.js'
+import {
+  worldRegistryHeaders as root,
+  skyHeaders,
+  governanceHeaders,
+} from './worldRegistryHeaders.js'
 import { genesisHeaders as ledger } from './genesisHeaders.js'
 import { birthHeaders as birth } from './birthHeaders.js'
 
-export type RegistryPin = { address: string; code: string; origin: string; project: string }
+export type CharterPin = { founder: string; committee: Pair; bond: Pair }
+export type RegistryPin = {
+  address: string
+  code: string
+  origin: string
+  project: string
+  charter?: CharterPin
+}
+type Mandate = [string, Pair, string, string, number, number, number, string, number]
+export function checkMandate(expected: CharterPin | undefined, actual: Mandate | null) {
+  if (!expected && actual === null) return
+  const empty = '0x' + '00'.repeat(32)
+  if (
+    !expected ||
+    !actual ||
+    actual[0] !== expected.founder ||
+    actual[0] === empty ||
+    actual[3] === empty ||
+    (actual[1].includes(empty)
+      ? actual[1].some((seat) => seat !== empty) || actual[5] !== 1
+      : new Set([actual[0], ...actual[1]]).size !== 3 || actual[1].includes(actual[3])) ||
+    actual[1][0] !== expected.committee[0] ||
+    actual[1][1] !== expected.committee[1] ||
+    actual[2] !== expected.bond[0] ||
+    actual[4] < 1 ||
+    ![1, 2, 3].includes(actual[5])
+  )
+    throw Error('WORLD_CHARTER')
+}
 type Pair = [string, string]
 type Descriptor = [string, Pair, Pair, string, Pair, number, number, number]
 type Binding = [string, number, number, number]
@@ -117,6 +149,15 @@ export async function verifyRegistration(
   )
     throw Error('WORLD_CLIMATE')
   if (reg.deployment === 23) {
+    const mandate = (await query(
+      { ...reg, program: pin.address },
+      governanceHeaders.Mandate,
+      at,
+      'Option<(H256,[H256;2],H256,H256,u32,u8,u32,H256,u32)>',
+      0,
+      5,
+    )) as Mandate | null
+    checkMandate(pin.charter, mandate)
     const type = '(u16,u16,u8,u16,u128,[u8;9])'
     const actual = await query(reg, mobilityHeaders.TravelManifest, at, type, 0, 7)
     const expected = reg.api.createType(type, [

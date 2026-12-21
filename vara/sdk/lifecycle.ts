@@ -113,6 +113,10 @@ export async function verifyModules(
   const version = reg.deployment ?? 12
   if (version >= 13)
     programs.push(await verifyRegistration(reg, at, birth, pins, roles, rows[0]![6]))
+  if (reg.root?.charter) {
+    if (version !== 23) throw Error('WORLD_CHARTER')
+    programs.push(reg.root.charter.bond)
+  }
   if (version >= 14) await verifyCatalog(reg, at, birth)
   if (version >= 15) {
     const [[chain, origin], version, kind, limit] = (await query(

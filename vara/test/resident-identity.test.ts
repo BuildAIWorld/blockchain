@@ -12,19 +12,16 @@ const max = (1n << 64n) - 1n
 const subject = [[hash('04'), hash('03')], 1, 0, max]
 
 test('resident references and ConsumeProof match the full-width Rust fixtures', () => {
-  const doc = readFileSync(
-    new URL('../../../docs/development/vara-v15-abi.md', import.meta.url),
-    'utf8',
-  )
-  const vectors = doc.match(/^0x[0-9a-f]+$/gm)
+  const doc = readFileSync(new URL('../scripts/abi.lock', import.meta.url), 'utf8')
+  const vectors = Array.from(doc.matchAll(/^v15\t(0x[0-9a-f]+)$/gm), (m) => m[1])
   const cases: [string, unknown][] = [
     [ref, subject],
     ['(' + ref + ',u64,H256,H256,(u32,u32))', [subject, max, hash('05'), hash('09'), [0, 1]]],
   ]
-  assert.equal(vectors?.length, cases.length)
+  assert.equal(vectors.length, cases.length)
   cases.forEach(([type, value], i) => {
     const bytes = codec.createType(type, value).toU8a()
-    assert.equal('0x' + Buffer.from(bytes).toString('hex'), vectors![i])
+    assert.equal('0x' + Buffer.from(bytes).toString('hex'), vectors[i])
     assert.deepEqual(codec.createType(type, bytes).toU8a(), bytes)
   })
 })

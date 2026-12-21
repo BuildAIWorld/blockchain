@@ -23,6 +23,8 @@
   "version": "0.2.0",
   "scripts": {
     "build": "tsc -b",
+    "check:docs": "node scripts/abi-snapshot.mjs --check",
+    "check:foundations": "node scripts/contract.mjs --genesis --check && node scripts/check-foundations.mjs",
     "install:node": "node node/gear.mjs",
     "node": "npm run build && node node/runtime.mjs node",
     "smoke": "npm run build && node node/runtime.mjs smoke",
@@ -30,6 +32,9 @@
     "genesis": "node scripts/contract.mjs --genesis && npm run build && node --env-file-if-exists=../../.env scripts/genesis.mjs && npm run build",
     "lifecycle:test": "node scripts/contract.mjs --genesis --lifecycle && npm run build && node --env-file-if-exists=../../.env scripts/genesis.mjs --smoke --lifecycle",
     "assets:test": "node scripts/contract.mjs --genesis --lifecycle && npm run build && node --env-file-if-exists=../../.env scripts/genesis.mjs --smoke --assets",
+    "project:restricted": "tsc -b ../../packages/protocol . && node scripts/project-restricted.mjs",
+    "project:boundary": "tsc -b ../../packages/protocol . && node scripts/project-boundary.mjs",
+    "governance:test": "node scripts/contract.mjs --genesis && npm run build && node scripts/genesis.mjs --smoke --governance",
     "workshop:test": "node scripts/contract.mjs --genesis --lifecycle && npm run build && node --env-file-if-exists=../../.env scripts/genesis.mjs --smoke --workshop",
     "extension:test": "tsc -b ../../packages/protocol && npm run build && node scripts/extension.mjs",
     "rules:test": "node scripts/contract.mjs --genesis --lifecycle && npm run build && node --env-file-if-exists=../../.env scripts/genesis.mjs --smoke --rules",

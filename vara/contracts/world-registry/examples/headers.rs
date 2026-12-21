@@ -1,5 +1,7 @@
 use sails_rs::meta::{InterfaceId, ProgramMeta, SailsMessageHeader, ServiceMeta};
-use world_registry::{Admission, Directory, WorldGrid, WorldRegistry, WorldSky};
+use world_registry::{
+    Admission, Directory, Governance, Offices, Review, WorldGrid, WorldRegistry, WorldSky,
+};
 
 fn print_header(name: &str, id: InterfaceId, entry: u16) {
     let bytes = SailsMessageHeader::v1(id, entry, 0).to_bytes();
@@ -32,6 +34,26 @@ fn main() {
     println!("export const admissionHeaders = {{");
     let id = WorldRegistry::SERVICES[3].1.interface_id();
     for method in Admission::METHODS {
+        print_header(method.name, id, method.entry_id);
+    }
+    println!("}} as const");
+
+    println!("export const governanceHeaders = {{");
+    let id = WorldRegistry::SERVICES[4].1.interface_id();
+    for method in Governance::METHODS {
+        print_header(method.name, id, method.entry_id);
+    }
+    println!("}} as const");
+
+    println!("export const reviewHeaders = {{");
+    let id = WorldRegistry::SERVICES[5].1.interface_id();
+    for method in Review::METHODS {
+        print_header(method.name, id, method.entry_id);
+    }
+    println!("}} as const");
+    println!("export const officeHeaders = {{");
+    let id = WorldRegistry::SERVICES[6].1.interface_id();
+    for method in Offices::METHODS {
         print_header(method.name, id, method.entry_id);
     }
     println!("}} as const");

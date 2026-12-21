@@ -1,10 +1,7 @@
 // Disposable DEV chain only. This test never connects to the project's node on port 9944.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { rmSync } from 'node:fs'
-import { installGear } from '../node/gear.mjs'
-import { ApiPromise, Keyring, WsProvider } from '@polkadot/api'
+import { withProjectNode } from './project-node.mjs'
 import {
   setup,
   verify,
@@ -26,55 +23,15 @@ import {
 } from './project-control.mjs'
 import { unit } from '../dist/registry.js'
 
-const child = spawn(
-  installGear(),
-  [
-    '--dev',
-    '--tmp',
-    '--reserved-only',
-    '--no-mdns',
-    '--no-prometheus',
-    '--no-telemetry',
-    '--rpc-methods',
-    'Safe',
-    '--listen-addr',
-    '/ip4/127.0.0.1/tcp/0',
-    '--rpc-port',
-    '0',
-    '-linfo',
-  ],
-  { stdio: ['ignore', 'ignore', 'pipe'] },
-)
-let api, manifest
-const stop = () => child.kill('SIGINT')
-process.once('exit', stop)
+let manifest
 try {
-  const port = await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(Error('No temporary RPC server')), 30000)
-    child.once('error', reject)
-    child.once('exit', () => {
-      clearTimeout(timeout)
-      reject(Error('Test node exited'))
-    })
-    let output = ''
-    child.stderr.on('data', (data) => {
-      output = (output + data).slice(-4096)
-      const match = output.match(/Running JSON-RPC server: addr=127[.]0[.]0[.]1:(\d+)/)
-      if (match) {
-        clearTimeout(timeout)
-        resolve(match[1])
-      }
-    })
-  })
-  api = await ApiPromise.create({
-    provider: new WsProvider('ws://127.0.0.1:' + port),
-    noInitWarn: true,
-    throwOnConnect: true,
-  })
-  while ((await finalized(api)).height < 1) await sleep(1000)
-  const keyring = new Keyring({ type: 'sr25519' })
-  const alice = keyring.addFromUri('//Alice')
-  const ctx = { api, keyring, alice }
+  await withProjectNode(run)
+} finally {
+  if (manifest) rmSync(manifest, { force: true })
+}
+
+async function run(ctx) {
+  const { api, keyring, alice } = ctx
   const { control, path } = await setup(ctx, 'test')
   manifest = path
   const { pure, finance } = await verify(ctx, control)
@@ -138,8 +95,4 @@ try {
   assert.equal((await announcements((await finalized(api)).view, pure, after.finance)).length, 1)
   await quorum(api, guardians, reject(api, pure, after.finance, pay.method.hash.toHex()))
   console.log('PASS rotation, original quorum blocked, new group authorized, veto retained')
-} finally {
-  stop()
-  await api?.disconnect()
-  if (manifest) rmSync(manifest, { force: true })
 }

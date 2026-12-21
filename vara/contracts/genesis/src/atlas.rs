@@ -114,3 +114,32 @@ fn seam_index_counts_only_reveals_and_cannot_mirror_negative_cells() {
         );
     }
 }
+
+#[cfg(all(test, not(feature = "rehearsal")))]
+#[test]
+fn atlas_scale_growth_per_chunk_and_closed_round() {
+    let mut atlas = Atlas::default();
+    let base = atlas.encode().len();
+    atlas.mark(-1, 0);
+    assert_eq!(atlas.encode().len() - base, 520);
+    for x in -64..0 {
+        for z in 0..64 {
+            if (x, z) != (-1, 0) {
+                atlas.mark(x, z);
+            }
+        }
+    }
+    assert_eq!(atlas.encode().len() - base, 520);
+    atlas.mark(0, 0);
+    assert_eq!(atlas.encode().len() - base, 1040);
+
+    for count in [1, 8, 32] {
+        let mut sample = Atlas::default();
+        let orders = (1..=count)
+            .map(|id| (id, ActorId::new([id as u8; 32]), 2))
+            .collect();
+        sample.rounds.push((8, 9, 1, orders, Some(([7; 32], 9))));
+        // First page count, three heights/version, vector count, draw, order references.
+        assert_eq!(sample.encode().len() - base, 51 + 56 * count as usize);
+    }
+}

@@ -13,9 +13,22 @@ pub(super) fn world_salt(
     project: ActorId,
     roles: (ActorId, ActorId),
     list: &[Entry],
+    charter: Option<governance::Charter>,
 ) -> Hash {
-    Blake2b::<U32>::digest((b"MAW/World/v1", nonce, network, codes, project, roles, list).encode())
-        .into()
+    Blake2b::<U32>::digest(
+        (
+            b"MAW/World/v2",
+            nonce,
+            network,
+            codes,
+            project,
+            roles,
+            list,
+            charter,
+        )
+            .encode(),
+    )
+    .into()
 }
 pub(super) fn initial(
     ledger: ActorId,
@@ -50,7 +63,7 @@ pub(super) fn initial(
 }
 
 const INSTALL: [u8; 16] = [
-    0x47, 0x4d, 0x01, 0x10, 0xcc, 0x71, 0xdb, 0xfc, 0x14, 0x4b, 0xec, 0xce, 0, 0, 0, 0,
+    0x47, 0x4d, 0x01, 0x10, 0xde, 0xcd, 0x38, 0xbd, 0xc9, 0x1c, 0x83, 0x66, 0x00, 0x00, 0x00, 0x00,
 ];
 pub(super) type Proposal = (
     [u8; 32],
@@ -72,21 +85,36 @@ impl Admission<'_> {
             && msg::source() == self.0.roles.1
             && self.0.proofs.borrow().since != 0
     }
-    fn send(&self, id: u64, p: Proposal) -> bool {
+    pub(super) fn send(&self, id: u64, p: Proposal) -> bool {
         if self.0.proofs.borrow().since == 0 || (!p.6 && !p.7) {
             return false;
         }
         // Same sender and destination. If either message is lost, relay
         // retries the same edition and grant without creating a new budget.
-        if let Some(entry) = index(id).and_then(|i| self.0.bootstrap.get(i)) {
+        let polity = self.0.polity.borrow();
+        let mut deadline = u32::MAX;
+        let mut manifest = index(id).and_then(|i| self.0.bootstrap.get(i)).map(|e| e.1);
+        if let Some(g) = polity.as_ref() {
+            if id != 1 {
+                return false;
+            }
+            if !p.7 {
+                deadline = g.delivery;
+                if exec::block_height() >= deadline {
+                    return false;
+                }
+                manifest = Some(g.manifest);
+            }
+        }
+        if let Some(digest) = manifest {
             let mut publication = PUBLISH.to_vec();
-            (10u32, 1u32, p.3.1, None::<u32>, entry.1, (0u32, 1u32)).encode_to(&mut publication);
+            (10u32, 1u32, p.3.1, None::<u32>, digest, (0u32, 1u32)).encode_to(&mut publication);
             if msg::send_bytes_with_gas(self.0.members[0], publication, 6_000_000_000, 0).is_err() {
                 return false;
             }
         }
         let mut data = INSTALL.to_vec();
-        (id, (p.2, p.3, p.4, p.5), p.7).encode_to(&mut data);
+        (id, (p.2, p.3, p.4, p.5), p.7, deadline).encode_to(&mut data);
         msg::send_bytes_with_gas(self.0.members[0], data, 12_000_000_000, 0).is_ok()
     }
 }
@@ -187,6 +215,7 @@ mod tests {
                 ActorId::new([7; 32]),
                 Default::default(),
                 entries,
+                None,
             )
         };
         let root = address(codes[2], salt(&[entry]));

@@ -616,3 +616,119 @@ fn overlapping_surveys_across_a_region_share_one_pool_and_one_draw() {
         assert!(m.expire_round(1, 18).is_none());
     }
 }
+
+// Synthetic last nine cells spanning two Regions. Keep resident IDs fixed
+// when permuting arrivals, and keep each original signed target list intact.
+fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
+    let mut m = Matrix::create([8; 32]);
+    let targets: Vec<_> = (-4..=4).map(|x| id(x, 150)).collect();
+    let mut people = [(1, A, id(-5, 150)), (2, B, id(5, 150))];
+    for (_, wallet, at) in people {
+        m.plots.insert(at, m.plots[&m.centers[0]].clone());
+        spawn(&mut m, wallet, at);
+    }
+    m.grid.revealed = CAP - slots;
+    let stock = (m.wood, m.ore);
+    if permutation & 1 != 0 {
+        people.reverse();
+    }
+    for (token, wallet, at) in people {
+        let mut ids = targets.clone();
+        if permutation & 2 != 0 {
+            ids.reverse();
+        }
+        assert_eq!(
+            m.travel_request(
+                (wallet, 2),
+                token,
+                (at, 0),
+                None,
+                Some((1, ids.clone())),
+                QUOTE,
+                9 * FEE,
+                2,
+                MessageId::zero(),
+                GOV,
+            ),
+            Some(1)
+        );
+        assert_eq!(m.funds.orders[&(wallet, 2)].terms.4, ids);
+    }
+    let deadline = m.deadline;
+    let timeout = deadline + WINDOW;
+    let at = if let Some(draw) = seed {
+        let (charged, _) = m.settle(draw, 8, deadline);
+        assert_eq!(charged, u128::from(slots) * FEE);
+        assert_eq!(m.draw(1), Some((draw, 8)));
+        deadline
+    } else {
+        assert_eq!(m.expire_round(1, timeout - 1), None);
+        assert_eq!(m.expire_round(1, timeout), Some(vec![(A, 2), (B, 2)]));
+        assert_eq!(m.draw(1), None);
+        timeout
+    };
+    assert_eq!(m.expire_round(1, timeout), None);
+    let revealed = if seed.is_some() { slots } else { 0 };
+    assert_eq!(m.grid.revealed, CAP - slots + revealed);
+    let plots: Vec<_> = targets.iter().map(|id| m.plots.get(id)).collect();
+    assert_eq!(plots.iter().flatten().count() as u64, revealed);
+    // With known land only at the two ends, there can be at most one gap.
+    let mut gaps = plots.split(|p| p.is_some()).filter(|gap| !gap.is_empty());
+    assert!(gaps.nth(1).is_none());
+    assert_eq!(
+        stock.0 - m.wood,
+        plots
+            .iter()
+            .flatten()
+            .map(|p| u64::from(p.wood))
+            .sum::<u64>()
+    );
+    assert_eq!(
+        stock.1 - m.ore,
+        plots
+            .iter()
+            .flatten()
+            .map(|p| u64::from(p.ore))
+            .sum::<u64>()
+    );
+    let result = plots.encode();
+    for (token, wallet, _) in people {
+        let key = (wallet, 2);
+        let expected = targets
+            .iter()
+            .filter(|id| m.plots.get(id).is_some_and(|p| p.discoverer == token))
+            .count() as u128
+            * FEE;
+        finish(&mut m, key, at);
+        let order = &m.funds.orders[&key];
+        assert_eq!(order.locked, expected);
+        assert_eq!(order.payments.len(), usize::from(expected < order.attached));
+        for refund in &order.payments {
+            assert_eq!(refund.purpose, funds::REFUND);
+            assert_eq!(refund.recipient, wallet);
+            assert_eq!(refund.value, order.attached - expected);
+        }
+    }
+    assert_eq!(m.funds.pending, 0);
+    assert_eq!(m.funds.locked, u128::from(revealed) * FEE);
+    assert_eq!(m.funds.due + m.funds.locked, 18 * FEE);
+    (result, m.atlas, m.wood, m.ore).encode()
+}
+
+#[test]
+fn tail_draw_replays_across_regions_independent_of_arrival_and_click_order() {
+    for slots in 1..=9 {
+        for seed in 1..=8 {
+            let draw = Some([seed; 32]);
+            let reference = tail_round(slots, 0, draw);
+            for permutation in 1..=3 {
+                assert_eq!(tail_round(slots, permutation, draw), reference);
+            }
+        }
+    }
+}
+
+#[test]
+fn timed_out_tail_refunds_both_original_payers_without_revealing() {
+    assert_eq!(tail_round(1, 0, None), tail_round(1, 3, None));
+}
