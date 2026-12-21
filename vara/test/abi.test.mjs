@@ -1,19 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { verifyAbi } from '../scripts/abi.mjs'
-import { checkDocs, docs } from '../scripts/abi-snapshot.mjs'
 import { checkLock, checkProgram } from '../scripts/check-foundations.mjs'
 import candidate from '../scripts/foundations.json' with { type: 'json' }
 
-test('offline ABI lock matches the approved candidate and documentation when present', () => {
+test('offline ABI lock matches the approved candidate', () => {
   checkLock()
   assert.throws(() => checkLock(Buffer.from('unreviewed')), /ABI lock/)
-  if (
-    existsSync(docs) ||
-    existsSync(new URL('../../../docs/development/blockchain/', import.meta.url))
-  )
-    checkDocs()
 })
 
 test('candidate requires all five programs and rejects same-length code changes', () => {

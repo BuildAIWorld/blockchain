@@ -14,7 +14,7 @@
 
 ## 隔离世界测试
 
-构建后用 `node scripts/genesis.mjs --smoke --solo` 核对一个创始签名人、空委员会及单席辞职换任。此命令始终使用随机端口的独立临时节点。其他 --smoke 演练可加 --isolated，使用同样的临时节点，不切换网页部署，也不连接已有 9944 实例。分别用 --governance 验证既有两席样例，用 --survey 检查两位原付款人的退款事件与全量转入，另用 --identity 检查居民往返换钥，用 --registry 复验注册及地表。所有命令仅使用公开 DEV 地址。参数见[接口快照](../../../docs/development/blockchain/vara/vara-v26-abi.md)。
+构建后用 `node scripts/genesis.mjs --smoke --solo` 核对一个创始签名人、空委员会及单席辞职换任。此命令始终使用随机端口的独立临时节点。其他 --smoke 演练可加 --isolated，使用同样的临时节点，不切换网页部署，也不连接已有 9944 实例。分别用 --governance 验证既有两席样例，用 --survey 检查两位原付款人的退款事件与全量转入，另用 --identity 检查居民往返换钥，用 --registry 复验注册及地表。所有命令仅使用公开 DEV 地址。参数见[接口快照](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md)。
 
 ## 世界合约回归
 
@@ -22,14 +22,14 @@
 
 构建 Wasm、生成调用头、部署与隔离回归。先确认目标网络及是否改写默认部署清单。禁止在此复制游戏算法。
 
-[travel-check.mjs](travel-check.mjs) 通过 [v23 接口](../../../docs/development/blockchain/vara/vara-v23-abi.md) 对隔离世界做真实签名回归，覆盖路径回放、旧签名、迟到退款和满轮结算。由 genesis.mjs 的 --smoke --registry 分支调用。
+[travel-check.mjs](travel-check.mjs) 通过 [v23 接口](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v23-abi.md) 对隔离世界做真实签名回归，覆盖路径回放、旧签名、迟到退款和满轮结算。由 genesis.mjs 的 --smoke --registry 分支调用。
 
-在本目录上一级按顺序运行 `node scripts/contract.mjs --genesis --lifecycle`、`npm run build`，先用 [check-world-wasm.mjs](check-world-wasm.mjs) 在本地节点模拟上传，检查三份产物是否通过插桩和构造。再分别运行 `node scripts/genesis.mjs --smoke --registry`、`node scripts/genesis.mjs --smoke --survey` 和 `node scripts/genesis.mjs --smoke --integrated`。三者共享本地签名人，只可串行。后者使用普通版和一项创世预留，先出生再部署工坊。见[现行调用头](../../../docs/development/blockchain/vara/vara-v25-abi.md)。
+在本目录上一级按顺序运行 `node scripts/contract.mjs --genesis --lifecycle`、`npm run build`，先用 [check-world-wasm.mjs](check-world-wasm.mjs) 在本地节点模拟上传，检查三份产物是否通过插桩和构造。再分别运行 `node scripts/genesis.mjs --smoke --registry`、`node scripts/genesis.mjs --smoke --survey` 和 `node scripts/genesis.mjs --smoke --integrated`。三者共享本地签名人，只可串行。后者使用普通版和一项创世预留，先出生再部署工坊。见[现行调用头](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v25-abi.md)。
 
-[上级目录](../README.md) · [开发约定](../../../AGENTS.md)
+[上级目录](../README.md) · [开发约定](../../AGENTS.md)
 
 ## 接口与候选构建校验
 
-- [abi-snapshot.mjs](abi-snapshot.mjs)从[版本快照](../../../docs/development/blockchain/vara/README.md)提取表格与固定向量。在 Vara 根执行 `node scripts/abi-snapshot.mjs --check [文档目录]`。缺文档或内容不同均失败。`--print` 输出候选内容供审阅。文档正文、时钟说明和独立扩展演练不参与提取。
+- [abi-snapshot.mjs](abi-snapshot.mjs)从[版本快照](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/README.md)提取表格与固定向量。在 Vara 根执行 `node scripts/abi-snapshot.mjs --check [文档目录]`。缺文档或内容不同均失败。`--print` 输出候选内容供审阅。文档正文、时钟说明和独立扩展演练不参与提取。
 - [abi.mjs](abi.mjs)与 Rust、SDK 测试共用 [abi.lock](abi.lock)。[contract.mjs](contract.mjs) 的 `--genesis --check` 比较五份 SDK 调用头。省略 `--check` 才会写入生成文件。设置 CARGO_TARGET_DIR 时相对路径以 Vara 根为准。
 - [check-foundations.mjs](check-foundations.mjs)查看本地构建，按 [foundations.json](foundations.json) 比对锁的 SHA-256、各 Wasm 字节数和 BLAKE2b-256。使用 `npm run check:foundations` 串起构建与核对。差异先核实源码、编译器、优化器和构建配置。批准新版后同步评审快照、锁、SDK 和候选清单，保留旧版本的可复现输入。

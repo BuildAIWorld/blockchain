@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.cache/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.vscode/
+.idea/
+
+# Local wallet recovery phrases
+mnemonic-seed.txt
+mnemonic-seed.txt.*
+
+# Local runtime state and developer secrets stay inside each component
+.local/

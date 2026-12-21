@@ -1,0 +1,17 @@
+{
+  "name": "@myaiworld/blockchain",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "workspaces": ["vara"],
+  "scripts": {
+    "build": "npm run build -w @myaiworld/vara",
+    "test": "npm run build && node --import tsx --test vara/test/*.test.ts vara/test/*.test.mjs",
+    "check:docs": "npm run check:docs -w @myaiworld/vara --",
+    "check:foundations": "npm run check:foundations -w @myaiworld/vara"
+  },
+  "dependencies": {
+    "@myaiworld/protocol": "file:./myaiworld-protocol-0.2.0.tgz"
+  },
+  "devDependencies": { "tsx": "^4.23.0" }
+}

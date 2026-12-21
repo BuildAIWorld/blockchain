@@ -2,9 +2,9 @@
 
 本目录统一维护所有链实现。按网络组织合约、原生财务与治理工具、节点管理、部署、链 SDK、ABI、钱包与交易适配及专项测试。游戏与项目方的业务划分仅在此目录内进行。前端、服务端和议事厅通过公开接口调用，不能各自维护链实现。只接收最终选定路径、核实合法性和费用、记录证据并结算。寻路、地形规划和客户端估价归 packages/game-core，跨链数据约定归 packages/protocol。
 
-[上级目录](../README.md) · [开发约定](../AGENTS.md)
+[链仓首页](README.md) · [开发约定](AGENTS.md)
 
-本页是各大陆设计和评审智能合约的共同依据。新增玩法先按[智能合约设计原则](#智能合约设计原则)划分职责，再按[规则变更分级](#规则变更分级)逐条检查权限。具体接口与版本见[长期接口设计](../docs/development/blockchain/foundations.md)。
+本页是各大陆设计和评审智能合约的共同依据。新增玩法先按[智能合约设计原则](#智能合约设计原则)划分职责，再按[规则变更分级](#规则变更分级)逐条检查权限。具体接口与版本见[长期接口设计](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md)。
 
 ## 发布与兼容边界
 
@@ -14,7 +14,7 @@
 
 ## 基础世界与项目治理
 
-[职责划分](../docs/development/blockchain/contract-domains.md)把世界规则与项目治理列为两类基础协议。原生财务、岗位授权和居民产权分别验权。独立的静态管理平台只消费链接口。当前按服务分工，未迁移合约或拆分账本。
+[职责划分](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md)把世界规则与项目治理列为两类基础协议。原生财务、岗位授权和居民产权分别验权。独立的静态管理平台只消费链接口。当前按服务分工，未迁移合约或拆分账本。
 
 ## 智能合约设计原则
 
@@ -52,7 +52,7 @@
 3. 注册中心核验程序来源和绑定，权威账本复核并登记权限。以账本受理顺序判定生效。查询居民、发布素材、使用库存、发行资产和变更产权分别授权。
 4. 撤销后停止新增和未结消费，释放未消费预留，保留既有权益与追溯入口。已结算但回执丢失时按原订单补交付，不能重扣或再退款。
 
-评审时逐项说明权威账本、永久编号、授权主体、可读写范围、资产来源和去向、失败恢复、撤销及旧版本兼容。验收须能拒绝越权、重放、超额发行和旧控制人操作。参见[Vara 工坊演练](../docs/development/blockchain/vara/vara-v20-abi.md)。正式治理尚未启用。
+评审时逐项说明权威账本、永久编号、授权主体、可读写范围、资产来源和去向、失败恢复、撤销及旧版本兼容。验收须能拒绝越权、重放、超额发行和旧控制人操作。参见[Vara 工坊演练](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v20-abi.md)。正式治理尚未启用。
 
 ## 规则变更分级
 
@@ -85,7 +85,7 @@
 
 ### 地表与气候
 
-创世时固定坐标朝向、半球、纬度映射、区块时钟以及既有地表的物理解释。地貌、生态类型和环境依据可追加，实际天气与冰雪覆盖随时段推导。积雪不改出生事实，海冰不增发土地。未来农业、航运等合约只能按明确的业务规则引用环境结果。详见 [P6 地表环境协议草案](../docs/development/blockchain/climate.md)。
+创世时固定坐标朝向、半球、纬度映射、区块时钟以及既有地表的物理解释。地貌、生态类型和环境依据可追加，实际天气与冰雪覆盖随时段推导。积雪不改出生事实，海冰不增发土地。未来农业、航运等合约只能按明确的业务规则引用环境结果。详见 [P6 地表环境协议草案](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/climate.md)。
 
 ### 如何决定规则放在哪里
 
@@ -96,3 +96,11 @@
 - 修改前端、GitHub 权限或 SDK 清单均不能授予链上写权限。严禁把通用管理员替换程序的权力当作 L3 的保障。
 
 [Vara 规则分级及实现](vara/contracts/README.md#创世规则分级)
+
+## 独立检出
+
+在独立仓根用 Node.js 24 执行 `npm ci` 和 `npm test`。使用 [Vara 工作区](vara/README.md)与本仓锁文件。联合工作区可直接在共同父目录安装和运行检查，无需重复安装。两种模式的节点运行数据均在 vara/.local，禁止纳入 Git。独立运行命令如需环境配置，使用本仓根 .env 或显式环境变量。
+
+共享协议 0.2.0 分发包由原工作区提交 81632d086cff034dab05a90b2ad9091c44bda26a 的 packages/protocol 使用 TypeScript 构建后通过 npm pack 生成，完整性见 [npm 锁](package-lock.json)。仅包含分发文件与包说明。源码由共享包维护，更新时重新构建、打包并核对版本与完整性，禁止直接编辑分发产物。
+
+在同级有 docs 检出时执行 `npm run check:docs`，其他位置用 `npm run check:docs -- /absolute/path/to/docs/development/blockchain/vara`。Rust 与 Wasm 复核见 [Vara 构建检查](vara/README.md#构建与接口检查)。[持续集成](.github/workflows/README.md)不持有钱包权限。
