@@ -5,15 +5,17 @@ use transfers::{ACCEPT, CANCEL, DECLINE, OFFER};
 pub const RESIDENT: u8 = 1;
 pub const PLOT: u8 = 2;
 pub const RESOURCE: u8 = 3;
-pub const SCHEMA: u16 = 6;
+pub const SCHEMA: u16 = if DEPLOYMENT >= 23 { 17 } else { 16 };
 pub const GRID_VERSION: u16 = 1;
-pub const TERRAIN_VERSION: u16 = 1;
-pub const MODEL_VERSION: u16 = 1;
+pub const TERRAIN_VERSION: u16 = 3;
+pub const MODEL_VERSION: u16 = 2;
 pub const PLOT_METRES: u16 = 16;
 
 impl residents::Residents {
     pub fn version(&self, token: TokenId) -> u64 {
-        self.versions.get(&token).copied().unwrap_or(0)
+        self.control
+            .get(token)
+            .map_or(0, |c| c.changes.len() as u64 + 1)
     }
 }
 
@@ -30,24 +32,36 @@ impl Matrix {
     ) -> bool {
         let (kind, id) = subject;
         let p = &self.people;
-        if kind != RESIDENT
+        if !self.lifecycle.permits(action, now)
+            || kind != RESIDENT
             || id == 0
             || caller == ActorId::zero()
             || expected.0 == 0
-            || expected != (p.version(id), RULE_VERSION)
+            || expected.0 != p.version(id)
+            || (expected.1 != self.rules.at(now).id
+                && !(matches!(action, ACCEPT | CANCEL | DECLINE)
+                    && p.handovers
+                        .deposit(id)
+                        .and_then(|key| self.receipts.get(&key))
+                        .is_some_and(|receipt| receipt.6 == expected.1)))
         {
             return false;
         }
         match action {
-            1..=4 => p.playable(caller, id, now),
-            OFFER => p.playable(caller, id, now) && !self.pending.contains_key(&id),
+            1..=4 | mobility::MOVE => p.playable(caller, id, now),
+            OFFER => self.conflicts(id) == 0 && p.playable(caller, id, now),
             ACCEPT | CANCEL | DECLINE => {
                 p.handovers
                     .active(id, now)
                     .is_some_and(|(_, from, to, _, _)| {
                         p.token(from) == id
                             && match action {
-                                ACCEPT => caller == to && p.token(to) == 0,
+                                ACCEPT => {
+                                    caller == to
+                                        && self.conflicts(id) == 0
+                                        && p.token(to) == 0
+                                        && now >= p.handovers.ready[&id]
+                                }
                                 CANCEL => caller == from,
                                 DECLINE => caller == to,
                                 _ => false,
@@ -63,6 +77,11 @@ impl Matrix {
             RESIDENT => self.people.records.contains_key(&id),
             PLOT => self.plots.contains_key(&id),
             RESOURCE => matches!(id, 0 | 1), // existing wood and ore wire IDs
+            7 => self
+                .assets
+                .jobs
+                .get(&id)
+                .is_some_and(|j| j.outcome == assets::COMPLETE),
             _ => false,
         }
     }

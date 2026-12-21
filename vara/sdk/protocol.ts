@@ -1,13 +1,59 @@
+import { genesisHeaders as v9 } from './v9GenesisHeaders.js'
 import { genesisHeaders } from './genesisHeaders.js'
+import { birthHeaders as v9Birth } from './v9BirthHeaders.js'
 import { birthHeaders } from './birthHeaders.js'
 import { genesisHeaders as legacy } from './legacyGenesisHeaders.js'
 import { birthHeaders as legacyBirth } from './legacyBirthHeaders.js'
 import { worldPoint } from './worldGrid.js'
 import { query, unit, type Registry } from './registry.js'
+import { genesisHeaders as v11 } from './v11GenesisHeaders.js'
+import { birthHeaders as v11Birth } from './v11BirthHeaders.js'
+import { genesisHeaders as v12 } from './v12GenesisHeaders.js'
+import { birthHeaders as v12Birth } from './v12BirthHeaders.js'
 
+// Deployment version -> ledger and issuer state schemas. v9 predates Modules.
+export function moduleSchemas(version: number): readonly [number, number] | undefined {
+  switch (version) {
+    case 11:
+      return [8, 2]
+    case 12:
+      return [9, 3]
+    case 13:
+      return [10, 4]
+    case 14:
+      return [11, 4]
+    case 15:
+    case 16:
+    case 17:
+    case 18:
+      return [12, 4]
+    case 19:
+      return [13, 4]
+    case 20:
+      return [16, 4]
+    case 22:
+      return [14, 4]
+    case 23:
+      return [17, 4]
+  }
+}
+
+export function pricing(reg: Registry) {
+  if (reg.deployment === 12) return v12
+  if (reg.deployment !== undefined && reg.deployment >= 13 && moduleSchemas(reg.deployment))
+    return genesisHeaders
+  throw Error('UNSUPPORTED_DEPLOYMENT')
+}
+export function ledger(reg: Registry) {
+  if (reg.deployment === 11) return v11
+  return pricing(reg)
+}
 export function interfaces(version: number) {
   if (version === 8) return { calls: legacy, birth: legacyBirth }
-  if (version === 9) return { calls: genesisHeaders, birth: birthHeaders }
+  if (version === 9) return { calls: v9, birth: v9Birth }
+  if (version === 11) return { calls: v11, birth: v11Birth }
+  if (version === 12) return { calls: v12, birth: v12Birth }
+  if (version >= 13 && moduleSchemas(version)) return { calls: genesisHeaders, birth: birthHeaders }
   throw Error('UNSUPPORTED_DEPLOYMENT')
 }
 
@@ -75,6 +121,7 @@ export function validateProtocol(
   origin: string,
   manifest: Manifest,
   rules: Rules,
+  deployment = 9,
 ) {
   const [
     [chain, root],
@@ -87,25 +134,45 @@ export function validateProtocol(
   if (
     chain !== network ||
     root !== origin ||
-    schema !== 6 ||
+    schema !== (deployment === 9 ? 6 : moduleSchemas(deployment)?.[0]) ||
+    !schema ||
     metres !== 16 ||
     initialSide !== 256 ||
     cap !== 39765626880 ||
     grid !== 1 ||
-    terrain !== 1 ||
+    terrain !==
+      (deployment === 20 || deployment === 23
+        ? 3
+        : deployment === 19 || deployment === 22
+          ? 2
+          : 1) ||
     wood !== cap * 16 ||
     ore !== cap * 8 ||
-    catalog !== 1 ||
+    catalog !== (deployment === 20 || deployment === 23 ? 2 : 1) ||
     models !== 24
   )
     throw Error('WORLD_MANIFEST')
   if (
-    version !== 1 ||
-    BigInt(explore) !== unit / 100n ||
-    [buy, birth, transfer].some((n) => BigInt(n) !== unit) ||
-    priority !== 200 ||
-    window !== 8 ||
-    ttl !== 600 ||
+    ![priority, window, ttl, version].every(Number.isSafeInteger) ||
+    version < 1 ||
+    version > 0xffffffff ||
+    (version === 1
+      ? BigInt(explore) !== unit / 100n ||
+        [buy, birth, transfer].some((n) => BigInt(n) !== unit) ||
+        priority !== 200 ||
+        window !== 8 ||
+        ttl !== 600
+      : deployment < 12 ||
+        [explore, buy, birth, transfer].some((n) => BigInt(n) % (unit / 100n) !== 0n) ||
+        BigInt(explore) < unit / 100n ||
+        BigInt(explore) > unit / 20n ||
+        [buy, birth, transfer].some((n) => BigInt(n) < unit / 10n || BigInt(n) > 10n * unit) ||
+        priority < 50 ||
+        priority > 1000 ||
+        window < 4 ||
+        window > 32 ||
+        ttl < 600 ||
+        ttl > 2400) ||
     batch !== 4 ||
     players !== 8
   )
@@ -137,18 +204,19 @@ export function validateProtocol(
   })
 }
 
-export async function readProtocol(registry: Registry, at: string, origin: string) {
+export async function readProtocol(registry: Registry, at: string, origin: string, deployment = 9) {
+  const headers = deployment === 9 ? v9 : ledger({ ...registry, deployment })
   const manifest = (await query(
     registry,
-    genesisHeaders.Manifest,
+    headers.Manifest,
     at,
     '((H256,H256),u16,(u16,u32,u64,u16,u16),(u64,u64),(u16,u32))',
   )) as Manifest
   const rules = (await query(
     registry,
-    genesisHeaders.Rules,
+    headers.Rules,
     at,
     '(u32,u128,u128,u128,u128,u32,u32,u32,u8,u8)',
   )) as Rules
-  return validateProtocol(registry.api.genesisHash.toHex(), origin, manifest, rules)
+  return validateProtocol(registry.api.genesisHash.toHex(), origin, manifest, rules, deployment)
 }

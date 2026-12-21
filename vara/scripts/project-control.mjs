@@ -222,14 +222,20 @@ export async function activeControl(ctx) {
     ...projectOrigin,
   }
   const [rows] = await (await finalized(api)).view.query.proxy.proxies(projectAccount)
-  const cache = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null
+  let cache
+  try {
+    cache = JSON.parse(readFileSync(path, 'utf8'))
+  } catch {
+    // Rotation hints are disposable. Recover from the finalized proxy delegates.
+  }
   for (const [role, kind] of [
     ['finance', 'Any'],
     ['veto', 'CancelProxy'],
   ]) {
     const row = rows.find((r) => r.proxyType.toString() === kind)
     assert(row, 'No ' + kind + ' delegate on the configured account')
-    const cached = cache?.[role] ?? 0
+    const hint = cache?.[role]
+    const cached = Number.isSafeInteger(hint) && hint >= 0 ? hint : 0
     const matches = (n) => row.delegate.eq(account(members(keyring, role, n)))
     let generation = cached
     if (!matches(cached)) {

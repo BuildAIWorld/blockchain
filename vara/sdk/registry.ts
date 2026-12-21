@@ -6,6 +6,8 @@ import { program as deployed } from './deployment.js'
 import { headers } from './headers.js'
 
 export interface Registry {
+  root?: import('./worldRegistry.js').RegistryPin
+  deployment?: number
   api: ApiPromise
   ws: WsProvider
   program: string
@@ -39,20 +41,24 @@ export function purchasePayload(country: number, input: PublicProfile, program =
   )
 }
 
-// A Sails reply echoes the interface and method with the resolved service route (1).
+// A Sails reply echoes the interface and method with the resolved service route.
 export async function query(
   registry: Registry,
   payload: string,
   at: string,
   type: string,
   value = 0,
+  route: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 = 1,
 ) {
   const { api, ws, program, owner } = registry
   const reply = await ws.send<{ code: { Success?: string }; payload: string; value: number }>(
     'gear_calculateReplyForHandle',
     [owner, program, payload, 50_000_000_000, value, at],
   )
-  if (reply.code.Success !== 'Manual' || !reply.payload.startsWith(payload.slice(0, 30) + '0100'))
+  if (
+    reply.code.Success !== 'Manual' ||
+    !reply.payload.startsWith(payload.slice(0, 30) + route.toString(16).padStart(2, '0') + '00')
+  )
     throw Error('Invalid contract reply')
   const bytes = hexToU8a('0x' + reply.payload.slice(34))
   const decoded = api.createType(type, bytes)

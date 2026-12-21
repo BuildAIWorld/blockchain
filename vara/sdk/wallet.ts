@@ -80,6 +80,7 @@ export const varaWallet: WalletAdapter = {
 export type {
   Handover,
   GenesisClient,
+  ProtectionRequest,
   GenesisSnapshot,
   Action as GenesisAction,
 } from './genesis.js'

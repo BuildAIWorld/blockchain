@@ -3,14 +3,15 @@ use super::*;
 // Serial, birthplace, block, UTC milliseconds, original signed message,
 // birth name, immutable appearance, gender. No city or country exists in v1.
 pub type Record = (u64, Id, u32, u64, MessageId, String, u32, u8);
-#[derive(Default)]
+#[derive(Default, Encode)]
+#[codec(crate = scale_codec)]
 pub struct Residents {
-    pub versions: BTreeMap<TokenId, u64>,
-    pub records: BTreeMap<TokenId, (ActorId, Record)>,
+    pub control: identity::Log<identity::Control>,
+    // Signer, immutable record and accepted model revision stay together through transfers.
+    pub records: BTreeMap<TokenId, (ActorId, Record, u32)>,
     pub minted: BTreeMap<ActorId, TokenId>,
     pub tokens: BTreeMap<ActorId, TokenId>,
     pub handovers: transfers::Handovers,
-    pub legacy: Option<(ActorId, ActorId, u64)>,
     pub origins: [u64; 12],
     pub serials: BTreeMap<u64, ActorId>,
 }
@@ -31,11 +32,20 @@ impl Matrix {
             .0;
         self.people.origins[region] += 1;
         record.0 = self.people.records.len() as u64 + 1;
-        self.people.versions.insert(record.0, 1);
+        assert!(self.people.control.push(Default::default()) == record.0);
+        if DEPLOYMENT >= 23 {
+            self.travel.birth(record.0, tile, record.2);
+        }
         self.people.serials.insert(record.0, who);
         self.people.minted.insert(who, record.0);
         self.people.tokens.insert(who, record.0);
-        self.people.records.insert(record.0, (who, record));
+        let (revision, _) = self
+            .catalog
+            .current((catalog::PERSON, record.6))
+            .expect("unknown model");
+        self.people
+            .records
+            .insert(record.0, (who, record, revision));
     }
 
     pub fn enroll(&mut self, who: ActorId, nonce: u128, record: Record) -> bool {
@@ -43,6 +53,7 @@ impl Matrix {
             return false;
         }
         let tile = record.1;
+        let r = self.rules.at(record.2);
         let ok = !self.people.minted.contains_key(&who)
             && !self.people.tokens.contains_key(&who)
             && self.plots.get(&tile).is_some_and(|p| is_plain(p.elevation));
@@ -56,13 +67,38 @@ impl Matrix {
                 if ok { 2 } else { 0 },
                 self.round,
                 vec![tile],
-                if ok { IDENTITY_FEE } else { 0 },
-                if ok { 0 } else { IDENTITY_FEE },
-                RULE_VERSION,
+                if ok { r.birth } else { 0 },
+                if ok { 0 } else { r.birth },
+                r.id,
             ),
         );
         ok
     }
+}
+
+#[test]
+fn chain_date_is_archived_without_affecting_birth_or_price() {
+    let enroll = |timestamp| {
+        let mut m = Matrix::create([7; 32]);
+        let tile = m.centers[0];
+        m.plots.get_mut(&tile).unwrap().elevation = 1;
+        let who = ActorId::new([1; 32]);
+        let record = (
+            0,
+            tile,
+            7,
+            timestamp,
+            MessageId::zero(),
+            String::from("海"),
+            24,
+            0,
+        );
+        assert!(m.enroll(who, 1, record));
+        let (_, stored, _) = &m.people.records[&1];
+        assert_eq!((stored.2, stored.3), (7, timestamp));
+        m.receipts.remove(&(who, 1)).unwrap()
+    };
+    assert_eq!(enroll(0), enroll(u64::MAX));
 }
 
 #[test]
@@ -144,7 +180,7 @@ fn selling_every_plot_preserves_all_birthplaces() {
         .values()
         .filter(|p| is_plain(p.elevation))
         .count() as u64;
-    assert!(count > 0 && count < ids.len() as u64);
+    assert!(count >= 6 * world.centers.len() as u64);
     assert_eq!(world.habitable, count);
     for batch in ids.chunks(MAX_BATCH) {
         assert!(world.buy(buyer, batch, 0));

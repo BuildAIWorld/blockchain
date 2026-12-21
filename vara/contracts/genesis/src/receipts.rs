@@ -17,16 +17,21 @@ impl Matrix {
                 })
                 .collect();
             let key = (self.people.serials[&who], nonce);
-            let rules = self.receipts[&key].6;
+            let previous = &self.receipts[&key];
+            let rules = previous.6;
+            let action = previous.0;
+            let fare = previous.4;
             self.receipts.insert(
                 key,
                 (
-                    1,
+                    action,
                     if expired { 3 } else { 2 },
                     self.round,
                     won,
-                    paid,
-                    FEE * ids.len() as u128 - paid,
+                    fare + paid,
+                    self.rules.get(rules).expect("registration version").explore
+                        * ids.len() as u128
+                        - paid,
                     rules,
                 ),
             );

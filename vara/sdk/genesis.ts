@@ -1,13 +1,27 @@
+import { money, paymentOrder, title, supply, estateOrder } from './assets.js'
+import { verifyModules, lifecycle, protection, checkModule } from './lifecycle.js'
 import { decodeAddress } from '@polkadot/util-crypto'
 import { u8aToHex } from '@polkadot/util'
 import type { PlayerSession, WalletConnection } from '@myaiworld/protocol'
 import type { Signer } from '@polkadot/types/types'
 import { varaAddress } from './identity.js'
-import { interfaces, objectKey, objectKinds, pageV9, readProtocol, receiptV9 } from './protocol.js'
-import { isBirthplace, validBirth, encodedName, type Appearance } from './birth.js'
-import { genesisHeaders } from './genesisHeaders.js'
+import {
+  ledger,
+  pricing,
+  interfaces,
+  objectKey,
+  objectKinds,
+  pageV9,
+  readProtocol,
+  receiptV9,
+} from './protocol.js'
+import { typeAt, birthEdition, matchesEdition, namespace, editionOf } from './catalog.js'
+import { isBirthplace, validBirth, birthPayload, type Appearance } from './birth.js'
+import { genesisScope } from './worldRegistry.js'
 import {
   deploymentVersion,
+  moduleCodes,
+  registryPin,
   worldOrigin,
   projectAccount,
   wildernessProgram as program,
@@ -32,6 +46,12 @@ export type Handover =
   | { action: 'offer'; serial: number; target: string }
   | { action: 'accept' | 'cancel' | 'decline'; serial: number; target: string; ticket: number }
 
+const guardActions = { propose: 11, confirm: 12, cancel: 13, veto: 14, cleanup: 15 } as const
+export type ProtectionRequest = { serial: number; version: bigint; revision: bigint } & (
+  | { action: 'propose'; guardian: string | null; delay: number }
+  | { action: 'confirm' | 'cancel' | 'cleanup' }
+  | { action: 'veto'; ticket: number }
+)
 function nonceId() {
   return BigInt(u8aToHex(crypto.getRandomValues(new Uint8Array(16)))).toString()
 }
@@ -70,15 +90,22 @@ export async function openGenesis(
   signers: WeakMap<WalletConnection, Signer>,
 ) {
   const { calls, birth: birthHeaders } = interfaces(deploymentVersion)
-  const { registry, head, close } = await connectReader(
-    player ?? { network: 'vara', genesis },
-    program,
-  )
+  const {
+    registry: reader,
+    head,
+    close,
+  } = await connectReader(player ?? { network: 'vara', genesis }, program)
+  const registry = { ...reader, deployment: deploymentVersion, root: registryPin }
   const { api, owner } = registry
   try {
     const opened = await head()
+    const v11 = deploymentVersion >= 11
+    const dynamic = deploymentVersion >= 12
+    const modern = 'ObjectId' in calls ? calls : undefined
     const protocol =
-      deploymentVersion === 9 ? await readProtocol(registry, opened, worldOrigin) : undefined
+      deploymentVersion >= 9
+        ? await readProtocol(registry, opened, worldOrigin, deploymentVersion)
+        : undefined
     const [initialSide, cap, centers, fee, price, priority, window, batch, developer] =
       (await query(
         registry,
@@ -94,8 +121,8 @@ export async function openGenesis(
           batch !== protocol.rules.batch)) ||
       initialSide !== 256 ||
       Number(cap) !== 39765626880 ||
-      BigInt(fee) !== unit / 100n ||
-      BigInt(price) !== unit ||
+      BigInt(fee) !== (protocol?.rules.explore ?? unit / 100n) ||
+      BigInt(price) !== (protocol?.rules.buy ?? unit) ||
       centers.length !== 12 ||
       new Set(centers).size !== centers.length
     )
@@ -103,6 +130,7 @@ export async function openGenesis(
     const encode = (type: string, data: unknown) =>
       u8aToHex(api.createType(type, data).toU8a()).slice(2)
 
+    const scope = deploymentVersion >= 13 ? encode('(u32,u32)', genesisScope) : ''
     const census = async (at: string) =>
       (await query(registry, calls.Census, at, '(H256,u64,u64,u16)')) as [
         string,
@@ -117,8 +145,8 @@ export async function openGenesis(
     const [birthFee, initialPopulation] = await rules(opened)
     const handoverFee = BigInt((await query(registry, calls.HandoverFee, opened, 'u128')) as string)
     if (
-      BigInt(birthFee) !== unit ||
-      handoverFee !== unit ||
+      BigInt(birthFee) !== (protocol?.rules.birth ?? unit) ||
+      handoverFee !== (protocol?.rules.transfer ?? unit) ||
       initialPopulation.length !== centers.length
     )
       throw Error('BIRTH_RULES')
@@ -130,17 +158,29 @@ export async function openGenesis(
       '(H256,H128,u32)',
     )) as [string, string, number]
     if (target !== program || entry !== calls.Enroll || models !== 24) throw Error('BINDING')
-    function authority(epoch: bigint | undefined) {
+    if (v11) await verifyModules(registry, opened, birthProgram, moduleCodes)
+    const activeAt = async (at: string) =>
+      dynamic ? readProtocol(registry, at, worldOrigin, deploymentVersion) : protocol
+    async function roundTerms(at: string) {
+      return dynamic
+        ? ((await query(registry, pricing(registry).RoundTerms, at, '(u32,u32,Option<u32>)')) as [
+            number,
+            number,
+            number | null,
+          ])
+        : undefined
+    }
+    function authority(epoch: bigint | undefined, version: number | undefined) {
       if (!protocol) return ''
-      if (!epoch) throw Error('CONTROLLER_VERSION')
-      return encode('(u64,u32)', [epoch, protocol.rules.version])
+      if (!epoch || !version) throw Error('CONTROLLER_VERSION')
+      return encode('(u64,u32)', [epoch, version])
     }
     async function resolveObject(kind: keyof typeof objectKinds, id: number | bigint) {
-      if (!protocol) throw Error('UNSUPPORTED_DEPLOYMENT')
+      if (!protocol || !modern) throw Error('UNSUPPORTED_DEPLOYMENT')
       const canonical = objectKey(protocol.world, kind, id)
       const row = (await query(
         registry,
-        genesisHeaders.ObjectId + encode('(u8,u64)', [objectKinds[kind], id]),
+        modern.ObjectId + encode('(u8,u64)', [objectKinds[kind], id]),
         await head(),
         'Option<(H256,H256,u8,u64)>',
       )) as [string, string, number, number | string] | null
@@ -156,7 +196,7 @@ export async function openGenesis(
     }
     // Only an authority preview. Ownership, ticket, balance and other checks stay on chain.
     async function canAct(serial: number | bigint, version: bigint, action: keyof typeof commands) {
-      if (!protocol) throw Error('UNSUPPORTED_DEPLOYMENT')
+      if (!protocol || !modern) throw Error('UNSUPPORTED_DEPLOYMENT')
       if (
         owner === zero ||
         !Object.hasOwn(commands, action) ||
@@ -165,17 +205,19 @@ export async function openGenesis(
       )
         return false
       objectKey(protocol.world, 'resident', serial)
+      const at = await head()
+      const active = await activeAt(at)
       return (
         (await query(
           registry,
-          genesisHeaders.CanAct +
+          modern.CanAct +
             encode('(H256,(u8,u64),(u64,u32),u8)', [
               owner,
               [objectKinds.resident, serial],
-              [version, protocol.rules.version],
+              [version, active!.rules.version],
               commands[action],
             ]),
-          await head(),
+          at,
           'bool',
         )) === true
       )
@@ -186,10 +228,10 @@ export async function openGenesis(
       if (!token) return
       if (!Number.isSafeInteger(token)) throw Error('RESIDENT_ID')
       let controllerVersion: bigint | undefined
-      if (protocol) {
+      if (protocol && modern) {
         const controller = (await query(
           registry,
-          genesisHeaders.Controller + encode('u64', token),
+          modern.Controller + encode('u64', token),
           at,
           'Option<(H256,u64)>',
         )) as [string, number | string] | null
@@ -227,14 +269,24 @@ export async function openGenesis(
       }
     }
 
-    async function handovers(at: string) {
+    async function escrowFor(at: string, serial: number, ticket: number) {
+      const row = (await query(
+        registry,
+        pricing(registry).OfferTerms + encode('u64', serial),
+        at,
+        'Option<(u64,u32,u128)>',
+      )) as [number, number, string | number] | null
+      if (!row || row[0] !== ticket) throw Error('STALE')
+      return BigInt(row[2])
+    }
+    async function handovers(at: string, holder = owner) {
       const [revision, minted, current, rows, ttl] = (await query(
         registry,
-        calls.Handovers + owner.slice(2),
+        calls.Handovers + holder.slice(2),
         at,
         '(u64,bool,Option<(u64,H256,H256,u64,u32)>,Vec<(u64,H256,H256,u64,u32)>,u32)',
       )) as [number, boolean, Offer | null, Offer[], number]
-      if (protocol && ttl !== protocol.rules.ttl) throw Error('RULE_VERSION')
+      if (!dynamic && protocol && ttl !== protocol.rules.ttl) throw Error('RULE_VERSION')
       function offer([serial, from, to, ticket, expires]: Offer) {
         return { serial, from: varaAddress(from), target: varaAddress(to), ticket, expires }
       }
@@ -310,16 +362,18 @@ export async function openGenesis(
         /* Use the live session. */
       }
     }
-    async function snapshot() {
-      return readSnapshot(await head())
-    }
-    async function readSnapshot(at: string) {
-      const [block, round, deadline, count, burn, sales, pending, last] = (await query(
+    const statusAt = async (at: string) =>
+      (await query(
         registry,
         calls.Status + owner.slice(2),
         at,
         '(u32,u32,u32,u64,u128,u64,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
       )) as Status
+    async function snapshot() {
+      return readSnapshot(await head())
+    }
+    async function readSnapshot(at: string) {
+      const [block, round, deadline, count, burn, sales, pending, last] = await statusAt(at)
       const [harvests, wood, ore] = (await query(
         registry,
         calls.Inventory + owner.slice(2),
@@ -335,19 +389,39 @@ export async function openGenesis(
       const [, population, habitable, schema] = await census(at)
       if (originPopulation.reduce((a, b) => a + b, 0) !== population)
         originPopulation = (await rules(at))[1]
-      const [person, transfers] = await Promise.all([resident(at), handovers(at)])
+      const [person, transfers, current, roundInfo] = await Promise.all([
+        resident(at),
+        handovers(at),
+        activeAt(at),
+        roundTerms(at),
+      ])
+      const terms = current?.rules
+      if (terms && terms.ttl !== transfers.ttl) throw Error('RULE_VERSION')
+      const outgoing = transfers.outgoing
+      const transferPrice =
+        dynamic && outgoing
+          ? await escrowFor(at, outgoing.serial, outgoing.ticket)
+          : (terms?.transfer ?? handoverFee)
+      const birthPrice = terms?.birth ?? BigInt(birthFee)
+      const prices = (unitPrice: bigint) =>
+        Array.from({ length: batch + 1 }, (_, n) => amount(BigInt(n) * unitPrice))
       const version = [count, sales, harvests, prepared, active, transfers.revision].join('/')
       if (cache?.version !== version) cache = { version, plots: await load(at, count) }
       return {
-        protocol,
+        protocol: current,
+        buyTotals: prices(terms?.buy ?? BigInt(price)),
+        exploreTotals: prices(terms?.explore ?? BigInt(fee)),
+        nextRuleBlock: roundInfo?.[2],
+        lifecycle: v11 ? await lifecycle(registry, at) : undefined,
+        protection: v11 && person ? await protection(registry, at, person.serial) : undefined,
         person,
         transfers,
         population,
         originPopulation,
-        birthFee: amount(BigInt(birthFee)),
-        handoverFee: amount(handoverFee),
-        handoverShare: amount(handoverFee / 2n),
-        birthShare: amount(BigInt(birthFee) / 2n),
+        birthFee: amount(birthPrice),
+        handoverFee: amount(transferPrice),
+        handoverShare: amount(transferPrice / 2n),
+        birthShare: amount(birthPrice / 2n),
         habitable,
         schema,
         latest: recent ? await receipt(recent, at) : undefined,
@@ -358,8 +432,8 @@ export async function openGenesis(
         seed,
         cap: Number(cap),
         centers,
-        priority,
-        window,
+        priority: terms?.priority ?? priority,
+        window: roundInfo?.[1] ?? window,
         batch,
         developer,
         block,
@@ -392,7 +466,13 @@ export async function openGenesis(
         refund: amount(BigInt(refund)),
       }
     }
-    async function quote(action: Action, ids: number[], round: number, profile?: Appearance) {
+    async function quote(
+      action: Action,
+      ids: number[],
+      round: number,
+      profile?: Appearance,
+      displayed?: { protocol: typeof protocol; block: number },
+    ) {
       if (!player || player.genesis !== genesis || player.expiresAt <= Date.now())
         throw Error('SESSION')
       if (
@@ -400,11 +480,36 @@ export async function openGenesis(
         (!ids.length || ids.length > batch || new Set(ids).size !== ids.length)
       )
         throw Error('SELECTION')
+      const at = await head()
+      const state = v11 ? await lifecycle(registry, at) : undefined
+      if (state)
+        checkModule(
+          state,
+          { expire: 0, explore: 1, buy: 2, wood: 3, ore: 3, prepare: 3, birth: 4 }[action],
+        )
+      const terms = (await activeAt(at))?.rules
+      const paid = ['buy', 'birth', 'explore'].includes(action)
+      if (dynamic && paid && displayed?.protocol?.rules.version !== terms?.version)
+        throw Error('QUOTE_CHANGED')
+      const height = state?.height ?? 0
+      const validBefore = Math.min(0xffffffff, height + 120)
+      // Legacy wallet requests do not include a confirmed origin and revision.
+      if (registry.deployment === 23 && action === 'explore') throw Error('POSITION_REQUIRED')
+      if (dynamic && action === 'explore') {
+        const info = await roundTerms(at)
+        const [, currentRound, deadline] = await statusAt(at)
+        if (
+          currentRound !== round ||
+          (deadline !== 0 && height >= deadline) ||
+          info?.[0] !== terms?.version ||
+          (deadline === 0 && info?.[2] && height + info[1] > info[2])
+        )
+          throw Error('QUOTE_CHANGED')
+      }
       const endpoint = action === 'birth' ? birthProgram : program
       let token = 0
       let epoch: bigint | undefined
       if (action !== 'expire') {
-        const at = await head()
         const [registered, transfer] = await Promise.all([resident(at), handovers(at)])
         if (transfer.outgoing) throw Error('TRANSFER_LOCKED')
         token = registered?.serial ?? 0
@@ -418,9 +523,15 @@ export async function openGenesis(
             !tile ||
             !isBirthplace(tile) ||
             !profile ||
-            !validBirth(profile)
+            !validBirth(profile, deploymentVersion >= 14 ? 0xffffffff : 24) ||
+            (profile.edition && deploymentVersion < 14)
           )
             throw Error('BIRTH')
+          if (
+            deploymentVersion >= 14 &&
+            !matchesEdition(await typeAt(registry, at, 1, profile.model), profile.edition)
+          )
+            throw Error('QUOTE_CHANGED')
         } else if (!registered) throw Error('NOT_BORN')
       }
       const resource = action === 'wood' || action === 'ore' ? action : undefined
@@ -430,10 +541,16 @@ export async function openGenesis(
       if (action === 'prepare' && ids.length !== 1) throw Error('SELECTION')
       const payload =
         action === 'birth' && profile
-          ? birthHeaders.Born +
-            encode('(u128,u64)', [nonce, ids[0]]) +
-            encodedName(profile.name) +
-            encode('(u32,u8)', [profile.model, profile.gender])
+          ? birthPayload(
+              encode,
+              birthHeaders.Born,
+              nonce,
+              ids[0]!,
+              profile,
+              terms?.version,
+              dynamic ? validBefore : undefined,
+              scope,
+            )
           : resource
             ? calls.Harvest +
               encode('(u128,u64,u64,u8,u32,u32)', [
@@ -453,21 +570,50 @@ export async function openGenesis(
                   : calls.Register + encode('(u128,u64,u32,Vec<u64>)', [nonce, token, round, ids])
       const value =
         action === 'buy' || action === 'explore'
-          ? BigInt(action === 'buy' ? price : fee) * BigInt(ids.length)
+          ? (action === 'buy' ? (terms?.buy ?? BigInt(price)) : (terms?.explore ?? BigInt(fee))) *
+            BigInt(ids.length)
           : action === 'birth'
-            ? BigInt(birthFee)
+            ? (terms?.birth ?? BigInt(birthFee))
             : 0n
       const gas = action === 'birth' ? 65000000000 : 48000000000
       const suffix =
-        action === 'expire' || !protocol
+        action === 'expire' || action === 'birth' || !protocol
           ? ''
-          : action === 'birth'
-            ? encode('u32', protocol.rules.version)
-            : authority(epoch)
-      return transaction(endpoint, nonce, payload + suffix, gas, value)
+          : authority(epoch, terms?.version)
+      let revision = ''
+      if (v11 && (resource || action === 'prepare')) {
+        const deed = await title(registry, await head(), ids[0]!)
+        if (!deed || deed.order) throw Error('STALE')
+        revision = encode('u64', deed.revision)
+      }
+      let validity = ''
+      if (dynamic && paid && action !== 'birth') {
+        validity = encode('u32', validBefore)
+        if (action === 'buy') {
+          const mask = ids.reduce((bits, id, i) => {
+            const plot = cache?.plots.find((p) => p.id === id)
+            if (!plot || !displayed || (displayed.block < plot.until && height >= plot.until))
+              throw Error('QUOTE_CHANGED')
+            return bits | (height < plot.until ? 1 << i : 0)
+          }, 0)
+          validity += encode('u8', mask)
+        }
+      }
+      return transaction(
+        endpoint,
+        nonce,
+        payload +
+          revision +
+          suffix +
+          validity +
+          (action === 'expire' || action === 'birth' ? '' : scope),
+        gas,
+        value,
+        dynamic && paid ? { version: terms!.version, validBefore } : undefined,
+      )
     }
 
-    async function quoteHandover(request: Handover) {
+    async function quoteHandover(request: Handover, displayedVersion?: number) {
       const { serial, action } = request
       const at = await head()
       let key: string
@@ -479,6 +625,21 @@ export async function openGenesis(
       if (key === zero || !Number.isSafeInteger(serial) || serial <= 0) throw Error('TARGET')
       const nonce = nonceId()
       const current = await readSnapshot(at)
+      const terms = current.protocol?.rules
+      const validBefore = Math.min(0xffffffff, current.block + 120)
+      if (dynamic && action === 'offer' && displayedVersion !== terms?.version)
+        throw Error('QUOTE_CHANGED')
+      const escrow =
+        dynamic && action !== 'offer'
+          ? await escrowFor(at, serial, request.ticket)
+          : (terms?.transfer ?? handoverFee)
+      if (current.lifecycle) {
+        checkModule(current.lifecycle, action === 'offer' || action === 'accept' ? 5 : 0)
+        const safety = await protection(registry, at, serial)
+        if (action === 'offer' && safety.change) throw Error('PROTECTION_PENDING')
+        if (action === 'accept' && safety.ready !== null && current.lifecycle.height < safety.ready)
+          throw Error('TRANSFER_DELAY')
+      }
       const state = current.transfers
       let from = owner
       const ticket = action === 'offer' ? 0 : request.ticket
@@ -519,20 +680,117 @@ export async function openGenesis(
       const payload =
         calls.Handover +
         encode('(u128,u8,u64,H256,u64)', [nonce, commands[action], serial, key, ticket]) +
-        authority(subject.controllerVersion)
+        authority(subject.controllerVersion, terms?.version) +
+        (dynamic ? encode('u32', validBefore) : '') +
+        scope
       return {
         ...(await transaction(
           program,
           nonce,
           payload,
           48000000000,
-          action === 'offer' ? handoverFee : 0n,
+          action === 'offer' ? escrow : 0n,
+          dynamic && action === 'offer' ? { version: terms!.version, validBefore } : undefined,
         )),
+        escrow: amount(escrow),
+        share: amount(escrow / 2n),
         target: varaAddress(key),
         from: varaAddress(from),
         bundle,
         action,
         serial,
+        ticket,
+      }
+    }
+
+    async function readProtection(serial: number, at?: string) {
+      if (!v11 || !protocol) throw Error('UNSUPPORTED_DEPLOYMENT')
+      objectKey(protocol.world, 'resident', serial)
+      const block = at ?? (await head())
+      const row = (await query(
+        registry,
+        ledger(registry).Controller + encode('u64', serial),
+        block,
+        'Option<(H256,u64)>',
+      )) as [string, string | number] | null
+      if (!row) throw Error('NOT_BORN')
+      const safety = await protection(registry, block, serial)
+      const offer = safety.ready === null ? undefined : (await handovers(block, row[0])).outgoing
+      return { owner: row[0], version: BigInt(row[1]), ...safety, offer }
+    }
+
+    async function quoteProtection(request: ProtectionRequest) {
+      if (!v11) throw Error('UNSUPPORTED_DEPLOYMENT')
+      const { serial, action } = request
+      const at = await head()
+      const state = await lifecycle(registry, at)
+      checkModule(state, action === 'propose' || action === 'confirm' ? 5 : 0)
+      const info = await readProtection(serial, at)
+      if (info.revision !== request.revision || info.version !== request.version)
+        throw Error('STALE')
+      let target = zero,
+        delay = 0,
+        ticket = 0
+      if (action === 'propose') {
+        if (owner !== info.owner || info.change || info.ready !== null)
+          throw Error('TRANSFER_LOCKED')
+        if (request.guardian !== null) {
+          target = u8aToHex(decodeAddress(varaAddress(request.guardian)))
+          delay = request.delay
+          if (
+            target === owner ||
+            (info.guard?.[0] === target && info.guard[1] === delay) ||
+            target === zero ||
+            !Number.isInteger(delay) ||
+            delay < 1 ||
+            delay > 300
+          )
+            throw Error('TARGET')
+        } else if (!info.guard || request.delay !== 0) throw Error('TARGET')
+      } else if (action === 'veto') {
+        if (
+          owner !== info.guard?.[0] ||
+          info.ready === null ||
+          info.offer?.ticket !== request.ticket ||
+          !Number.isSafeInteger(request.ticket) ||
+          request.ticket <= 0
+        )
+          throw Error('STALE')
+        ticket = request.ticket
+      } else {
+        const change = info.change
+        if (!change) throw Error('STALE')
+        if (action === 'confirm') {
+          target = change[0]
+          delay = change[1]
+          if (
+            (target === zero ? info.owner : target) !== owner ||
+            state.height < change[2] ||
+            state.height >= change[3]
+          )
+            throw Error('STALE')
+        } else if (action === 'cancel') {
+          if (owner !== info.owner && owner !== info.guard?.[0]) throw Error('TARGET')
+        } else if (action !== 'cleanup' || state.height < change[3]) throw Error('STALE')
+      }
+      const nonce = nonceId()
+      const payload =
+        ledger(registry).Protect +
+        encode('(u128,u8,u64,(u64,u64),H256,u32,u64)', [
+          nonce,
+          guardActions[action],
+          serial,
+          [info.version, info.revision],
+          target,
+          delay,
+          ticket,
+        ])
+      return {
+        ...(await transaction(program, nonce, payload + scope, 48000000000, 0n)),
+        serial,
+        action,
+        target,
+        delay,
         ticket,
       }
     }
@@ -543,6 +801,7 @@ export async function openGenesis(
       payload: string,
       gas: number,
       value: bigint,
+      quote?: { version: number; validBefore: number },
     ) {
       if (!player || player.genesis !== genesis || player.expiresAt <= Date.now())
         throw Error('SESSION')
@@ -566,6 +825,16 @@ export async function openGenesis(
         ) {
           if (!canPay || sent || player.expiresAt <= Date.now()) throw Error('STALE')
           sent = true
+          if (deploymentVersion >= 13)
+            await verifyModules(registry, await head(), birthProgram, moduleCodes)
+          if (quote) {
+            const at = await head()
+            if (
+              (await activeAt(at))?.rules.version !== quote.version ||
+              (await lifecycle(registry, at)).height >= quote.validBefore
+            )
+              throw Error('QUOTE_CHANGED')
+          }
           const { account, signer } = signingAccount(wallet, signers, owner)
           await finalize(endpoint, tx, account.address, signer, () => {
             submitted(nonce)
@@ -576,6 +845,13 @@ export async function openGenesis(
           for (let retry = 0; retry < 8; retry++) {
             const result = await receipt(nonce)
             if (result) {
+              if (
+                result.state === 0 &&
+                quote &&
+                result.ruleVersion !== quote.version &&
+                result.refund === amount(value)
+              )
+                throw Error('QUOTE_REFUND')
               if (result.state === 0 || result.state === 3) throw Error('REJECTED')
               return result
             }
@@ -585,7 +861,66 @@ export async function openGenesis(
         },
       }
     }
-    return { snapshot, quote, quoteHandover, receipt, resolveObject, canAct, close }
+    async function assetsHead() {
+      if (!v11) throw Error('UNSUPPORTED_DEPLOYMENT')
+      return head()
+    }
+    async function readLedger() {
+      const at = await assetsHead()
+      const [funds, resources] = await Promise.all([money(registry, at), supply(registry, at)])
+      return { at, funds, resources }
+    }
+    async function readOrder(nonce: string, wallet = owner) {
+      const at = await assetsHead()
+      const key = u8aToHex(decodeAddress(wallet))
+      return paymentOrder(registry, at, key, nonce)
+    }
+    async function readTitle(id: number) {
+      const at = await assetsHead()
+      const deed = await title(registry, at, id)
+      if (!deed) return null
+      const read = (n: number) => (n ? estateOrder(registry, at, n) : null)
+      return { ...deed, at, job: await read(deed.order), building: await read(deed.fixture) }
+    }
+    async function retryPayment(
+      nonce: string,
+      index: number,
+      wallet: WalletConnection,
+      recipientOrder = owner,
+    ) {
+      if (!player || player.genesis !== genesis || player.expiresAt <= Date.now())
+        throw Error('SESSION')
+      if (deploymentVersion >= 13)
+        await verifyModules(registry, await head(), birthProgram, moduleCodes)
+      const order = await readOrder(nonce, recipientOrder)
+      if (!order || order.payments[index]?.state !== 'due') throw Error('STALE')
+      const { account, signer } = signingAccount(wallet, signers, owner)
+      const payload =
+        ledger(registry).RetryPayment + encode('(H256,u128,u8)', [order.wallet, nonce, index])
+      const tx = api.tx.gear!.sendMessage!(program, payload, 48000000000, 0, true)
+      await finalize(program, tx, account.address, signer, () => {})
+      return readOrder(nonce, order.wallet)
+    }
+    return {
+      modelCatalog: async () => namespace(registry, await head(), 1),
+      modelPublication: async (model: number, revision: number) =>
+        editionOf(registry, await head(), 1, model, revision),
+      modelEdition: async (model: number) => typeAt(registry, await head(), 1, model),
+      birthEdition: async (serial: number | bigint) => birthEdition(registry, await head(), serial),
+      readLedger,
+      readTitle,
+      readOrder,
+      retryPayment,
+      snapshot,
+      quote,
+      quoteHandover,
+      readProtection,
+      quoteProtection,
+      receipt,
+      resolveObject,
+      canAct,
+      close,
+    }
   } catch (e) {
     close()
     throw e

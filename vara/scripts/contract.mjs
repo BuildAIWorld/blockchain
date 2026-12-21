@@ -1,7 +1,11 @@
+import { verifyAbi } from './abi.mjs'
 import { existsSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
+if (process.argv.includes('--legacy'))
+  throw Error('Legacy DEV import was removed. Build --genesis instead.')
 const local = resolve('.local/cargo')
 if (existsSync(local + '/bin/cargo')) {
   process.env.CARGO_HOME = local
@@ -14,16 +18,55 @@ function cargo(cwd, ...args) {
     stdio: ['ignore', 'pipe', 'inherit'],
   })
 }
+const outputs = new Map()
 for (const [cwd, filename] of [
+  ['contracts/world-registry', 'worldRegistryHeaders'],
+  ['contracts/workshop', 'workshopHeaders'],
   ['contracts/birth', 'birthHeaders'],
   ['contracts/genesis', 'genesisHeaders'],
   ['contracts', 'headers'],
   ['contracts/land', 'landHeaders'],
   ['contracts/gather', 'gatherHeaders'],
 ]) {
-  if (process.argv.includes('--genesis') && !['birthHeaders', 'genesisHeaders'].includes(filename))
+  if (
+    process.argv.includes('--genesis') &&
+    !['worldRegistryHeaders', 'birthHeaders', 'genesisHeaders', 'workshopHeaders'].includes(
+      filename,
+    )
+  )
     continue
   process.stdout.write(cargo(cwd, 'test'))
   cargo(cwd, 'build', '--release', '--target', 'wasm32v1-none')
-  writeFileSync('sdk/' + filename + '.ts', cargo(cwd, 'run', '--example', 'headers'))
+  if (filename === 'genesisHeaders') {
+    const profiles = ['release']
+    if (process.argv.includes('--lifecycle')) profiles.push('rehearsal', 'workshop')
+    for (const profile of profiles.slice(1))
+      cargo(cwd, 'build', '--profile', profile, '--features', profile, '--target', 'wasm32v1-none')
+    // Keep the instrumented program within the Gear code size limit.
+    const optimizer = fileURLToPath(import.meta.resolve('binaryen/bin/wasm-opt'))
+    for (const profile of profiles) {
+      const base = resolve(
+        process.env.CARGO_TARGET_DIR || cwd + '/target',
+        'wasm32v1-none',
+        profile,
+        'world_genesis',
+      )
+      execFileSync(process.execPath, [
+        optimizer,
+        '-Oz',
+        // The lifecycle rehearsal also carries archive logic. Iterate
+        // size optimization to fit the instrumented DEV runtime limit.
+        ...(profile === 'rehearsal' ? ['--converge'] : []),
+        '--enable-bulk-memory',
+        '--enable-sign-ext',
+        base + '.wasm',
+        '-o',
+        base + '.opt.wasm',
+      ])
+    }
+  }
+  const headers = cargo(cwd, 'run', '--example', 'headers').toString()
+  verifyAbi(filename, headers)
+  outputs.set('sdk/' + filename + '.ts', headers)
 }
+for (const [file, headers] of outputs) writeFileSync(file, headers)

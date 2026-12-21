@@ -8,8 +8,4 @@ dist/
 mnemonic-seed.txt*
 
 /target/
-/contracts/target/
-/contracts/land/target/
-/contracts/gather/target/
-/contracts/genesis/target/
-/contracts/birth/target/
+/contracts/**/target/

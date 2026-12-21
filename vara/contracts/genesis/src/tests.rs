@@ -161,3 +161,47 @@ fn last_slot_is_charged_once_and_no_crossing_before_genesis() {
     assert_ne!(m.plots.contains_key(&a), m.plots.contains_key(&b));
     assert!(!m.eligible(m.centers[1] + 2));
 }
+
+// Frozen SCALE bodies, shared with the independent TypeScript codec tests.
+#[test]
+fn v13_wire_vectors() {
+    fn check<T: Encode + Decode + PartialEq + core::fmt::Debug>(value: T, hex: &str) {
+        let bytes = sails_rs::hex::decode(hex).unwrap();
+        assert_eq!(value.encode(), bytes);
+        let mut input = bytes.as_slice();
+        assert_eq!(T::decode(&mut input).unwrap(), value);
+        assert!(input.is_empty());
+    }
+    let scope = (0u32, 1u32);
+    check(
+        (
+            1u128,
+            55909u64,
+            String::from("北辰"),
+            19u32,
+            1u8,
+            1u32,
+            101u32,
+            scope,
+        ),
+        "0100000000000000000000000000000065da00000000000018e58c97e8beb0130000000101000000650000000000000001000000",
+    );
+    check(
+        (
+            u128::MAX,
+            1u64,
+            vec![0u64, 55909],
+            (2u64, 1u32),
+            101u32,
+            0u8,
+            scope,
+        ),
+        "ffffffffffffffffffffffffffffffff010000000000000008000000000000000065da00000000000002000000000000000100000065000000000000000001000000",
+    );
+    check((0u32, 1u32, 42u32), "00000000010000002a000000");
+    check::<Option<Receipt>>(
+        Some((2, 2, 1, vec![0, 55909], 2_000_000_000_000, 0, 1)),
+        "0102020100000008000000000000000065da00000000000000204aa9d101000000000000000000000000000000000000000000000000000001000000",
+    );
+    check::<Option<Receipt>>(None, "00");
+}

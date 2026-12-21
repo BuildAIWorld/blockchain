@@ -31,14 +31,31 @@ await onDev(async (ctx) => {
   const { path, control } = await activeControl(ctx)
   const { pure } = control
   assert.equal(pure, projectAccount)
-  const head = await api.rpc.chain.getFinalizedHead()
-  const config = await query(
-    { api, ws, program: wildernessProgram, owner: u8aToHex(alice.publicKey) },
-    interfaces(deploymentVersion).calls.Config,
-    head.toHex(),
-    '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)',
-  )
-  assert.equal(config[8], pure, 'World recipient mismatch')
+  if (op === 'watch') {
+    // No contract RPC in the incident path. Fail loudly on a changed proxy policy.
+    let last = ''
+    for (;;) {
+      const { view, height, finance, veto } = await verify(ctx, control)
+      const snapshot = {
+        pending: await announcements(view, pure, finance),
+        finance: await partialApprovals(view, finance),
+        veto: await partialApprovals(view, veto),
+      }
+      const state = JSON.stringify(snapshot)
+      if (state !== last) {
+        console.log(JSON.stringify({ height, pure, ...snapshot }))
+        last = state
+      }
+      for (const item of snapshot.pending)
+        console.error(
+          'ALERT',
+          item.hash,
+          'blocks until execution',
+          Math.max(0, item.ready - height),
+        )
+      await new Promise((resolve) => setTimeout(resolve, 3000))
+    }
+  }
   const { finance, veto, view, height } = await verify(ctx, control)
   const pending = await announcements(view, pure, finance)
   const signers = (role) => members(keyring, role, control[role])
@@ -130,8 +147,17 @@ await onDev(async (ctx) => {
   }
   assert(
     ['plan', 'approve', 'execute'].includes(op),
-    'Expected status, plan, approve, execute, veto, cancel or inspect',
+    'Expected status, watch, plan, approve, execute, veto, cancel or inspect',
   )
+  // Require a functioning game and a matching recipient for outgoing funds only.
+  const head = await api.rpc.chain.getFinalizedHead()
+  const config = await query(
+    { api, ws, program: wildernessProgram, owner: u8aToHex(alice.publicKey) },
+    interfaces(deploymentVersion).calls.Config,
+    head.toHex(),
+    '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)',
+  )
+  assert.equal(config[8], pure, 'World recipient mismatch')
   if (op === 'approve') args.shift()
   const expected = op === 'plan' ? undefined : args.shift()
   const [action, target, value] = args

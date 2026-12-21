@@ -5,3 +5,5 @@ export const projectAccount = '0x857280fe0d2b62a1f6050682fd71ddb6e5edd2c4380dcdb
 export const projectOrigin = { block: 21666, index: 1 } as const
 export const deploymentVersion: number = 8
 export const worldOrigin = wildernessProgram
+export const registryPin: import('./worldRegistry.js').RegistryPin | undefined = undefined
+export const moduleCodes: readonly string[] = []

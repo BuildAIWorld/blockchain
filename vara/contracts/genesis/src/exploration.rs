@@ -14,55 +14,36 @@ impl Matrix {
         {
             return vec![];
         }
-        let mut cells: Vec<_> = ids.into_iter().filter(|id| self.eligible(*id)).collect();
-        cells.sort_unstable();
-        cells.dedup();
+        let mut cells = Vec::new();
+        for id in ids {
+            if let Err(index) = cells.binary_search(&id) {
+                if self.eligible(id) {
+                    cells.insert(index, id);
+                }
+            }
+        }
         cells
     }
 
-    // Every plot in a round samples the same pre-round neighbors.
-    fn reveal(&self, id: Id, owner: TokenId, noise: [u8; 32]) -> Plot {
-        let mut heights = Vec::new();
-        for n in neighbors(id) {
-            if let Some(p) = self.plots.get(&n) {
-                heights.push(p.elevation)
-            }
+    // Anyone can close a timed-out round. Settle only exploration funds and
+    // keep the signed arrival even if the resident has already moved again.
+    pub(super) fn expire_round(&mut self, round: u32, now: u32) -> Option<Vec<Key>> {
+        if self.round != round
+            || self.deadline == 0
+            || now < self.deadline + self.round_rules().window
+        {
+            return None;
         }
-        let low = *heights.iter().min().unwrap();
-        let high = *heights.iter().max().unwrap();
-        let average = heights.iter().map(|h| *h as i32).sum::<i32>() / heights.len() as i32;
-        let (x, z) = coords(id).unwrap();
-        // The northern ridge carries more ore, southern lowlands tend towards sea.
-        let ridge = z >= 3 && x.abs() <= 6;
-        let step = match noise[0] as i16 + if ridge { 30 } else { 0 } {
-            0..=37 => -2,
-            38..=97 => -1,
-            98..=181 => 0,
-            182..=239 => 1,
-            _ => 2,
-        };
-        let elevation = ((average + step) as i8)
-            .clamp(-3, 4)
-            .clamp((high - 2).min(low + 2), (low + 2).max(high - 2));
-        let sale = elevation > 0 && noise[1] >= 36;
-        let wood = if elevation <= 0 {
-            0
-        } else {
-            (noise[2] as u32 % 11 + 1) * if elevation <= 2 { 3 } else { 1 }
-        };
-        let ore = (noise[3] as u32 % 8) * if ridge || elevation >= 3 { 4 } else { 1 };
-        Plot {
-            initial: [wood, ore],
-            prepared: false,
-            discoverer: owner,
-            owner: 0,
-            until: 0,
-            sale,
-            elevation,
-            wood,
-            ore,
-            round: self.round,
+        self.seal_round(now, None);
+        let mut keys = Vec::with_capacity(self.pending.len());
+        for (who, ids) in mem::take(&mut self.pending) {
+            keys.push((self.people.serials[&who], self.registrations[&who]));
+            self.resolve(who, &ids, 0, true);
+            self.last.insert(who, (round, ids, 0));
         }
+        self.round += 1;
+        self.deadline = 0;
+        Some(keys)
     }
 
     pub fn settle(
@@ -71,6 +52,7 @@ impl Matrix {
         source_height: u32,
         now: u32,
     ) -> (u128, Vec<(TokenId, u128)>) {
+        let terms = self.round_rules();
         let mut entrants = BTreeMap::<Id, Vec<TokenId>>::new();
         for (&owner, ids) in &self.pending {
             for id in ids {
@@ -78,15 +60,31 @@ impl Matrix {
             }
         }
         let mut charges = BTreeMap::<TokenId, u128>::new();
-        let mut results = Vec::new();
-        let mut entrants: Vec<_> = entrants.into_iter().collect();
+        // A lottery over all cells could strand a distant cell in the last
+        // round. Draw only from the connected frontier, growing it after
+        // each award. Issuance still consumes stocks in canonical ID order.
         let remaining = CAP - self.grid.revealed;
         if remaining < entrants.len() as u64 {
-            // Resolve the last slots by round randomness, not by coordinate order.
-            entrants.sort_by_cached_key(|(id, _)| {
-                Blake2s256::digest((2u8, seed, self.round, id).encode())
-            });
-            entrants.truncate(remaining as usize);
+            let mut ranked = Vec::new();
+            for &id in entrants.keys() {
+                let rank = (Blake2s256::digest((2u8, seed, self.round, id).encode()), id);
+                let index = ranked.partition_point(|(other, _)| other < &rank);
+                ranked.insert(index, (rank, self.eligible(id)));
+            }
+            for _ in 0..remaining {
+                let Some(index) = ranked.iter().position(|(_, open)| *open) else {
+                    break;
+                };
+                let ((_, id), _) = ranked.remove(index);
+                for next in neighbors(id) {
+                    if let Some((_, open)) = ranked.iter_mut().find(|((_, p), _)| *p == next) {
+                        *open = true;
+                    }
+                }
+            }
+            for ((_, id), _) in ranked {
+                entrants.remove(&id);
+            }
         }
         for (id, players) in entrants {
             let digest = |domain: u8| -> [u8; 32] {
@@ -101,28 +99,20 @@ impl Matrix {
                 }
                 draw = Blake2s256::digest(draw).into();
             };
-            let mut plot = self.reveal(id, winner, digest(1));
+            let mut plot = self.reveal(id, winner, digest(1), self.round);
             if plot.sale {
-                plot.until = now.saturating_add(PRIORITY);
+                plot.until = now.saturating_add(terms.priority);
             }
-            plot.wood = (plot.wood as u64).min(self.wood) as u32;
-            plot.ore = (plot.ore as u64).min(self.ore) as u32;
-            self.wood -= plot.wood as u64;
-            self.ore -= plot.ore as u64;
-            *charges.entry(winner).or_default() += FEE;
-            plot.initial = [plot.wood, plot.ore];
-            self.grid.record(id);
-            self.habitable += is_plain(plot.elevation) as u64;
-            results.push((id, plot));
+            *charges.entry(winner).or_default() += terms.explore;
+            assert!(self.plots.insert(id, plot).is_none());
         }
-        self.plots.extend(results);
-        self.evidence.insert(self.round, (seed, source_height));
+        self.seal_round(now, Some((seed, source_height)));
         let mut refunds = Vec::new();
         let mut revenue = 0;
         for (owner, ids) in mem::take(&mut self.pending) {
             let paid = charges.get(&owner).copied().unwrap_or(0);
             revenue += paid;
-            refunds.push((owner, FEE * ids.len() as u128 - paid));
+            refunds.push((owner, terms.explore * ids.len() as u128 - paid));
             self.resolve(owner, &ids, paid, false);
             self.last.insert(owner, (self.round, ids, paid));
         }

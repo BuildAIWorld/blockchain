@@ -11,11 +11,17 @@ pub const PRIORITY: u32 = 200;
 pub const WINDOW: u32 = 8;
 pub const MAX_BATCH: usize = 4;
 pub const MAX_PLAYERS: usize = 8;
+// Purchase still uses the four-bit quote mask. Exploration has its own
+// signed target bound and an aggregate settlement work bound.
+pub const MAX_SURVEY: usize = 10;
+pub const ROUND_REQUESTS: usize = 32;
 pub const WOOD: u64 = CAP * 16;
 pub const ORE: u64 = CAP * 8;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Encode)]
+#[codec(crate = scale_codec)]
 pub struct Plot {
+    pub rights: assets::Rights,
     pub initial: [u32; 2],
     pub prepared: bool,
     pub owner: TokenId,
@@ -28,13 +34,25 @@ pub struct Plot {
     pub round: u32,
 }
 
-// Water is at or below zero. Ridges begin at elevation three.
+// Gameplay codes, not metres. V2 classes 1 and 2 are dry, low-relief land.
 pub fn is_plain(elevation: i8) -> bool {
     matches!(elevation, 1 | 2)
 }
 
+#[derive(Encode)]
+#[codec(crate = scale_codec)]
 pub struct Matrix {
+    pub atlas: atlas::Atlas,
+    pub catalog: catalog::Catalog,
+    pub rules: rules::Ledger,
+    pub round_version: u32,
+    pub assets: assets::Assets,
+    pub funds: funds::Funds,
+    pub lifecycle: lifecycle::Lifecycle,
+    pub security: security::Security,
     pub people: residents::Residents,
+    #[cfg_attr(feature = "rehearsal", codec(skip))]
+    pub travel: mobility::Travel,
     pub habitable: u64,
     pub grid: Grid,
     pub receipts: BTreeMap<Key, Receipt>,
@@ -54,14 +72,22 @@ pub struct Matrix {
     pub last: BTreeMap<TokenId, (u32, Vec<Id>, u128)>,
     pub wood: u64,
     pub ore: u64,
-    pub evidence: BTreeMap<u32, ([u8; 32], u32)>,
 }
 
 impl Default for Matrix {
     fn default() -> Self {
         Self {
             grid: Grid::new(0),
+            atlas: Default::default(),
+            catalog: Default::default(),
+            rules: Default::default(),
+            round_version: RULE_VERSION,
+            assets: Default::default(),
+            funds: Default::default(),
+            lifecycle: Default::default(),
+            security: Default::default(),
             people: Default::default(),
+            travel: Default::default(),
             habitable: 0,
             receipts: Default::default(),
             registrations: Default::default(),
@@ -79,7 +105,6 @@ impl Default for Matrix {
             last: Default::default(),
             wood: WOOD,
             ore: ORE,
-            evidence: Default::default(),
         }
     }
 }
@@ -95,33 +120,17 @@ impl Matrix {
             let z = (2 * (i as u32 / 4) + 1) * SIDE / 6 - 6 + seed[2 * i + 1] as u32 % 13;
             let c = (z * SIDE + x) as Id;
             world.centers.push(c);
+        }
+        world.select_surface();
+        for i in 0..world.centers.len() {
+            let c = world.centers[i];
             for id in [c - SIDE as Id, c, c + SIDE as Id]
                 .into_iter()
                 .flat_map(|v| [v - 1, v, v + 1])
             {
                 let noise = Blake2s256::digest((seed, id).encode());
-                let wood = 4 + noise[0] as u32 % 20;
-                let ore = 1 + noise[1] as u32 % 8;
-                world.grid.record(id);
-                let elevation = 1 + (noise[2] % 3) as i8;
-                world.habitable += is_plain(elevation) as u64;
-                world.wood -= wood as u64;
-                world.ore -= ore as u64;
-                world.plots.insert(
-                    id,
-                    Plot {
-                        initial: [wood, ore],
-                        prepared: false,
-                        discoverer: 0,
-                        owner: 0,
-                        until: 0,
-                        sale: true,
-                        elevation,
-                        wood,
-                        ore,
-                        round: 0,
-                    },
-                );
+                let plot = world.reveal(id, 0, noise.into(), 0);
+                world.plots.insert(id, plot);
             }
         }
         world

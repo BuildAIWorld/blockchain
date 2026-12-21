@@ -9,20 +9,32 @@ pub const CANCEL: u8 = 9;
 pub const DECLINE: u8 = 10;
 pub type Offer = (TokenId, ActorId, ActorId, u64, u32);
 pub type Transfer = (TokenId, ActorId, ActorId, u32, MessageId);
-#[derive(Default)]
+#[derive(Default, Encode)]
+#[codec(crate = scale_codec)]
 pub struct Handovers {
     next: u64,
+    pub ready: BTreeMap<TokenId, u32>,
     deposits: BTreeMap<TokenId, Key>,
     offers: BTreeMap<TokenId, Offer>,
     incoming: BTreeMap<(ActorId, u32, TokenId), ()>,
-    pub history: BTreeMap<u64, Transfer>,
+    pub history: identity::Log<Transfer>,
 }
 impl Handovers {
     pub fn active(&self, id: TokenId, now: u32) -> Option<Offer> {
         self.offers.get(&id).copied().filter(|o| now < o.4)
     }
+    pub fn deposit(&self, token: TokenId) -> Option<Key> {
+        self.deposits.get(&token).copied()
+    }
+    pub fn drained(&self) -> bool {
+        self.ready.is_empty()
+            && self.offers.is_empty()
+            && self.deposits.is_empty()
+            && self.incoming.is_empty()
+    }
     fn clear(&mut self, id: TokenId) {
         if let Some(o) = self.offers.remove(&id) {
+            self.ready.remove(&id);
             self.incoming.remove(&(o.2, o.4, id));
         }
     }
@@ -53,6 +65,10 @@ pub enum Result {
     Refund(ActorId),
 }
 impl Matrix {
+    pub(super) fn veto_offer(&mut self, id: TokenId) -> ActorId {
+        self.people.handovers.clear(id);
+        self.release(id, false)
+    }
     fn release(&mut self, id: TokenId, accepted: bool) -> ActorId {
         let key = self
             .people
@@ -61,12 +77,13 @@ impl Matrix {
             .remove(&id)
             .expect("offer deposit");
         let receipt = self.receipts.get_mut(&key).expect("offer receipt");
+        let fee = self.rules.get(receipt.6).expect("deposit version").transfer;
         if accepted {
             receipt.1 = 2;
-            receipt.4 = IDENTITY_FEE;
+            receipt.4 = fee;
         } else {
             receipt.1 = 3;
-            receipt.5 = IDENTITY_FEE;
+            receipt.5 = fee;
         }
         key.0
     }
@@ -90,7 +107,8 @@ impl Matrix {
         msg_id: MessageId,
         value: u128,
     ) -> Result {
-        let required = if action == OFFER { IDENTITY_FEE } else { 0 };
+        let rules = self.rules.at(now);
+        let required = if action == OFFER { rules.transfer } else { 0 };
         let ok = value == required && self.transfer(key.0, action, id, target, ticket, now, msg_id);
         let state = if !ok {
             0
@@ -108,7 +126,7 @@ impl Matrix {
                 vec![],
                 0,
                 if ok { 0 } else { value },
-                RULE_VERSION,
+                rules.id,
             ),
         );
         if !ok {
@@ -135,8 +153,11 @@ impl Matrix {
         now: u32,
         msg_id: MessageId,
     ) -> bool {
+        if matches!(action, OFFER | ACCEPT) && self.conflicts(id) != 0 {
+            return false;
+        }
         let p = &mut self.people;
-        if id == 0 || caller == ActorId::zero() || self.pending.contains_key(&id) {
+        if id == 0 || caller == ActorId::zero() {
             return false;
         }
         if action == OFFER {
@@ -147,12 +168,17 @@ impl Matrix {
             {
                 return false;
             }
-            let Some(end) = now.checked_add(TTL) else {
+            let Some(end) = now.checked_add(self.rules.at(now).ttl) else {
                 return false;
             };
             let h = &mut p.handovers;
+            let Some(next) = h.next.checked_add(1) else {
+                return false;
+            };
             h.clear(id);
-            h.next = h.next.checked_add(1).expect("ticket");
+            h.next = next;
+            h.ready
+                .insert(id, now + self.security.guards.get(&id).map_or(0, |g| g.1));
             h.offers.insert(id, (id, caller, target, h.next, end));
             h.incoming.insert((target, end, id), ());
             return true;
@@ -164,15 +190,25 @@ impl Matrix {
             return false;
         }
         match action {
-            ACCEPT if caller == to && p.token(to) == 0 => {
+            ACCEPT if caller == to && p.token(to) == 0 && now >= p.handovers.ready[&id] => {
+                let index = p
+                    .handovers
+                    .history
+                    .len()
+                    .checked_add(1)
+                    .expect("history full");
+                let nonce = p.handovers.deposit(id).map_or(0, |key| key.1);
+                let Some(control) = p.control.get_mut(id) else {
+                    return false;
+                };
+                control.accepted(index, ticket, nonce, self.security.revision(id));
+                self.security.clear(id);
                 // Only the controller changes. No iteration over land or inventory.
-                let next = p.version(id).checked_add(1).expect("controller version");
-                p.versions.insert(id, next);
                 p.tokens.remove(&from);
                 p.tokens.insert(to, id);
                 p.serials.insert(id, to);
                 let history = &mut p.handovers.history;
-                history.insert(history.len() as u64 + 1, (id, from, to, now, msg_id));
+                history.push((id, from, to, now, msg_id));
             }
             CANCEL if caller == from => (),
             DECLINE if caller == to => (),
@@ -283,7 +319,10 @@ mod tests {
         assert_eq!(m.people.records[&1], record);
         assert!(!m.enroll(A, 2, record.1.clone()));
         assert!(!m.enroll(B, 3, record.1));
-        assert_eq!(m.people.handovers.history[&1], (1, A, B, 9, msg));
+        assert_eq!(
+            *m.people.handovers.history.get(1).unwrap(),
+            (1, A, B, 9, msg)
+        );
         assert!(m.transfer(B, OFFER, 1, A, 0, 11, msg));
         assert!(m.transfer(A, ACCEPT, 1, A, 2, 12, msg));
         assert!(m.people.playable(A, 1, 13));
