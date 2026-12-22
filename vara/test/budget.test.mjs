@@ -132,6 +132,9 @@ test('production counts include blank lines, omit isolated branches and resume a
   assert.equal(counts.tests, 9)
   assert.equal(counts.probe, 3)
   assert.equal(counts.production + counts.tests + counts.probe, lines.length)
+  const district = splitSource('#[cfg(feature = "district-index")]\n{\n    trial();\n}\nregular();')
+  assert.equal(district.probe, 4)
+  assert.deepEqual(district.active, ['regular();'])
   assert.throws(() => splitSource('#[cfg(feature = "other")]\nmod extra;'))
   assert.throws(() => splitSource('#[test]\nfn broken() {'))
 })
@@ -563,4 +566,44 @@ test('only the two trial programs may claim one stack page in disposable DEV', a
   await assert.rejects(deploy({ api }, candidates, { charter: [], persistent: {} }), {
     code: 'ERR_ASSERTION',
   })
+})
+
+test('district indexing requires a complete isolated world with no other probe', async () => {
+  const api = {
+    genesisHash: { toHex: () => VARA_LOCAL },
+    rpc: { system: { chainType: async () => 'Development' } },
+  }
+  const rejects = (role, extra, options) => {
+    const candidates = new Map(
+      deployedCode.map((row, i) => [i, { ...row, districtProbe: i === role, ...extra }]),
+    )
+    return assert.rejects(deploy({ api }, candidates, { charter: [], ...options }), {
+      code: 'ERR_ASSERTION',
+    })
+  }
+  await rejects(4, {}, { persistent: {} })
+  await rejects(4, {}, { partial: true })
+  await rejects(4, {}, { charter: null })
+  await rejects(4, { stackProbe: true }, {})
+  await rejects(4, { probe: true }, { metering: true })
+  await rejects(3, {}, {})
+})
+
+import { checkLimits, sections } from '../scripts/foundation-limits.mjs'
+
+test('P01 counts unused function signatures including results and section payload bytes', () => {
+  const preamble = [0, 97, 115, 109, 1, 0, 0, 0]
+  // 124 integer parameters, one result. Type payload spans two length bytes.
+  const type = [1, 0x60, 124, ...Array(124).fill(0x7f), 1, 0x7e]
+  const module = Uint8Array.from([...preamble, 1, 129, 1, ...type, 11, 4, 1, 1, 1, 0])
+  assert.deepEqual(sections(module), {
+    parameters: 125,
+    dataSegmentsAmount: 1,
+    typeSectionLen: 129,
+  })
+  assert.throws(() => sections(module.slice(0, -1)))
+  assert.throws(() => sections(module.with(14, 0x7d)))
+  checkLimits({ parameters: 96 }, { parameters: 128 })
+  assert.throws(() => checkLimits({ parameters: 97 }, { parameters: 128 }))
+  assert.throws(() => checkLimits({ parameters: 0 }, {}))
 })

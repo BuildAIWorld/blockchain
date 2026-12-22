@@ -40,7 +40,11 @@ export function splitSource(text) {
       continue
     }
     const test = row === '#[test]' || /^#\[cfg\((?:(?:any|all)\()?test\b/.test(row)
-    assert(test || /^#\[cfg\((?:all\()?feature *= *"(metering|colocated|rehearsal)"/.test(row), row)
+    assert(
+      test ||
+        /^#\[cfg\((?:all\()?feature *= *"(metering|colocated|rehearsal|district-index)"/.test(row),
+      row,
+    )
     const end = endOfItem(rows, i)
     if (test) tests += end - i + 1
     else probe += end - i + 1

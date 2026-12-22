@@ -21,6 +21,7 @@ strip = "symbols"
 [features]
 rehearsal = []
 metering = []
+district-index = []
 colocated = ["metering"]
 
 [[example]]

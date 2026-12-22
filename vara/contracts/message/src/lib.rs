@@ -212,4 +212,46 @@ mod tests {
         assert_eq!(h.lines.len(), 256);
         assert!(h.page(4, 0).is_empty());
     }
+
+    #[test]
+    fn global_window_evicts_the_oldest_plot_without_resetting_the_speaker() {
+        let mut h = History::default();
+        assert!(h.commit(5, 5, (5, 5000), speech(0)));
+        for seq in 2..=256u64 {
+            let at = 5 + seq as u32;
+            let row = (seq, 1, 9, 0, 0, at + 1, "远方".into());
+            assert!(h.commit(at, at, (at, at as u64 * 1000), row));
+        }
+        assert_eq!(h.page(3, 0)[0].0, 1);
+        assert_eq!(h.page(9, 0).len(), 8);
+        let other = (257, 1, 9, 0, 0, 263, "第257条".into());
+        assert!(h.commit(262, 262, (262, 262000), other));
+        assert!(h.page(3, 0).is_empty());
+        assert_eq!(h.rate(1), (1, 5));
+        let mut before = 0;
+        let mut seen = Vec::new();
+        loop {
+            let page = h.page(9, before);
+            let Some(last) = page.last() else { break };
+            assert_eq!(page.len(), 8);
+            before = last.0;
+            seen.extend(page.iter().map(|line| line.0));
+        }
+        assert!(seen.into_iter().eq((2..=257).rev()));
+        let mut moved = (1, 3, 10, 5, 0, 300, "换区".into());
+        assert!(!h.commit(263, 263, (263, 263000), moved.clone()));
+        moved.4 = 1;
+        assert!(h.commit(263, 263, (263, 263000), moved.clone()));
+        moved.1 = 4;
+        moved.2 = 11;
+        moved.3 = 6;
+        moved.4 = 258;
+        assert!(!h.commit(267, 267, (267, 267000), moved.clone()));
+        assert!(h.commit(268, 268, (268, 268000), moved));
+        assert_eq!(
+            h.page(10, 0)[0],
+            (258, 10, 1, 3, 5, 263, 263000, "换区".into())
+        );
+        assert_eq!(h.page(11, 0)[0].0, 259);
+    }
 }

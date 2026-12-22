@@ -51,3 +51,7 @@ The budget tests also exercise page replacement, page allocation, memory identit
 The lazy-page fixture covers relocation to logical page numbers, read-only access, direct writes and writes after reads. It rejects duplicate or inconsistent pages, changed rates and addresses outside the Wasm memory range.
 
 [Stack boundary checks](../scripts/README.md#isolated-stack-boundary) use a minimal Wasm module and the two diagnostic pins. The tests check the exported global, stack alignment, data overlap, code identity, instrumentation size and rejection of a persistent deployment.
+
+The [district index tests](budget.test.mjs) check source accounting and rejection of persistent, partial, mixed and wrong-role deployments. See [isolated district index](../scripts/README.md#isolated-district-index) for host timings and temporary DEV runs.
+
+[Deployment limit checks](../scripts/README.md#pinned-dev-deployment-limits) exercise multibyte section lengths, parameters plus results, malformed modules, unsupported signatures, missing limits and the inclusive 75% boundary.

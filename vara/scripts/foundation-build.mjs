@@ -20,9 +20,10 @@ export const programs = [
 ]
 export function buildPrograms(
   target = resolve('contracts/target'),
-  { metering = false, colocated = false } = {},
+  { metering = false, colocated = false, district = false } = {},
 ) {
   assert(!colocated || metering)
+  assert(!district || !metering)
   const env = {
     ...process.env,
     CARGO_TARGET_DIR: target,
@@ -45,7 +46,7 @@ export function buildPrograms(
     ])
   env.RUSTC_BOOTSTRAP = 'world_resident,world_map,world_land,world_governance,world_workshop'
   for (const [role, program] of programs.entries()) {
-    if (!program) continue
+    if (!program || (district && role !== 4)) continue
     const [pkg, file, example = 'headers', flags = []] = program
     const cargo = (cmd, ...args) =>
       execFileSync('cargo', [cmd, '--locked', ...args], {
@@ -56,9 +57,14 @@ export function buildPrograms(
       })
     const linked = colocated && (role === 3 || role === 4)
     const probe = linked || (metering && (role === 4 || role === 5))
-    const features = probe ? ['--features', linked ? 'colocated' : 'metering'] : []
+    const features = district
+      ? ['--features', 'district-index']
+      : probe
+        ? ['--features', linked ? 'colocated' : 'metering']
+        : []
     cargo('test', ...features, ...(flags.length ? flags : ['--lib']))
     const base = resolve(target, 'wasm32v1-none/release', flags.length ? file : 'world_' + file)
+    const output = district ? base + '.district' : base
     const large = [3, 4, 5, 7, 9].includes(role)
     if (large) {
       cargo(
@@ -72,10 +78,10 @@ export function buildPrograms(
         '-Zlocation-detail=none',
         '-Zfmt-debug=none',
       )
-      optimize(base + '.wasm', base + '.small.wasm', '-Oz', '--converge')
-      optimize(base + '.small.wasm', base + '.opt.wasm', '--flatten', '--rereloop', '-Oz')
+      optimize(base + '.wasm', output + '.small.wasm', '-Oz', '--converge')
+      optimize(output + '.small.wasm', output + '.opt.wasm', '--flatten', '--rereloop', '-Oz')
     } else cargo('build', ...flags, '--release', '--target', 'wasm32v1-none')
-    const code = readFileSync(base + (large ? '.opt.wasm' : '.wasm'))
+    const code = readFileSync(output + (large ? '.opt.wasm' : '.wasm'))
     const rows = cargo('run', ...features, '--example', example)
       .trim()
       .split(/\r?\n/)
@@ -94,6 +100,7 @@ export function buildPrograms(
       code,
       headers,
       probe,
+      districtProbe: district,
       codeId: blake2AsHex(code),
       bytes: code.length,
     })
@@ -125,6 +132,7 @@ export function buildPrograms(
     [3, 'Access.Witness', 'world/src/social', 'WITNESS'],
     [4, 'Neighborhood.Presence', 'message/src/lib', 'PRESENCE'],
   ]) {
+    if (district && role !== 4) continue
     const line = readFileSync('contracts/' + path + '.rs', 'utf8')
       .split('const ' + constant + ':')[1]
       ?.split('=')[1]
@@ -136,5 +144,16 @@ export function buildPrograms(
   }
   return builds
 }
-if (import.meta.main)
-  for (const { pkg, codeId, bytes } of buildPrograms().values()) console.log(pkg, codeId, bytes)
+if (import.meta.main) {
+  const district = process.argv[2] === '--district-index'
+  assert.equal(process.argv.length, district ? 3 : 2)
+  const builds = buildPrograms(undefined, { district })
+  if (district) {
+    const { deployedCode } = await import('../dist/foundationHeaders.js')
+    const world = builds.get(4)
+    assert.equal(builds.size, 1)
+    assert.deepEqual(Object.entries(world.headers), Object.entries(deployedCode[4].headers))
+    assert.notEqual(world.codeId, deployedCode[4].codeId)
+  }
+  for (const { pkg, codeId, bytes } of builds.values()) console.log(pkg, codeId, bytes)
+}

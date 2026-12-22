@@ -21,6 +21,14 @@ export async function deploy(
     [...candidates.values()].some((p) => p.probe),
     metering,
   )
+  if ([...candidates.values()].some((p) => p.districtProbe)) {
+    assert(!persistent && !metering && !partial && candidates.size === 10 && charter)
+    assert(![...candidates.values()].some((p) => p.stackProbe))
+    assert.deepEqual(
+      [...candidates].filter(([, p]) => p.districtProbe).map(([i]) => i),
+      [4],
+    )
+  }
   if ([...candidates.values()].some((p) => p.stackProbe)) {
     assert(!persistent && !metering && !partial && candidates.size === 10 && charter)
     assert.deepEqual(
