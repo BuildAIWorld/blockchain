@@ -1,8 +1,8 @@
 // Single writer for the debit and the issue receipt. The issuer can reconstruct
 // its own view after losing a reply, without a second mint or a second debit.
 use crate::*;
-use identity::Log;
 use inventory::{Stock, move_stock};
+use protocol::log::Log;
 
 // The ledger accepts grants only from its registered root. The lifecycle-only
 // rehearsal excludes this code for the instrumented Wasm budget.

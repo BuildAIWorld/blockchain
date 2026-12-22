@@ -1,7 +1,7 @@
 // Only this module changes a resident's location. The ledger never searches
 // for a path. Each step consumes a signed direction and one immutable surface.
 use crate::*;
-use identity::Log;
+use protocol::log::Log;
 pub const MOVE: u8 = 23;
 pub const MAX_STEPS: u16 = 256;
 pub const FARE_VERSION: u16 = 1;

@@ -1,5 +1,6 @@
 use super::*;
 pub(crate) mod lifecycle;
+pub(crate) mod log;
 mod protocol_actions;
 pub(crate) mod rules;
 #[cfg(test)]
@@ -16,14 +17,6 @@ pub const GRID_VERSION: u16 = 1;
 pub const TERRAIN_VERSION: u16 = 3;
 pub const MODEL_VERSION: u16 = 2;
 pub const PLOT_METRES: u16 = 16;
-
-impl residents::Residents {
-    pub fn version(&self, token: TokenId) -> u64 {
-        self.control
-            .get(token)
-            .map_or(0, |c| c.changes.len() as u64 + 1)
-    }
-}
 
 impl Matrix {
     // Version and action are checked on every write, including a return to the original wallet.

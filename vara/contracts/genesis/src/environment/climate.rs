@@ -1,7 +1,7 @@
 // Read-only DEV weather. The public atmosphere never samples the geological
 // seed. A local observation is made only against the ledger at the queried head.
+use super::field::field;
 use crate::*;
-use terrain::field;
 
 const VERSION: u16 = 1;
 const SLOT_MS: u64 = 7_200_000;

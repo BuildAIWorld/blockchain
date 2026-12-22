@@ -8,7 +8,7 @@ type Journal = (u32, u32, u32, Vec<WalletOrder>, Draw);
 #[codec(crate = scale_codec)]
 pub struct Atlas {
     chunks: BTreeMap<(i32, i32), [u64; 64]>,
-    rounds: identity::Log<Journal>,
+    rounds: protocol::log::Log<Journal>,
 }
 
 impl Atlas {

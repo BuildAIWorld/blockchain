@@ -17,7 +17,7 @@ pub struct Handovers {
     deposits: BTreeMap<TokenId, Key>,
     offers: BTreeMap<TokenId, Offer>,
     incoming: BTreeMap<(ActorId, u32, TokenId), ()>,
-    pub history: identity::Log<Transfer>,
+    pub history: protocol::log::Log<Transfer>,
 }
 impl Handovers {
     pub fn active(&self, id: TokenId, now: u32) -> Option<Offer> {

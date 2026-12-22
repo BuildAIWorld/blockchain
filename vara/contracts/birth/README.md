@@ -1,6 +1,6 @@
 # Birth entry program
 
-Forward signed birth applications to the bound world ledger. [Genesis](../genesis/README.md#initial-authorization) owns resident records and decides whether a birthplace qualifies.
+The [application handler](src/application.rs) forwards signed birth applications to the bound world ledger. [Genesis](../genesis/README.md#initial-authorization) owns resident records and decides whether a birthplace qualifies.
 
 In v13 and v14, `New(world, entry, root, attest)` fixes the ledger, registration header, registry, and attestation header. Only that registry can issue the initial grant. Reject applications and return attached funds before activation or on a scope or generation mismatch. Forward the original sender, message ID, quote conditions, and scope for the ledger's final decision.
 

@@ -6,7 +6,7 @@ pub type Record = (u64, Id, u32, u64, MessageId, String, u32, u8);
 #[derive(Default, Encode)]
 #[codec(crate = scale_codec)]
 pub struct Residents {
-    pub control: identity::Log<identity::Control>,
+    pub control: protocol::log::Log<identity::Control>,
     // Signer, immutable record and accepted model revision stay together through transfers.
     pub records: BTreeMap<TokenId, (ActorId, Record, u32)>,
     pub minted: BTreeMap<ActorId, TokenId>,
@@ -15,6 +15,14 @@ pub struct Residents {
     pub origins: [u64; 12],
     pub serials: BTreeMap<u64, ActorId>,
 }
+impl Residents {
+    pub fn version(&self, token: TokenId) -> u64 {
+        self.control
+            .get(token)
+            .map_or(0, |c| c.changes.len() as u64 + 1)
+    }
+}
+
 impl Genesis {
     pub(crate) fn register_birth(
         &self,
