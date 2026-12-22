@@ -16,7 +16,7 @@ const first = async (api) => (await api.rpc.chain.getBlockHash(1)).toHex()
 const height = async (api) => Number((await api.query.gear.blockNumber()).toString())
 const connect = ({ api, ws, alice }, pin) =>
   openFoundation({ api, ws, owner: u8aToHex(alice.publicKey) }, pin)
-const purchase = '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32))'
+const purchase = '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))'
 const key = (s, n) => s.encode('(H256,u128)', [s.owner, n])
 async function holdings(s, c) {
   const [total, stock, pocket, supply] = await Promise.all([
@@ -51,7 +51,7 @@ async function before(ctx) {
       'Birth.Apply',
       encode('(u128,u64,Text,u32,u8,u32,u32,(u32,u32),Option<(u32,H256)>)', [
         n,
-        c + 1,
+        c,
         'Visitor',
         24,
         0,
@@ -70,12 +70,12 @@ async function before(ctx) {
   assert.equal((await gameReceipt(s, 3, 2n)).order, null)
   assert.equal(await s.read(3, 'Residents.Census', 'u64'), 1)
   const person = await residentAt(s, 1)
-  assert.equal(person.position[0], c + 1)
+  assert.equal(person.position[0], c)
   const stock = await holdings(s, c)
   assert.equal(stock.plot[2], page.find((p) => p[0] === c)[6][0])
   // Stop after the request was persisted but before the continuation could settle.
   const until = (await height(api)) + 12
-  const args = encode(purchase, [3, 1, [c], [1, 1], until, 0, scope])
+  const args = encode(purchase, [3, 1, [c], [1, 1], until, 0, scope, [[c, 0], [0, []], 0]])
   await costs.execute(
     call(5, 'Operations.Buy', args, unit, 14500000000),
     alice,
@@ -87,7 +87,16 @@ async function before(ctx) {
   record({ kind: 'checkpoint', pin, interrupted, stock })
   assert.equal((await residentAt(latest, 1)).controller[3], 2)
   assert(interrupted.pending && !interrupted.receipt && !interrupted.order)
-  return { firstBlock: await first(api), pin, c, until, person, born, stock, interrupted }
+  return {
+    firstBlock: await first(api),
+    pin,
+    c,
+    until,
+    person,
+    born,
+    stock,
+    interrupted,
+  }
 }
 async function after(ctx, { firstBlock, pin, c, until, person, born, stock, interrupted }) {
   const { api, alice } = ctx
@@ -129,7 +138,10 @@ async function after(ctx, { firstBlock, pin, c, until, person, born, stock, inte
   assert(
     payment.sent && payment.attempts === 1 && payment.value === unit && payment.to === start.owner,
   )
-  assert.deepEqual(await residentAt(recovered, 1), { ...person, at: recovered.at })
+  assert.deepEqual(await residentAt(recovered, 1), {
+    ...person,
+    at: recovered.at,
+  })
   const paid = await orderAt({ ...ctx, owner: start.owner }, recovered, start.owner, '3')
   assert.equal(paid.payments[0].state, 'credited')
   assert.deepEqual(await holdings(recovered, c), stock)
@@ -139,9 +151,9 @@ async function after(ctx, { firstBlock, pin, c, until, person, born, stock, inte
     call(
       5,
       'Operations.Buy',
-      encode(purchase, [n, 1, [c], [1, 1], end, 0, scope]),
+      encode(purchase, [n, 1, [c], [1, 1], end, 0, scope, [[c, 0], [0, []], 0]]),
       unit,
-      50000000000,
+      85000000000,
     )
   await batch('race-buy', buy(4), buy(5))
   const titled = await client.snapshot()

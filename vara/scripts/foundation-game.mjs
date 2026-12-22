@@ -77,7 +77,16 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
                 text: args[6],
               }
             : key === 'Operations.Buy'
-              ? { ...common, kind: 'buy', ids: id, priority: args[5], until: args[4] }
+              ? {
+                  ...common,
+                  kind: 'buy',
+                  ids: id,
+                  path: [c],
+                  revision: 1n,
+                  fare: 0n,
+                  priority: args[5],
+                  until: args[4],
+                }
               : key === 'Operations.Harvest'
                 ? {
                     ...common,
@@ -90,7 +99,13 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
                     until: last,
                   }
                 : key === 'Operations.PrepareLand'
-                  ? { ...common, kind: 'prepare', id, revision: 1n, until: last }
+                  ? {
+                      ...common,
+                      kind: 'prepare',
+                      id,
+                      revision: 1n,
+                      until: last,
+                    }
                   : {
                       ...common,
                       kind: 'handover',
@@ -106,7 +121,11 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
       assert.equal(quote.value, value)
       tx = api.tx.gear.sendMessage(quote.program, quote.payload, gas, quote.value, true)
     }
-    return costs.execute(tx, pair, key, { id: session.address(role), params, value })
+    return costs.execute(tx, pair, key, {
+      id: session.address(role),
+      params,
+      value,
+    })
   }
   const scope = [0, 1]
   const territory = await read(
@@ -164,7 +183,14 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
   assert.deepEqual((await pos()).slice(0, 2), [start, 0])
   if (commuteCosts) {
     const { commute } = await import('./commute.mjs')
-    return commute(ctx, { costs, program: session.address(4), owner, encode, c, foundation: true })
+    return commute(ctx, {
+      costs,
+      program: session.address(4),
+      owner,
+      encode,
+      c,
+      foundation: true,
+    })
   }
   const move = async (nonce, from, rev, dir, combined = false) => {
     const route = [1, [dir]]
@@ -224,8 +250,8 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
   await send(
     land,
     'Operations.Buy',
-    '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32))',
-    [3, 1, [c], [1, 1], await expiry(), 0, scope],
+    '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))',
+    [3, 1, [c], [1, 1], await expiry(), 0, scope, [[c, probe ? 3 : 1], [0, []], 0]],
     unit,
   )
   assert.equal((await title())[2], 1)
@@ -273,7 +299,11 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
     if (events.some((e) => e.method === 'TransactionFeePaid')) continue
     const rows = events.filter((e) => ['gear', 'balances'].includes(e.section))
     if (rows.length)
-      blocks.push({ number, hash, events: rows.map((e) => [e.method, e.data.toJSON()]) })
+      blocks.push({
+        number,
+        hash,
+        events: rows.map((e) => [e.method, e.data.toJSON()]),
+      })
   }
   record({ kind: 'round', settlement, blocks })
   if (session.captureRound) await session.captureRound(blocks)
@@ -346,7 +376,12 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
       assert.deepEqual(actions(services), [])
       for (const action of ['lock', 'reserve'])
         await assert.rejects(game.quoteService(services, action), /SERVICE_UNAVAILABLE/)
-      record({ kind: 'static-game', at: map.at, position: map.position, services })
+      record({
+        kind: 'static-game',
+        at: map.at,
+        position: map.position,
+        services,
+      })
     }
     assert.equal(result.pending, null)
     assert.deepEqual(result.receipt, settlement)
@@ -356,7 +391,15 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
     assert.equal((await conditionsAt(snap, c + 3)).local, null)
     record({ kind: 'client', result, person, climate, books })
   }
-  record({ kind: 'checked', c, lines, settlement, b, at: await at(), control: await controller() })
+  record({
+    kind: 'checked',
+    c,
+    lines,
+    settlement,
+    b,
+    at: await at(),
+    control: await controller(),
+  })
   return c
 }
 if (import.meta.main) {

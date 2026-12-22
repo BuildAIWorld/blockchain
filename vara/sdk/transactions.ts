@@ -3,10 +3,14 @@ import type { SubmittableExtrinsic } from '@polkadot/api/types'
 import type { Signer } from '@polkadot/types/types'
 import { decodeAddress } from '@polkadot/util-crypto'
 import { u8aToHex } from '@polkadot/util'
-import type { PlayerSession, WalletConnection } from '@myaiworld/protocol'
+import type { PlayerSession, WalletAccount, WalletConnection } from '@myaiworld/protocol'
 import { network, verifyTarget } from './direct.js'
 import { VARA_LOCAL } from './config.js'
 const key = (address: string) => u8aToHex(decodeAddress(address))
+
+// A direct wallet exposes Vara addresses to the UI. Only the extension's current
+// account for that key may be passed back to its signer.
+export const injectedAccounts = new WeakMap<WalletConnection, ReadonlyMap<string, WalletAccount>>()
 
 async function finalize(
   program: string,
@@ -94,8 +98,11 @@ export function signingAccount(
   owner: string,
 ) {
   const signer = signers.get(wallet)
-  const account = wallet.accounts.find((a) => key(a.address) === owner)
-  if (!account || !signer?.signPayload) throw Error('WALLET_MISMATCH')
+  const selected = wallet.accounts.find((a) => key(a.address) === owner)
+  const injected = injectedAccounts.get(wallet)
+  const account = selected && injected ? injected.get(selected.address) : selected
+  if (!account || key(account.address) !== owner || !signer?.signPayload)
+    throw Error('WALLET_MISMATCH')
   return { signer, account }
 }
 export { finalize }

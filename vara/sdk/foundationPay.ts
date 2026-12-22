@@ -57,7 +57,9 @@ export function checkout(
       Number(api.consts.gearGas!.blockGasLimit!.toString()),
     )
     const tx = api.tx.gear!.sendMessage!(program, payload, gas, value, true)
-    const rate = api.consts.gearBank!.gasMultiplier!.toJSON() as { valuePerGas: number }
+    const rate = api.consts.gearBank!.gasMultiplier!.toJSON() as {
+      valuePerGas: number
+    }
     const fee = async () =>
       (await tx.paymentInfo(player.address!)).partialFee.toBigInt() +
       BigInt(gas) * BigInt(rate.valuePerGas)
@@ -114,9 +116,11 @@ export function checkout(
         progress?.('finalized')
         for (let i = 0; i < 8; i++) {
           const result = await paymentAt(await client.snapshot(), key)
-          if (result) {
+          if (result && !(result.action === 2 && result.state === 1)) {
             if (
-              (result.state === 0 && (result.action !== 24 || result.paid === '0')) ||
+              (result.state === 0 &&
+                !result.purchase &&
+                (result.action !== 24 || result.paid === '0')) ||
               result.state === 3
             )
               throw Error('REJECTED')

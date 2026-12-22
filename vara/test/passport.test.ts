@@ -113,3 +113,70 @@ test('fingerprint is stable across upgrades and scoped by chain, issuer, country
   for (const n of [0, -1, 0.1, 2 ** 32])
     assert.throws(() => passportHash(VARA_LOCAL, legacyIssuer, 0, n))
 })
+
+test('direct accounts display Vara aliases and keep each injected signer bound to its own key', async (t) => {
+  const { encodeAddress } = await import('@polkadot/util-crypto')
+  const { connectWallet } = await import('../sdk/wallet.js')
+  const { signingAccount } = await import('../sdk/transactions.js')
+  const key = '0x' + '01'.repeat(32)
+  const other = '0x' + '02'.repeat(32)
+  const generic = encodeAddress(key, 42)
+  const vara = encodeAddress(key, 137)
+  const signer = {
+    signPayload: async () => {
+      throw Error('unexpected transaction')
+    },
+  }
+  type Row = { address: string; name?: string; genesisHash?: string }
+  const injectedWeb3: Record<string, unknown> = {}
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { injectedWeb3 } })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  for (const [name, address] of [
+    ['subwallet-js', generic],
+    ['polkadot-js', vara],
+    ['talisman', key],
+  ] as const) {
+    let update: (rows: Row[]) => void = () => assert.fail('no subscription')
+    injectedWeb3[name] = {
+      enable: async () => ({
+        signer,
+        accounts: {
+          get: async () => [
+            { address: 'invalid' },
+            { address: '0x' + 'ff'.repeat(20) },
+            { address: other, genesisHash: VARA_TESTNET },
+            { address, name },
+            { address: vara },
+            { address: other },
+          ],
+          subscribe(notify: typeof update) {
+            update = notify
+            return () => {}
+          },
+        },
+      }),
+    }
+    const wallet = await connectWallet(name, VARA_LOCAL, undefined, true)
+    assert.deepEqual(wallet.accounts, [
+      { address: vara, name },
+      { address: encodeAddress(other, 137) },
+    ])
+    const restored = await connectWallet(name, VARA_LOCAL, generic, true)
+    assert.deepEqual(restored.accounts, [{ address: vara, name }])
+    const signers = new WeakMap([[restored, signer]])
+    assert.equal(signingAccount(restored, signers, key).account.address, address)
+    let rows: Row[] = []
+    const stop = restored.subscribe!((list) => {
+      rows = list
+    })
+    update([{ address: vara }])
+    assert.deepEqual(rows, [{ address: vara }])
+    assert.equal(signingAccount(restored, signers, key).account.address, vara)
+    update([{ address: other }])
+    assert.deepEqual(rows, [])
+    assert.throws(() => signingAccount(restored, signers, key), /WALLET_MISMATCH/)
+    stop()
+  }
+})

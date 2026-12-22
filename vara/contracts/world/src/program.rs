@@ -27,6 +27,7 @@ mod sample_lock;
 mod social;
 #[path = "../../store.rs"]
 pub mod store;
+mod visit;
 use action::Recovery;
 use funds::{Key, Receipt, Settlement};
 use sails_rs::meta::{ProgramMeta, SailsMessageHeader, ServiceMeta};
@@ -40,6 +41,7 @@ include!("colocated.rs");
 mod exploration;
 mod frontier;
 mod rounds;
+mod sampling;
 pub use frontier::WorldExploration;
 pub use mobility::WorldMobility;
 pub use rounds::Rounds;
@@ -55,8 +57,10 @@ fn require_zero_value() {
 }
 pub use placement::Placement;
 pub use social::Neighborhood;
+#[cfg(test)]
 #[path = "../../field.rs"]
 mod field;
+mod generation;
 mod geography;
 mod grid;
 #[path = "../../manifest.rs"]

@@ -71,14 +71,13 @@ impl WorldAtlas<'_> {
     }
     #[export]
     pub fn origin(&self) -> (u16, u16, u32, [u8; 32], u32, u32) {
-        let s = self.0.state.borrow();
         (
-            3,
-            1,
+            4,
+            2,
             self.0.origin.0,
             self.0.origin.1,
             self.0.origin.2,
-            s.grid.seed,
+            0,
         )
     }
 }

@@ -80,7 +80,8 @@ impl Funds {
         assert_eq!(paid.checked_add(refund), Some(order.attached));
         let share = match receipt.0 {
             1 | 23 | 24 => 0,
-            2 | 6 | 7 => paid / 2,
+            2 => (paid - order.locked) / 2, // only the land price is shared
+            6 | 7 => paid / 2,
             _ => {
                 assert_eq!(paid, 0);
                 0

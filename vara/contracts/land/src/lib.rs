@@ -27,6 +27,7 @@ mod map;
 #[path = "../../obligation.rs"]
 pub mod obligation;
 mod operations;
+mod purchase;
 mod resources;
 #[path = "../../rules.rs"]
 pub mod rules;
@@ -59,6 +60,7 @@ fn require_zero_value() {
 }
 #[derive(Default)]
 struct State {
+    purchases: Store<Key, purchase::Purchase>,
     plots: Store<Id, Plot>,
     conflicts: Store<Id, [u8; 32]>,
     sales: u64,

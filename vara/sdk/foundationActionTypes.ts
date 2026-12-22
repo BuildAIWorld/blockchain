@@ -11,12 +11,24 @@ type ResidentAction = Expiring &
         gender: number
         edition?: [number, string]
       }
-    | (Controlled & { kind: 'handover'; action: 7 | 8 | 9 | 10; target: string; ticket: bigint })
+    | (Controlled & {
+        kind: 'handover'
+        action: 7 | 8 | 9 | 10
+        target: string
+        ticket: bigint
+      })
   )
 type PlotAction = Expiring &
   Controlled &
   (
-    | { kind: 'buy'; ids: number[]; priority: number }
+    | {
+        kind: 'buy'
+        ids: number[]
+        priority: number
+        path: number[]
+        revision: bigint
+        fare: bigint
+      }
     | {
         kind: 'harvest'
         id: number

@@ -129,6 +129,7 @@ export function buildPrograms(
     [3, 'ResidentIdentity.ControlOf', 'land/src/trade', 'CONTROL'],
     [5, 'Delivery.Accept', 'world/src/delivery_stock', 'ACCEPT'],
     [2, 'WorldCatalog.TypeAt', 'resident/src/birth', 'TYPE_AT'],
+    [4, 'WorldMobility.Visit', 'land/src/purchase', 'VISIT'],
     [4, 'Placement.Prepare', 'resident/src/birth', 'PREPARE'],
     [4, 'Placement.Decide', 'resident/src/birth', 'DECIDE'],
     [3, 'Access.Authorize', 'action', 'AUTHORIZE'],

@@ -9,3 +9,5 @@ The game build includes placement, signed routes, district activity and explorat
 The disposable `metering` build measures a retained movement lock. The `colocated` comparison also runs title and inventory updates in World. Neither is a supported persistent world.
 
 The [isolated district comparison](../../scripts/README.md#isolated-district-index) uses a separate World build with the `district-index` feature. Run `cargo test --locked --lib --features district-index` alongside the default tests. This changes internal storage and requires a fresh temporary world. The ordinary deployment retains its original layout and code ID.
+
+World records survey inputs and closed rounds for replay. Its v28 WorldMobility.Visit service commits a purchase journey once and returns the arrival to Land. The [service guide](src/README.md) distinguishes ordinary travel, survey registration and purchases.

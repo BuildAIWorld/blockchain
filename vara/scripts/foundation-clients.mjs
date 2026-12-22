@@ -6,16 +6,19 @@ import { chromium } from 'playwright-core'
 import { setTimeout as wait } from 'node:timers/promises'
 import { encodeAddress } from '@polkadot/util-crypto'
 import { connectReader } from '../dist/transactions.js'
-import { openFoundationGame } from '../dist/wallet.js'
+import { formatVara, openFoundationGame } from '../dist/wallet.js'
 import { openFoundation, selector } from '../dist/foundation.js'
 import { measureReads } from './foundation-reads.mjs'
 import { verifyLogin } from './council-chrome.mjs'
 
-const [pin] = JSON.parse(readFileSync('dist/foundation.council.json'))
+const world = JSON.parse(readFileSync('dist/foundation.world.json'))
+const pins = JSON.parse(readFileSync('dist/foundation.council.json'))
+const gameOnly = Object.hasOwn(world, 'game')
+assert.equal(pins.length, gameOnly ? 0 : 1)
+const pin = gameOnly ? world.game : pins[0]
 // A retired game address from 6852d7b, used only as an invalid directory in this test.
 const retired = '0xe6ff509372f66cf779242718e898c456a49448aead50b871b0683262f8f88726'
 async function rejectGamePins() {
-  const world = JSON.parse(readFileSync('dist/foundation.world.json'))
   const open = async (override, genesis = pin.network) => {
     const client = await openFoundationGame({ ...world, ...override }, genesis)
     client.close()
@@ -32,7 +35,7 @@ async function rejectGamePins() {
 const builds = [
   ['web', '.local/foundation', 4177],
   ['council', 'dist-council', 4178],
-]
+].slice(0, gameOnly ? 1 : 2)
 const servers = []
 async function serve([repo, dir, port]) {
   const child = spawn(
@@ -66,7 +69,9 @@ const browser = await chromium.launch({ channel: 'chrome' })
 let page
 try {
   await rejectGamePins()
-  const [web, council] = await Promise.all(builds.map(serve))
+  const live = process.argv[2] === '--running'
+  assert(!live || gameOnly)
+  const [web, council] = live ? ['http://127.0.0.1:4177'] : await Promise.all(builds.map(serve))
   const errors = []
   page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 960 } })
   page.setDefaultTimeout(22000)
@@ -105,26 +110,40 @@ try {
   await page.locator('.world-clock').waitFor()
   await page.locator('.atlas-tools button').first().click()
   const stats = await page.locator('.wild-stats').innerText()
-  assert.match(stats, /DEV v27 · schema/)
+  assert.match(stats, /DEV v28 · schema/)
   console.log('Web', stats)
   const frames = [...webBlocks]
   assert(frames.length > 0)
   const height = Number(stats.match(/schema \d+ · #(\d+)/)[1])
   offline = true
   await page.reload()
-  await page.locator('.wild-error button').waitFor()
+  // The direct reader declares an unavailable endpoint after its 45 s watchdog.
+  await page.locator('.world-status button').waitFor({ timeout: 60000 })
   assert.equal(await page.locator('.birth-review .wild-go').count(), 0)
   offline = false
-  await page.locator('.wild-error button').click()
+  await page.locator('.world-status button').click()
   await page.locator('.origin-trigger').waitFor()
   console.log('Web RPC unavailable and restored')
   // Reconnect an injected DEV account. Reject every transaction after decoding the target.
-  const address = encodeAddress(pin.root.charter.founder)
+  // A fresh unchartered DEV game has no governance seat. Use Alice's public account.
+  const address = encodeAddress(
+    gameOnly
+      ? '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d'
+      : pin.root.charter.founder,
+  )
   const signed = []
   await page.exposeFunction('walletPreview', (data) => signed.push(data))
   await page.addInitScript(
     ({ web, address, genesis }) => {
       if (location.origin !== web) return
+      // Verify the copied text without touching the system clipboard.
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (value) => {
+            window.copiedAddress = value
+          },
+        },
+      })
       sessionStorage.setItem(
         'myaiworld.direct.wallet',
         JSON.stringify({ provider: 'fixture', address, genesis }),
@@ -147,6 +166,31 @@ try {
   )
   await page.reload()
   await page.locator('[data-stage="newcomer"]').waitFor()
+  const display = encodeAddress(address, 137)
+  assert.match(await page.locator('button.wallet').innerText(), /钱包已连接/)
+  await page.locator('button.wallet').click()
+  const copy = page.locator('.current-wallet .copy-value button')
+  assert.equal(await copy.getAttribute('title'), display)
+  await copy.click()
+  assert.equal(await page.evaluate(() => window.copiedAddress), display)
+  const account = await connectReader(
+    { genesis: pin.network, network: 'vara', address },
+    pin.root.address,
+  )
+  try {
+    const funds = await account.registry.api.derive.balances.all(address)
+    const expected = formatVara(funds.availableBalance.toBigInt())
+    const balance = page.locator('.resident-dialog .native-balance .amount strong')
+    await balance.filter({ hasText: /[0-9]/ }).waitFor()
+    assert.equal((await balance.textContent()).replaceAll(',', ''), expected)
+    assert.equal(await page.locator('.resident-services').count(), 0)
+    assert.doesNotMatch(await page.locator('.resident-dialog').innerText(), /工坊|治理|质押/)
+    assert.equal(signed.length, 0)
+    console.log('Unregistered wallet balance matches native available funds')
+  } finally {
+    account.close()
+  }
+  await page.locator('.resident-dialog button.close').click()
   const choose = page.locator('.journey-choices .wild-go')
   await choose.click()
   if (!(await page.locator('dialog.birth').isVisible())) await choose.click()
@@ -157,6 +201,7 @@ try {
   await page.waitForFunction(() => !!document.querySelector('.birth fieldset [role=alert]'))
   assert.equal(signed.length, 1)
   assert.equal(signed[0].genesisHash, pin.network)
+  assert.equal(encodeAddress(signed[0].address, 137), display)
   const game = await connectReader({ genesis: pin.network, network: 'vara' }, pin.root.address)
   try {
     const call = game.registry.api.registry.createType('Call', signed[0].method)
@@ -168,6 +213,17 @@ try {
   } finally {
     game.close()
   }
+  if (!gameOnly) await checkCouncil(council, frames, height, stats)
+  assert.deepEqual(errors, [])
+} catch (error) {
+  console.error((await page?.locator('body').innerText())?.slice(-1250))
+  throw error
+} finally {
+  for (const child of servers) child.kill()
+  await browser.close()
+}
+
+async function checkCouncil(council, frames, height, stats) {
   await page.goto(council + '/#/project')
   await page.locator('.indicators strong').first().waitFor()
   const hash = await page.locator('.finality code').getAttribute('title')
@@ -260,11 +316,4 @@ try {
   } finally {
     reader.close()
   }
-  assert.deepEqual(errors, [])
-} catch (error) {
-  console.error((await page?.locator('body').innerText())?.slice(-1250))
-  throw error
-} finally {
-  for (const child of servers) child.kill()
-  await browser.close()
 }

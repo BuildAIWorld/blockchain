@@ -180,6 +180,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
     case 'expire':
       check(a.round === round)
       return tx(4, client.target(4, 'Rounds.Expire', encode('(u128,u32)', [a.nonce, round])))
+    case 'buy':
     case 'travel':
     case 'say': {
       const pos = (await s.read(
@@ -223,15 +224,16 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
         )
       }
       const { start, steps, packed } = encodeRoute(a.path)
-      const n = a.targets.length
+      const n = a.kind === 'buy' ? a.ids.length : a.targets.length
       check(
         pos[0] === start &&
           steps <= 256 &&
           (steps || n) &&
-          n <= 10 &&
-          a.targets.every(valid) &&
-          new Set(a.targets).size === n &&
-          (!n || round === a.round),
+          (a.kind === 'buy' ||
+            (n <= 10 &&
+              a.targets.every(valid) &&
+              new Set(a.targets).size === n &&
+              (!n || round === a.round))),
       )
       const route = [steps, Array.from(packed)]
       const price = steps
@@ -243,6 +245,63 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
           )) as [number, string] | null)
         : [start, 0]
       check(price && price[0] === a.path.at(-1) && BigInt(price[1]!) === a.fare)
+      if (a.kind === 'buy') {
+        check(
+          a.ids.length > 0 &&
+            a.ids.length <= 4 &&
+            a.ids.every((id) => valid(id) && a.path.includes(id)) &&
+            a.ids.includes(a.path.at(-1)!) &&
+            new Set(a.ids).size === a.ids.length &&
+            valid(a.priority) &&
+            a.priority < 2 ** a.ids.length,
+        )
+        for (const [i, id] of a.ids.entries()) {
+          const encoded = encode('u64', id)
+          const [title, rows] = await Promise.all([
+            s.read(
+              5,
+              'Estate.Title',
+              'Option<(i8,u8,u64,u64,u64,u8,u64,u64,u64)>',
+              encoded,
+            ) as Promise<number[] | null>,
+            s.read(
+              4,
+              'GeographyView.Page',
+              'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>',
+              encoded,
+            ) as Promise<[number, number, boolean, number, number][]>,
+          ])
+          const cell = rows[0]
+          check(
+            title?.[1] === 1 &&
+              cell?.[0] === id &&
+              cell[2] &&
+              (now >= cell[4] || cell[1] === token) &&
+              Number(now < cell[4]) === ((a.priority >> i) & 1),
+          )
+        }
+        return tx(
+          5,
+          client.target(
+            5,
+            'Operations.Buy',
+            encode(
+              '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))',
+              [
+                a.nonce,
+                token,
+                a.ids,
+                expected,
+                a.until,
+                a.priority,
+                scope,
+                [[start, a.revision], route, a.fare],
+              ],
+            ),
+          ),
+          BigInt(a.ids.length) * unit + a.fare,
+        )
+      }
       const params =
         encode('(u128,u64,(u64,u64))', [a.nonce, token, [start, a.revision]]) +
         (steps ? encode('(u16,Vec<u8>)', route) : '') +
@@ -262,32 +321,6 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
         a.fare + BigInt(n) * (unit / 100n),
       )
     }
-    case 'buy':
-      check(
-        a.ids.length > 0 &&
-          a.ids.length <= 4 &&
-          a.ids.every(valid) &&
-          new Set(a.ids).size === a.ids.length &&
-          valid(a.priority) &&
-          a.priority < 2 ** a.ids.length,
-      )
-      return tx(
-        5,
-        client.target(
-          5,
-          'Operations.Buy',
-          encode('(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32))', [
-            a.nonce,
-            token,
-            a.ids,
-            expected,
-            a.until,
-            a.priority,
-            scope,
-          ]),
-        ),
-        BigInt(a.ids.length) * unit,
-      )
     case 'harvest':
       check(
         valid(a.id) &&

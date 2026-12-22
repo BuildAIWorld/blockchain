@@ -54,6 +54,8 @@ The standalone client connects to Gear through [the SDK](sdk/README.md#direct-ga
 
 ## Local foundation clients
 
-With the offline Rust toolchain and Gear installed, run `npm run foundation:dev` on a stopped local node. This command can create a project proxy and send development transactions. It builds ordinary programs, verifies ten code IDs and headers, deploys or reuses the same commitment, and emits local browser bundles. For existing public pins, `npm run foundation:browser` rebuilds only the SDK. Start the persistent local node with `npm run node`.
+With the offline Rust toolchain and Gear installed, run `npm run foundation:dev` using the local DEV node. This command can create a project proxy and send development transactions. It verifies ten code IDs and headers, then selects only WorldRegistry, Environment, Catalog, Resident, World, Land and Message for deployment. New worlds have no charter or Council pin. Governance, VotingBond and Workshop remain available for isolated tests. For existing public pins, `npm run foundation:browser` rebuilds only the SDK. Start the persistent local node with `npm run node`.
 
-The [browser verification](scripts/README.md#foundation-clients) uses explicitly selected builds of Web and Council. Neither public deployment nor historical state import is supported.
+The [browser verification](scripts/README.md#foundation-clients) checks Web and includes Council only for an existing ten-program world. Neither public deployment nor historical state import is supported.
+
+Deployment and ABI 28 use the seven game roles, surface 4 and schema 1. Generate the browser distribution against the same fresh installation. The [survey and purchase checks](scripts/README.md#survey-and-purchase-checks) use an isolated world for signed workloads.

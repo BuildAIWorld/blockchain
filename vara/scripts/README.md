@@ -94,7 +94,7 @@ Each announcement requires 30 native blocks. These scripts never accept a remote
 
 After `npm run build` in vara, run `node scripts/social-build.mjs`. The script tests the feature and compares the existing and additional service headers, then builds the isolated social profile. For this crate only it uses RUSTC_BOOTSTRAP with location and Debug details disabled to fit the DEV upload limit. Binaryen compresses the artifact. A byte-code ID mismatch stops the build. The resulting world_genesis.opt.wasm stays in the social target. Ordinary release artifacts remain under the release target. The script also builds the separate Message release, checks its code ID and compares its Presence request to the Genesis interface.
 
-The workspace's `preview:direct` uses [project-node.mjs](project-node.mjs) on 127.0.0.1:19945 and runs [genesis.mjs](genesis.mjs) with `--direct` inside its temporary copy. Set MAW_DIRECT_ALT=1 for the isolated 19946 port. Deployment adds Message after the registry, world and birth programs and verifies its code and world binding before writing its address to the temporary game endpoint. The developer keys and temporary deployment path are local only.
+The hub's `preview:direct` uses the existing seven-program DEV installation at 127.0.0.1:9944. It regenerates the browser SDK, bundles matching local dependencies and serves the game at 4177. Stopping the preview leaves the node running. The social build above is an isolated legacy fixture.
 
 The workspace's `build:direct` accepts one trusted JSON file for an existing testnet world. [static-game.mjs](static-game.mjs) accepts exactly these public fields.
 
@@ -107,7 +107,7 @@ The workspace's `build:direct` accepts one trusted JSON file for an existing tes
 
 Use only a reviewed deployment with the same registry and birth code as foundations.json, the pinned social ledger and Message program and no optional charter. The script generates a typed pin set inside a disposable copy. Before building, it uses the browser SDK to observe two increasing finalized heights with distinct hashes. The game reader must advance and return an active world, resident data and a Message page at one snapshot. A disconnected or stalled subscription fails verification. The whole check has a 60-second deadline. Never put keys or tokens in this file. The script cannot deploy or fund a testnet world.
 
-For an explicit two-resident DEV fixture run `MAW_DIRECT_DEMO=1 npm run preview:direct` in the hub. [message-check.mjs](message-check.mjs) runs inside the temporary copy on an empty development world only. It funds two public development accounts with local test tokens, checks the birth and message transaction destinations and verifies signed lines against the block timestamp, plot, serial, epoch and revision. It prints the plot coordinates for a browser check. A normal preview leaves the world empty.
+[message-check.mjs](message-check.mjs) belongs to the isolated two-resident legacy fixture. The current hub preview rejects MAW_DIRECT_DEMO and MAW_DIRECT_ALT. It never adds demo signers or funds wallets.
 
 ## Isolated cross-program recovery
 
@@ -145,11 +145,11 @@ node scripts/commute-report.mjs /tmp/social-move.log /tmp/world-move.log
 
 ## Foundation clients
 
-[Local deployment](foundation-dev.mjs) checks the first block, world origin, project authority and code set. A private local journal identifies a run. Only the public world pin and Council configuration go into the [browser artifacts](foundation-browser.mjs). The node must match the first block and genesis hash.
+[Local deployment](foundation-dev.mjs) checks the first block, world origin, project authority and code set. A private local journal identifies a run. For persistent games, [deployment](foundation-deploy.mjs) enforces roles 0 through 6 and no charter. The [browser build](foundation-browser.mjs) reads the game pin from `foundation.world.json` and expects an empty Council list. Existing ten-program worlds still require their matching Council pin. A missing program cannot switch the build to a smaller deployment. The node must match the first block and genesis hash.
 
 1. From vara run `npm run foundation:dev` and then `npm run node`. For already verified pins, rebuild with `npm run foundation:browser`.
-2. From Web run `MAW_FOUNDATION=1 npm run build:static`. From Council run `MAW_FOUNDATION=1 npm run build:council`.
-3. From vara run `node scripts/foundation-clients.mjs`. Chrome and free ports 4177 and 4178 are required. This serves the two build outputs locally, checks the same finalized hash, simulates an RPC interruption and refuses browser transactions. The injected Council signer signs only the test login challenge. Use a fresh candidate with an unregistered DEV founder.
+2. From Web run `npm run build:static`. For a world with a charter, also run `npm run build:council` from Council.
+3. From vara run `node scripts/foundation-clients.mjs`. Use Chrome and free port 4177. The test checks the Vara address in the header and clipboard with an injected generic address, compares the pre-birth wallet panel with native available funds, checks that workshop and governance controls are absent, simulates an RPC interruption and refuses browser transactions. Use an unregistered DEV Alice account. With a charter, leave 4178 free for the same-block Council checks. The injected Council signer signs only the test login challenge.
 4. `node scripts/foundation-wallet-check.mjs` runs signed actions on its own temporary node. [The Council session](foundation-session.mjs) uses a test account, checks the proposed destination and reconciles inclusion with the business result. The isolated run never publishes its pins to the browser build.
 
 [Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. Compare detail after map loading with a fresh snapshot of the same hash. Both must give identical weather and terrain. Report any change in requests and bytes separately from the equality check. These figures exclude installation, connection setup and full browser traffic.
@@ -263,3 +263,9 @@ node scripts/foundation-game.mjs
 ```
 
 [The ten-program fixture](foundation-interleave.mjs) uses disposable signers for 33 residents, duplicate cursors, concurrent moves, handover and a deliberately restricted travel request. It restarts the same temporary database, reopens two finalized frames, closes the request twice after expiry and moves again. [Offline verification](interleave-report.mjs) checks the committed addresses, decoded inputs, replies, histories, locks, orders, payment events and recovered credit. A different interruption point requires investigation. Inclusion alone cannot prove the expected state. [The seven-program fixture](foundation-game.mjs) checks the unchartered static game with the same SDK after handover. It must not expose staking or workshop actions.
+
+## Survey and purchase checks
+
+Run from vara after building the SDK. [Survey](foundation-survey.mjs) starts a disposable local node and deploys seven game programs. Four public DEV signers open a strip, submit twelve 30-cell rounds and contest two targets in a full 32-entry round. Do not point this fixture at a shared world. The [replay helper](foundation-replay.mjs) exports replay(client, replayReveals). Supply an openFoundation client while the world is running and the matching game-core replayReveals export. It checks draws, winners, immutable surfaces, deliveries and accounts at a finalized hash.
+
+Use [fault recovery](#fault-recovery) for a separate interrupted order. Run `npm run foundation:clients -- --running` against the hub preview at 4177 and matching DEV at 9944 for browser reconnection, balance and refusal checks. This mode leaves both running.

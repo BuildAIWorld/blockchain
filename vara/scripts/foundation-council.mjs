@@ -90,7 +90,7 @@ export async function council(s) {
       'Birth.Apply',
       encode('(u128,u64,Text,u32,u8,u32,u32,(u32,u32),Option<(u32,H256)>)', [
         1,
-        c + 1,
+        c,
         'Maker',
         24,
         0,
@@ -114,7 +114,7 @@ export async function council(s) {
     call(
       5,
       'Operations.Buy',
-      encode('(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32))', [
+      encode('(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))', [
         3,
         1,
         [c],
@@ -122,9 +122,10 @@ export async function council(s) {
         await end(),
         0,
         scope,
+        [[c, 0], [0, []], 0],
       ]),
       unit,
-      55000000000,
+      85000000000,
     ),
     call(7, 'Governance.EnrollVoter', one + one, 0, 50000000000),
   ])
@@ -186,7 +187,13 @@ export async function council(s) {
   assert.equal((await read(7, 'Governance.Latest', 'Option<(u64,H256)>', '', 2))[0], 2)
   assert.deepEqual((await grant()).slice(1, 3), [0, 1])
   assert.deepEqual(await item(), [address(5), 1, 1])
-  record({ kind: 'checked', voter, locked, item: await item(), grant: await grant() })
+  record({
+    kind: 'checked',
+    voter,
+    locked,
+    item: await item(),
+    grant: await grant(),
+  })
 }
 if (import.meta.main) {
   const programs = buildPrograms()

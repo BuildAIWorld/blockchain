@@ -1,6 +1,9 @@
 // Selected explicitly by a standalone DEV build. Never resolve an older address.
 import { openFoundationGame, connectWallet } from './wallet.js'
 import { watchFinality, network } from './direct.js'
+import { connectReader } from './transactions.js'
+import { varaAddress } from './identity.js'
+import { amount } from './registry.js'
 import type { PlayerSession, NetworkStatus } from '@myaiworld/protocol'
 declare const __foundationWorld: { registry: string; world: string; first: string }
 function configuration() {
@@ -28,7 +31,29 @@ async function unavailable(): Promise<never> {
 export const varaWallet: import('@myaiworld/protocol').WalletAdapter = {
   names: () => Object.keys(window.injectedWeb3 ?? {}),
   connect: connectWallet,
-  atlas: unavailable,
+  // The shared reader also serves the wallet panel before a resident is born.
+  async atlas(genesis, address) {
+    if (!address) throw Error('ACCOUNT_REQUIRED')
+    const pin = configuration()
+    const account = varaAddress(address)
+    const reader = await connectReader({ network: 'vara', genesis, address: account }, pin.registry)
+    const { api } = reader.registry
+    try {
+      if ((await api.rpc.chain.getBlockHash(1)).toHex() !== pin.first) throw Error('DEV_CHAIN')
+      return {
+        close: reader.close,
+        countries: unavailable,
+        snapshot: unavailable,
+        async availableBalance() {
+          const funds = await api.derive.balances.all(account)
+          return amount(funds.availableBalance.toBigInt())
+        },
+      }
+    } catch (error) {
+      reader.close()
+      throw error
+    }
+  },
   land: unavailable,
   passports: unavailable,
 }

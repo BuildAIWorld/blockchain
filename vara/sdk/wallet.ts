@@ -47,21 +47,32 @@ export async function connectWallet(
   if (!signer?.signPayload || (!transactionOnly && !expectedAddress && !signer.signRaw))
     throw Error('SIGNING_UNAVAILABLE')
   // Restored sessions may reconnect through a different SS58 display prefix.
-  const decode = expectedAddress ? (await import('@polkadot/util-crypto')).decodeAddress : undefined
-  const expected = decode && expectedAddress ? decode(expectedAddress) : undefined
-  function matches(address: string) {
-    if (!decode || !expected) return true
-    try {
-      const key = decode(address)
-      return key.length === expected.length && expected.every((byte, i) => byte === key[i])
-    } catch {
-      return false
+  const { varaAddress } = await import('./identity.js')
+  const expected = expectedAddress ? varaAddress(expectedAddress) : undefined
+  const originals = new Map<string, WalletAccount>()
+  function compatible(list: WalletAccount[]) {
+    originals.clear()
+    const rows: WalletAccount[] = []
+    for (const account of list) {
+      if (!account.address || (account.genesisHash && account.genesisHash !== genesis)) continue
+      let address: string
+      try {
+        address = varaAddress(account.address)
+      } catch {
+        // A multi-chain extension can also expose non-AccountId32 entries.
+        continue
+      }
+      if (expected && expected !== address) continue
+      if (!transactionOnly) {
+        rows.push(account)
+        continue
+      }
+      if (originals.has(address)) continue
+      originals.set(address, { ...account })
+      rows.push({ ...account, address })
     }
+    return rows
   }
-  const compatible = (list: WalletAccount[]) =>
-    list.filter(
-      (a) => a.address && (!a.genesisHash || a.genesisHash === genesis) && matches(a.address),
-    )
   const connection: WalletConnection = {
     accounts: compatible(await accounts.get()),
     subscribe: accounts.subscribe
@@ -69,6 +80,11 @@ export async function connectWallet(
       : undefined,
     async sign(address, message) {
       if (!signer?.signRaw) throw Error('SIGNING_UNAVAILABLE')
+      if (transactionOnly) {
+        const account = originals.get(varaAddress(address))
+        if (!account) throw Error('WALLET_MISMATCH')
+        address = account.address
+      }
       const data =
         '0x' +
         Array.from(new TextEncoder().encode(message), (b) => b.toString(16).padStart(2, '0')).join(
@@ -78,7 +94,11 @@ export async function connectWallet(
       return signature
     },
   }
-  if (signer) signers.set(connection, signer)
+  if (transactionOnly) {
+    const { injectedAccounts } = await import('./transactions.js')
+    injectedAccounts.set(connection, originals)
+  }
+  signers.set(connection, signer)
   return connection
 }
 

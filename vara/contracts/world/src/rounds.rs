@@ -43,9 +43,13 @@ impl Geography {
     }
 }
 pub fn schedule(round: u32, window: u32) {
+    post(round, window, "Sample", 10_000_000_000);
+    post(round, window + 2, "Settle", 110_000_000_000);
+}
+fn post(round: u32, window: u32, method: &str, gas: u64) {
     let entry = Rounds::METHODS
         .iter()
-        .find(|m| m.name == "Settle")
+        .find(|m| m.name == method)
         .unwrap()
         .entry_id;
     let mut data = SailsMessageHeader::v1(World::SERVICES[9].1.interface_id(), entry, 0)
@@ -53,8 +57,7 @@ pub fn schedule(round: u32, window: u32) {
         .to_vec();
     round.encode_to(&mut data);
     // Reserve for eight settlement callbacks, including conflict releases.
-    msg::send_bytes_with_gas_delayed(exec::program_id(), data, 95_000_000_000, 0, window)
-        .expect("schedule");
+    msg::send_bytes_with_gas_delayed(exec::program_id(), data, gas, 0, window).expect("schedule");
 }
 pub struct Rounds<'a>(pub &'a World);
 #[service]
@@ -99,36 +102,62 @@ impl Rounds<'_> {
         (r.id, r.window, s.rules.pending(now))
     }
     #[export]
+    pub fn inputs(
+        &self,
+        round: u32,
+    ) -> (
+        u32,
+        [u8; 32],
+        Option<(u32, u32, [u8; 32])>,
+        Option<(u32, u32, [u8; 32])>,
+    ) {
+        let s = self.0.state.borrow();
+        s.samples
+            .get(&round)
+            .map(|a| (a.activity.len() as u32, a.digest, a.first, a.last))
+            .unwrap_or_default()
+    }
+    #[export]
+    pub fn activity(&self, round: u32, start: u32) -> Vec<(MessageId, u32, u64, u64, u64, u128)> {
+        let s = self.0.state.borrow();
+        s.samples
+            .get(&round)
+            .map(|a| {
+                a.activity
+                    .iter()
+                    .skip(start as usize)
+                    .take(32)
+                    .copied()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    #[export]
+    pub fn sample(&mut self, round: u32) {
+        assert!(msg::source() == exec::program_id());
+        require_zero_value();
+        let mut s = self.0.state.borrow_mut();
+        let Some(row) = take_sample(&s, &self.0.binding, round, 0) else {
+            return;
+        };
+        s.samples.entry(round).or_default().first.get_or_insert(row);
+    }
+    #[export]
     pub fn settle(&mut self, round: u32) {
         assert!(msg::source() == exec::program_id());
         require_zero_value();
         let mut s = self.0.state.borrow_mut();
-        let now = exec::block_height();
-        if s.round != round
-            || s.deadline == 0
-            || now < s.deadline
-            || now >= s.deadline + s.round_rules().window
-        {
-            return;
-        }
-        // DEV native draw, version 1. No second draw or fallback on
-        // failure. The runtime's source height is NOT the Gear deadline.
-        let subject = Blake2s256::digest(
-            (
-                b"MAW/survey/v1",
-                self.0.binding.manifest.identity(),
-                round,
-                s.deadline,
-                s.round_version,
-            )
-                .encode(),
-        );
-        let Ok((seed, h)) = exec::random(subject.into()) else {
+        let Some(row @ (now, h, _)) = take_sample(&s, &self.0.binding, round, 2) else {
             return;
         };
-        if seed == [0; 32] {
+        let end = s.deadline;
+        let Some(seed) = s
+            .samples
+            .get_mut(&round)
+            .and_then(|r| r.finish(round, end, row))
+        else {
             return;
-        }
+        };
         let keys: Vec<_> = s.registrations.values().copied().collect();
         s.settle(seed, h, now);
         #[cfg(not(feature = "colocated"))]
@@ -173,4 +202,24 @@ impl Rounds<'_> {
         );
         ok
     }
+}
+
+fn take_sample(s: &Geography, b: &Binding, round: u32, offset: u32) -> Option<sampling::Sample> {
+    let now = exec::block_height();
+    if s.round != round || s.deadline == 0 || now != s.deadline + offset {
+        return None;
+    }
+    let subject = Blake2s256::digest(
+        (
+            b"MAW/survey/v2",
+            b.manifest.identity(),
+            round,
+            s.deadline,
+            s.round_version,
+            offset,
+        )
+            .encode(),
+    );
+    let (seed, height) = exec::random(subject.into()).ok()?;
+    (seed != [0; 32]).then_some((now, height, seed))
 }

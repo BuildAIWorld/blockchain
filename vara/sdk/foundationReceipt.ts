@@ -1,3 +1,4 @@
+import { hexToU8a } from '@polkadot/util'
 import { reconcilePayment } from './assets.js'
 import type { Connection, Snapshot } from './foundation.js'
 type Id = number | string
@@ -47,6 +48,43 @@ async function business(s: Snapshot, role: 3 | 4 | 5, key: string) {
   )) as Receipt | null
   return receipt
 }
+async function purchaseResult(
+  s: Snapshot,
+  key: string,
+  terms: Terms | null,
+  receipt: Receipt | null,
+  order: Order | null,
+) {
+  if (receipt?.[0] !== 2 || !terms?.[4].length || !order || receipt[1] === 1) return
+  const result = (await s.read(
+    5,
+    'Operations.PurchaseResult',
+    'Option<((bool,u64,u64,u32),Vec<u8>)>',
+    key,
+  )) as [[boolean, number, number, number], string | number[]] | null
+  if (!result) throw Error('MISSING_PURCHASE')
+  const [[arrived, end, revision, block], raw] = result
+  const reasons = typeof raw === 'string' ? Array.from(hexToU8a(raw)) : raw
+  const unit = BigInt(terms[3])
+  const fare = arrived ? BigInt(order[2]) - unit * BigInt(terms[4].length) : 0n
+  const cells = terms[4].map((target, i) => ({
+    id: Number(target),
+    reason: reasons[i]!,
+  }))
+  const won = cells.filter((c) => c.reason === 0).map((c) => c.id)
+  if (
+    reasons.length !== cells.length ||
+    reasons.some((r) => r > 7 || (!arrived && r !== 1)) ||
+    won.length !== receipt[3].length ||
+    won.some((id, i) => id !== Number(receipt[3][i])) ||
+    (arrived && !terms[4].includes(end)) ||
+    fare < 0n ||
+    BigInt(receipt[4]) !== fare + unit * BigInt(won.length) ||
+    BigInt(receipt[5]) + BigInt(receipt[4]) !== BigInt(order[2])
+  )
+    throw Error('PURCHASE_TERMS')
+  return { arrived, end, revision, block, fare, cells, unit }
+}
 export async function gameReceipt(s: Snapshot, role: 3 | 4 | 5, nonce: bigint, payer = s.owner) {
   const key = orderKey(s, payer, nonce)
   const [{ order, terms }, receipt, outstanding] = await Promise.all([
@@ -71,7 +109,20 @@ export async function gameReceipt(s: Snapshot, role: 3 | 4 | 5, nonce: bigint, p
       attempts,
       sent,
     })) ?? []
-  return { at: s.at, world: s.world, role, payer, nonce, receipt, pending, order, terms, payments }
+  const purchase = role === 5 ? await purchaseResult(s, key, terms, receipt, order) : undefined
+  return {
+    at: s.at,
+    world: s.world,
+    role,
+    payer,
+    nonce,
+    receipt,
+    pending,
+    order,
+    terms,
+    payments,
+    purchase,
+  }
 }
 
 // A payer and nonce can appear in multiple ledgers. Never choose the first ledger on collision.
@@ -133,5 +184,6 @@ export async function orderAt(
       priorityMask,
     },
     !refused,
+    row.role === 5 ? await purchaseResult(s, key, row.terms, receipt, row.order) : undefined,
   )
 }

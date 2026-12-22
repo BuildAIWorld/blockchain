@@ -28,8 +28,8 @@ function sequence(id: number) {
 export function verifyCouncil(reg: Registry, pin: Pin, client: Foundation) {
   const { root } = pin
   valid(
-    pin.deployment === 27 &&
-      pin.abi === 27 &&
+    pin.deployment === 28 &&
+      pin.abi === 28 &&
       pin.network === VARA_LOCAL &&
       root.address === client.registry &&
       root.origin === client.world &&

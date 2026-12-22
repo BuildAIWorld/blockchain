@@ -122,7 +122,7 @@ pub struct WorldMobility<'a>(pub(crate) &'a World);
 impl WorldMobility<'_> {
     #[export]
     pub fn travel_manifest(&self) -> (u16, u16, u8, u16, u128, [u8; 9]) {
-        (3, FARE_VERSION, FOOT, MAX_STEPS, BASE, WEIGHTS)
+        (4, FARE_VERSION, FOOT, MAX_STEPS, BASE, WEIGHTS)
     }
     #[export]
     pub fn travel_totals(&self) -> (u128, u128) {
@@ -154,6 +154,9 @@ impl WorldMobility<'_> {
     )> {
         let s = self.0.state.borrow();
         let key = *s.travel.residents.get(&token)?.journeys.get(seq)?;
+        if let Some(j) = s.visits.journeys.get(&(token, seq)) {
+            return Some(j.clone());
+        }
         let order = s.funds.orders.get(&key)?;
         let t = order.trip.as_ref()?;
         Some((
@@ -167,6 +170,26 @@ impl WorldMobility<'_> {
             t.fare,
             t.round,
         ))
+    }
+    #[export]
+    pub fn visit(
+        &mut self,
+        source: MessageId,
+        key: (ActorId, u128),
+        token: u64,
+        origin: (u64, u64),
+        route: (u16, Vec<u8>),
+        quote: (u64, u32, u16, u8, u32),
+        ids: Vec<u64>,
+        fare: u128,
+    ) -> (bool, u64, u64, u32) {
+        require_zero_value();
+        let b = &self.0.binding;
+        assert!(b.active() && b.manifest.matches(manifest::LAND, msg::source()));
+        self.0.state.borrow_mut().visit(
+            (source, key, token, origin, route, quote, ids, fare),
+            exec::block_height(),
+        )
     }
     #[export(route = "Move")]
     pub async fn move_resident(

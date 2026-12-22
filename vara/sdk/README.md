@@ -6,6 +6,10 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 [Vara](../README.md) · [Contributor instructions](../../AGENTS.md)
 
+## Direct wallet addresses
+
+[connectWallet](wallet.ts) uses the selected provider in `window.injectedWeb3`. In transaction-only mode, it presents one Vara SS58 address (prefix 137) per valid AccountId32 from that provider. Restoring a tab and account updates accept other SS58 prefixes for the same key. [Transaction selection](transactions.ts) checks the owner and uses the original injected address for that account. Removing a key invalidates signing. Network-specific accounts still have to match the selected genesis. An address alone cannot identify a network or its balance.
+
 ## Resident travel
 
 For deployment 23, `openWilderness` verifies registry and survey manifests. A snapshot includes the finalized hash `at`, program, deployment, separate purchase and survey limits, birthplace in `person.tile` and current `position`. Use `surface(at, id)` only on revealed plots. Pass an ordered path, fare in base units and optional targets to `quoteTravel(snapshot, path, fare, targets)`. The SDK compares the contract quote and checks identity, location revision, rules and expiry before submission. The ordinary `quote('explore', …)` remains for legacy deployments.
@@ -57,3 +61,9 @@ Local weather reuses Land stock from the last fully validated map page on the sa
 For a combined move, a rejected receipt with a positive fare confirms arrival only. With a zero fare it means the entire move was refused. [Order reconciliation](foundationReceipt.ts) checks the latter against the original attachment, empty journey terms and refund recipient. A payer and nonce search checks every ledger for orders and terms before reading the unique matching receipt. Use `gameReceipt` with a specific ledger for outstanding requests.
 
 The [static game adapter](foundationGame.ts) accepts six committed base programs plus Message in an unchartered world, or the complete ten-program deployment. The directory must verify every selected peer first. An absent charter yields no staking or manufacturing actions. Missing committed programs, incomplete charter configurations and a missing Message program fail closed. The combined browser build still requires the complete local Council pin.
+
+In the [foundation wallet](foundationWallet.ts), `varaWallet.atlas(genesis, address)` exposes only the native balance reader. It checks the DEV chain and first block. Call `availableBalance()` for the exact decimal TVARA available to the selected wallet, including before birth. Call `close()` on account change or dismissal. Country lists, country snapshots, land and passport clients remain unavailable.
+
+## Survey and purchase APIs
+
+Deployment 28 uses surveyEvidence for the two samples, ordered activity and closed-round inputs. Request only revealed WorldSurface data. Purchase quotes bind the finalized start, revision, path, targets, priority mask, amount and controller. Use the purchase field on the original receipt for arrival, fare, unit price and per-cell reasons. A missing reply after authorization can use resumePurchase with the same nonce and no new deposit. Keep the original wallet and distinguish refund credit from a pending transfer.

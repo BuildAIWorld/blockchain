@@ -209,7 +209,10 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
     owner,
     world: snap.world,
     peers,
-    target: (r: number, _k: string, payload: string) => ({ program: peers[r], payload }),
+    target: (r: number, _k: string, payload: string) => ({
+      program: peers[r],
+      payload,
+    }),
   } as unknown as Foundation
   const say = {
     kind: 'say' as const,
@@ -301,7 +304,12 @@ test('a static game accepts a complete charter or an explicitly unchartered seve
   const open = (n: number, missing?: number) => {
     const [spec, world, peers] = fixture(n)
     if (missing !== undefined) peers[missing] = zero
-    const client = { world, peers, charter: spec[4], owner: zero } as unknown as Foundation
+    const client = {
+      world,
+      peers,
+      charter: spec[4],
+      owner: zero,
+    } as unknown as Foundation
     return gameClient(client, { owner: zero } as Connection, undefined, new WeakMap())
   }
   for (const n of [7, 10]) {
@@ -319,7 +327,10 @@ test('browser frames expire without substituting a newer finalized block', async
     peers,
     owner: zero,
     encode: () => '',
-    snapshot: async () => ({ at: blake2AsHex(String(next++)), read: async () => [] }),
+    snapshot: async () => ({
+      at: blake2AsHex(String(next++)),
+      read: async () => [],
+    }),
   } as unknown as Foundation
   const cache = frames(client)
   const first = await cache.next()
@@ -386,4 +397,58 @@ test('a refused trip has no fare or arrival and refunds its original payer in fu
   const partial = await lookup()
   assert.equal(partial?.business.paid, 8n)
   assert.equal(partial?.business.refund, 12n)
+})
+
+test('a purchase only shares the price of successful cells and binds the refund to the payer', async () => {
+  const [, world, peers] = fixture(7)
+  const payer = peers[1]!
+  const rows: Record<string, unknown> = {
+    'Settlement.Order': [
+      world,
+      7,
+      33,
+      [world, 11],
+      13,
+      [
+        [1, peers[0], 10, 0, null],
+        [2, payer, 10, 0, null],
+      ],
+    ],
+    'Settlement.OrderTerms': [1, 100, 1, 10, [11, 12, 13], 7, 100, peers[0], 0],
+    'Settlement.Receipt': [2, 2, 0, [11, 13], 23, 10, 1],
+    'Operations.PurchaseResult': [[true, 13, 4, 11], '0x000300'],
+  }
+  const snap = {
+    peers,
+    encode: () => '',
+    read: async (role: number, key: string) => (role === 5 ? rows[key] : null),
+  } as unknown as Snapshot
+  const read = () => orderAt({} as Connection, snap, payer, '4')
+  assert.equal((await read())?.business.paid, 23n)
+  for (const result of [
+    [[false, 0, 0, 11], '0x000300'],
+    [[true, 11, 4, 11], '0x000003'],
+    [[true, 14, 4, 11], '0x000300'],
+    null,
+  ]) {
+    rows['Operations.PurchaseResult'] = result
+    await assert.rejects(read(), /PURCHASE/)
+  }
+})
+
+import { paymentAt } from '../sdk/foundationMap.js'
+test('an interrupted purchase before authorization exposes the original close height, never a result', async () => {
+  const [, world, peers] = fixture(7)
+  const snap = {
+    peers,
+    owner: peers[1],
+    encode: () => '',
+    read: async (role: number, key: string) =>
+      role === 5 && key === 'Recovery.Outstanding' ? [world, [2, 1, 1, 1, 415, 10], world] : null,
+  } as unknown as Snapshot
+  const result = await paymentAt(snap, { role: 5, nonce: 4n })
+  assert.equal(result?.releaseAt, 415)
+  assert.equal(result?.state, 1)
+  assert.equal(result?.purchase, undefined)
+  assert.equal(result?.paid, '0')
 })

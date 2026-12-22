@@ -2,6 +2,8 @@ use crate::*;
 #[derive(Clone, Debug, PartialEq, Encode)]
 #[codec(crate=scale_codec)]
 pub struct Plot {
+    pub(crate) surface: terrain::Surface,
+    pub habitat: (u8, u8, i16), // connected river edges, tree family, moisture
     #[cfg(feature = "colocated")]
     pub owner: u64,
     #[cfg(feature = "colocated")]
@@ -20,6 +22,8 @@ pub struct Plot {
     pub round: u32,
 }
 pub struct Geography {
+    #[cfg(feature = "colocated")]
+    pub purchases: Store<Key, purchase::Purchase>,
     #[cfg(feature = "colocated")]
     pub inventory: inventory::Balances,
     #[cfg(feature = "colocated")]
@@ -50,13 +54,16 @@ pub struct Geography {
     pub round: u32,
     pub deadline: u32,
     pub round_version: u32,
+    pub samples: BTreeMap<u32, sampling::Record>,
     pub pending: BTreeMap<u64, Vec<Id>>,
     pub registrations: BTreeMap<u64, Key>,
     pub last: Store<u64, (u32, Vec<Id>, u128)>,
     pub burn: u128,
     pub placements: Store<Key, placement::Stage>,
+    pub visits: visit::Visits,
     pub travel: mobility::Travel,
     pub atlas: atlas::Atlas,
+    pub springs: [u8; 12],
     pub grid: Grid,
     pub habitable: u64,
     pub centers: Vec<Id>,
@@ -69,6 +76,8 @@ impl Default for Geography {
         Self {
             #[cfg(feature = "metering")]
             probe: Default::default(),
+            #[cfg(feature = "colocated")]
+            purchases: Default::default(),
             #[cfg(feature = "colocated")]
             inventory: Default::default(),
             #[cfg(feature = "colocated")]
@@ -96,13 +105,16 @@ impl Default for Geography {
             round: 1,
             deadline: Default::default(),
             round_version: 1,
+            samples: Default::default(),
             pending: Default::default(),
             registrations: Default::default(),
             last: Default::default(),
             burn: Default::default(),
             placements: Default::default(),
+            visits: Default::default(),
             travel: Default::default(),
             atlas: Default::default(),
+            springs: [0; 12],
             grid: Grid::new(0),
             habitable: 0,
             centers: vec![],
@@ -125,7 +137,7 @@ impl Geography {
             let c = (z * SIDE + x) as Id;
             world.centers.push(c);
         }
-        world.select_surface();
+
         for i in 0..world.centers.len() {
             let c = world.centers[i];
             for id in [c - SIDE as Id, c, c + SIDE as Id]
@@ -150,7 +162,7 @@ impl GeographyView<'_> {
         (
             s.grid.side,
             s.grid.count(),
-            s.grid.seed,
+            0, // No global terrain seed.
             s.grid.revealed,
             s.habitable,
             s.centers.clone(),

@@ -38,7 +38,15 @@ export async function money(reg: Registry, at: string) {
   ) as [bigint, bigint, bigint, bigint, bigint, bigint, bigint]
   if (received !== pending + due + projectSent + refundSent + locked + verifiedBurn)
     throw Error('FUNDS_UNBALANCED')
-  return { received, pending, due, projectSent, refundSent, locked, verifiedBurn }
+  return {
+    received,
+    pending,
+    due,
+    projectSent,
+    refundSent,
+    locked,
+    verifiedBurn,
+  }
 }
 
 export function reconcileSupply(
@@ -286,6 +294,7 @@ export async function reconcilePayment(
   result: [number, number, number, number[], Amount, Amount, number],
   terms: Awaited<ReturnType<typeof readTerms>>,
   mobile: boolean,
+  purchase?: { arrived: boolean; fare: bigint },
 ) {
   const [source, opened, attached, closed, locked, legs] = row
   const [action, state, round, ids, charged, returned, ruleVersion] = result
@@ -310,7 +319,8 @@ export async function reconcilePayment(
   if (terms) {
     const quantity = action === 7 ? 1 : terms.targets.length
     const deposit = terms.unit * BigInt(quantity)
-    const fare = travel ? BigInt(attached) - deposit : 0n
+    const fare =
+      travel || purchase || (action === 2 && state === 1) ? BigInt(attached) - deposit : 0n
     if (
       travel &&
       (fare <= 0n ||
@@ -324,7 +334,7 @@ export async function reconcilePayment(
     )
       throw Error('TRAVEL_TERMS')
     if (
-      ((state !== 0 || travel) &&
+      ((state !== 0 || travel || purchase) &&
         (terms.version !== ruleVersion ||
           opened >= terms.validBefore ||
           deposit + fare !== BigInt(attached) ||
@@ -334,7 +344,7 @@ export async function reconcilePayment(
         state === 2 &&
         (ids.some((id) => !terms.targets.includes(id)) ||
           paid !== terms.unit * BigInt(ids.length))) ||
-      project !== (action === 1 || travel ? 0n : paid / 2n) ||
+      project !== (action === 1 || travel ? 0n : (paid - (purchase?.fare ?? 0n)) / 2n) ||
       legs.some(([purpose, to]) => purpose === 1 && to !== terms.project)
     )
       throw Error('ORDER_TERMS')

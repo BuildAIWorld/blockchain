@@ -9,9 +9,10 @@ npm run build
 node --import tsx --test test/*.test.ts test/*.test.mjs
 ```
 
-- [Measurement tests](budget.test.mjs) cover route assignment, instrumented size, sample completeness, bank transfers and the ten-action workload. Synthetic test rows only exercise the calculations.
+- [Measurement tests](budget.test.mjs) cover route assignment, instrumented size, sample completeness, bank transfers and the ten-action workload. Synthetic measurement rows only exercise the calculations. Deployment tests check the seven allowed roles and reject chartered or extra programs before any upload.
 - Catalog and identity tests read v13 and v15 vectors from [abi.lock](../scripts/abi.lock). [ABI tests](abi.test.mjs) cover the digest, routes, five program manifests, incorrect lengths, same-length byte changes, and office headers. They check each Wilderness delegate against its public parameter order, including adjacent values of the same type.
 - [Treasury tests](project-control.test.mjs) check the creating signer, address, block, and extrinsic index against fixed DEV events. Rotation cases include incoming groups with announcements, incomplete multisigs, empty histories, and query failures. See [isolated native checks](../scripts/README.md#native-authorization-tests).
+- [Wallet adapter tests](passport.test.ts) simulate SubWallet, Polkadot.js and Talisman accounts, including duplicate aliases, unsupported addresses, network mismatches, reconnects and account removal.
 - [Registry tests](world-registry.test.ts) cover empty committees and address collisions.
 
 Run `npm run check:docs` separately. [Build verification](../README.md#build-and-interface-checks) checks the actual Wasm artifacts.
@@ -59,3 +60,5 @@ The [district index tests](budget.test.mjs) check source accounting and rejectio
 [Entry counter tests](budget.test.mjs) exercise the installed byte count, the six section sizes, the post-allocation increment and invalid or overflowing weights. The [trace check](../scripts/README.md#dispatch-entry-counters) also requires finalized records from the same runtime.
 
 [Foundation browser tests](foundation.test.ts) check the static game and full charter combinations, including each missing required peer. [Budget tests](budget.test.mjs) separate advisory size comparisons from node limits and exercise larger upload estimates. See [signed DEV validation](../scripts/README.md#dev-validation-and-diagnostics) for the corresponding chain checks.
+
+[Foundation receipt fixtures](foundation.test.ts) check the amount split on partial purchases and the release height before authorization. For signed journeys and round replay see [survey checks](../scripts/README.md#survey-and-purchase-checks).

@@ -10,6 +10,18 @@ import { query } from '../dist/registry.js'
 
 const zero = '0x' + '00'.repeat(32)
 const specType = '(H256,H256,[H256;10],H256,Option<(H256,[H256;2])>,H256,H128,H128)'
+export function gamePrograms(builds) {
+  const names = ['world-registry', 'environment', 'catalog', 'resident', 'world', 'land', 'message']
+  const selected = new Map()
+  for (const [role, name] of names.entries()) {
+    const program = builds.get(role)
+    assert.equal(program?.pkg, name)
+    assert.equal(program.role, role)
+    selected.set(role, program)
+  }
+  return selected
+}
+
 export async function deploy(
   ctx,
   candidates,
@@ -40,7 +52,10 @@ export async function deploy(
   const colocated = !!candidates.get(4)?.headers['Estate.Totals']
   assert(!colocated || (metering && candidates.get(3).probe))
   if (metering) assert(!charter && !partial && candidates.size === 7)
-  if (persistent) assert(!metering && !partial && candidates.size === 10 && charter)
+  if (persistent) {
+    assert(!metering && !partial && charter === null)
+    assert.deepEqual([...candidates.keys()], [...gamePrograms(candidates).keys()])
+  }
   const costs = persistent
     ? {
         execute: (tx, pair, label) =>

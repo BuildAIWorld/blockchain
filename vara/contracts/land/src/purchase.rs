@@ -1,0 +1,189 @@
+// The original payment stays with Land through both authorization and travel.
+// A missing reply is never interpreted as a failed journey.
+use crate::*;
+const VISIT: [u8; 16] = 0x474d01108a8d2d47931ab26206000000u128.to_be_bytes();
+type Ride = ((u64, u64), (u16, Vec<u8>), u128);
+type Decision = (bool, u64, u64, u32);
+pub struct Purchase {
+    epoch: u64,
+    ride: Ride,
+    pub result: Option<(Decision, Vec<u8>)>,
+}
+
+impl Land {
+    pub async fn resume(&self, key: Key) -> bool {
+        let b = &self.binding;
+        let args = {
+            let s = self.state.borrow();
+            let Some(p) = s.purchases.get(&key) else {
+                return false;
+            };
+            if p.result.is_some() {
+                return false;
+            }
+            let o = &s.funds.orders[&key];
+            let t = &o.terms;
+            (
+                o.source,
+                key,
+                t.2,
+                p.ride.0,
+                p.ride.1.clone(),
+                (p.epoch, t.0, 1u16, 1u8, t.1),
+                t.4.clone(),
+                p.ride.2,
+            )
+        };
+        let Some(out) =
+            calls::ask::<_, Decision>(b.manifest.peers[manifest::WORLD], VISIT, 8, args).await
+        else {
+            return false;
+        };
+        let mut s = self.state.borrow_mut();
+        if !s.complete_purchase(key, out, exec::block_height()) {
+            return false;
+        }
+        s.disburse(key);
+        s.finish_action(b, key);
+        true
+    }
+}
+
+impl State {
+    pub fn open_purchase(
+        &mut self,
+        req: action::Request,
+        ids: Vec<Id>,
+        mask: u8,
+        ride: Ride,
+        unit: u128,
+        project: ActorId,
+    ) {
+        let (key, _, (_, id, epoch, rule, end, value), _) = req.ticket;
+        self.funds.open(key, req.source, req.opened, value);
+        self.funds.orders.get_mut(&key).unwrap().terms =
+            (rule, end, id, unit, ids, req.opened, end, project, mask);
+        self.receipts.insert(key, (2, 1, 0, vec![], 0, 0, rule));
+        self.purchases.insert(
+            key,
+            Purchase {
+                epoch,
+                ride,
+                result: None,
+            },
+        );
+    }
+    // Codes: 0 awarded, 1 invalid trip, 2 unavailable, 3 sold, 4 priority
+    // changed, 5 protected, 6 quote expired, 7 paused or conflicting delivery.
+    pub fn complete_purchase(&mut self, key: Key, out: Decision, now: u32) -> bool {
+        let Some(p) = self.purchases.get(&key) else {
+            return false;
+        };
+        if p.result.is_some() {
+            return false;
+        }
+        let fare = if out.0 { p.ride.2 } else { 0 };
+        let o = &self.funds.orders[&key];
+        let (version, end, token, unit, ids, _, _, _, mask) = o.terms.clone();
+        let value = o.attached;
+        let mut won = Vec::new();
+        let mut reasons = Vec::new();
+        let rules = self.rules.at(now);
+        for (i, &id) in ids.iter().enumerate() {
+            let reason = if !out.0 {
+                1
+            } else if now >= end || version != rules.id || rules.buy != unit {
+                6
+            } else if self.conflicts.contains_key(&id) || !self.lifecycle.permits(2, now) {
+                7
+            } else if let Some(plot) = self.plots.get(&id) {
+                if plot.owner != 0 {
+                    3
+                } else if (now < plot.until) != ((mask >> i) & 1 == 1) {
+                    4
+                } else if now < plot.until && plot.discoverer != token {
+                    5
+                } else if self.buy(token, &[id], now) {
+                    won.push(id);
+                    0
+                } else {
+                    2
+                }
+            } else {
+                2
+            };
+            reasons.push(reason);
+        }
+        let paid = unit * won.len() as u128 + fare;
+        self.funds.pending -= fare;
+        self.funds.locked += fare;
+        self.funds.orders.get_mut(&key).unwrap().locked = fare;
+        self.receipts.insert(
+            key,
+            (
+                2,
+                if won.is_empty() { 0 } else { 2 },
+                0,
+                won,
+                paid,
+                value - paid,
+                version,
+            ),
+        );
+        self.purchases.get_mut(&key).unwrap().result = Some((out, reasons));
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn lost_middle_and_expired_orders_preserve_fare_once() {
+        let mut s = State::default();
+        for id in 1..=3 {
+            assert!(s.receive((id, 1, true, 1, 0, 1, [4, 1])))
+        }
+        assert!(s.buy(2, &[2], 1));
+        let unit = s.rules.at(1).buy;
+        let actor = ActorId::new([1; 32]);
+        for (n, arrived, now, expected) in [(1, true, 3, 2), (2, true, 5, 0), (3, false, 4, 0)] {
+            let key = (actor, n);
+            let req = action::Request {
+                source: MessageId::new([n as u8; 32]),
+                opened: 1,
+                #[cfg(feature = "metering")]
+                local: false,
+                ticket: (
+                    key,
+                    (actor, actor, actor, 1),
+                    (2, 1, 1, 1, 5, unit * 3 + 17),
+                    [1; 32],
+                ),
+            };
+            s.open_purchase(
+                req,
+                vec![1, 2, 3],
+                0,
+                ((1, 0), (2, vec![5]), 17),
+                unit,
+                actor,
+            );
+            let out = (arrived, 3, 1, 3);
+            assert!(s.complete_purchase(key, out, now));
+            assert!(!s.complete_purchase(key, out, now));
+            let receipt = &s.receipts[&key];
+            assert_eq!(receipt.3.len(), expected);
+            let fare = if arrived { 17 } else { 0 };
+            assert_eq!(receipt.4, unit * expected as u128 + fare);
+            s.funds.finish(key, receipt, actor, req.source, now);
+            assert_eq!(
+                s.funds.orders[&key].locked,
+                unit * expected as u128 / 2 + fare
+            );
+            assert!(s.funds.balanced());
+        }
+        assert_eq!(s.sales, 3);
+        assert_eq!(s.plots[&2].owner, 2);
+    }
+}

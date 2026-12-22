@@ -221,3 +221,50 @@ export async function motionAt(s: Snapshot, sequence: Id) {
   if (!motion) throw Error('WORLD_MOTION')
   return { at: s.at, digest, bytes, motion }
 }
+
+// Return the signed registration references and ordered non-registration events
+// from one finalized frame. A pending or expired round has no replacement draw.
+export async function surveyEvidence(s: Snapshot, round: number) {
+  if (!Number.isInteger(round) || round < 1 || round > 0xffffffff) throw Error('WORLD_ROUND')
+  const args = s.encode('u32', round)
+  type Sample = [number, number, string]
+  type Event = [string, number, number, number, number, Id]
+  type Closed = [number, number, number, [number, string, Id][], [string, number] | null]
+  const [[count, digest, first, last], closed] = await Promise.all([
+    s.read(
+      4,
+      'Rounds.Inputs',
+      '(u32,H256,Option<(u32,u32,H256)>,Option<(u32,u32,H256)>)',
+      args,
+    ) as Promise<[number, string, Sample | null, Sample | null]>,
+    s.read(
+      4,
+      'WorldAtlas.ClosedRound',
+      'Option<(u32,u32,u32,Vec<(u64,H256,u128)>,Option<(H256,u32)>)>',
+      args,
+    ) as Promise<Closed | null>,
+  ])
+  const activity: Event[] = []
+  while (activity.length < count) {
+    const page = (await s.read(
+      4,
+      'Rounds.Activity',
+      'Vec<(H256,u32,u64,u64,u64,u128)>',
+      s.encode('(u32,u32)', [round, activity.length]),
+    )) as Event[]
+    if (!page.length || page.length > 32 || activity.length + page.length > count)
+      throw Error('WORLD_ACTIVITY')
+    activity.push(...page)
+  }
+  if (
+    closed?.[4] &&
+    (!first ||
+      !last ||
+      first[0] !== closed[0] ||
+      last[0] !== closed[0] + 2 ||
+      last[0] !== closed[1] ||
+      closed[4][1] !== last[1])
+  )
+    throw Error('WORLD_SAMPLE')
+  return { at: s.at, round, first, last, activity, digest, closed }
+}

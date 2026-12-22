@@ -32,7 +32,13 @@ import type { Appearance } from './birth.js'
 const zero = '0x' + '00'.repeat(32)
 const nonce = () => BigInt(u8aToHex(crypto.getRandomValues(new Uint8Array(16))))
 const handovers = { offer: 7, accept: 8, cancel: 9, decline: 10 } as const
-const guardActions = { propose: 11, confirm: 12, cancel: 13, veto: 14, cleanup: 15 } as const
+const guardActions = {
+  propose: 11,
+  confirm: 12,
+  cancel: 13,
+  veto: 14,
+  cleanup: 15,
+} as const
 type WalletMap = WeakMap<WalletConnection, Signer>
 function requireCurrent(value: unknown): asserts value {
   if (!value) throw Error('QUOTE_CHANGED')
@@ -49,7 +55,10 @@ export async function connectGame(
     if ((await reader.registry.api.rpc.chain.getBlockHash(1)).toHex() !== pin.first)
       throw Error('DEV_CHAIN')
     const client = await openFoundation(reader.registry, pin)
-    return { ...gameClient(client, reader.registry, player, signers), close: reader.close }
+    return {
+      ...gameClient(client, reader.registry, player, signers),
+      close: reader.close,
+    }
   } catch (error) {
     reader.close()
     throw error
@@ -92,10 +101,11 @@ export function gameClient(
     return rows[0]
   }
   async function quoteTravel(
-    displayed: Parameters<GenesisClient['quoteTravel']>[0],
+    displayed: Parameters<GenesisClient['quoteTravel']>[0] & { block?: number },
     route: readonly number[],
     fare: bigint,
     selection: readonly number[] = [],
+    mode?: 'buy',
   ) {
     const now = await snapshot()
     const { person, position } = now
@@ -113,6 +123,36 @@ export function gameClient(
     const path = [...route],
       targets = [...selection],
       validBefore = now.block + 120
+    if (mode === 'buy') {
+      const priority = targets.reduce((mask, id, i) => {
+        const p = now.plots.find((row) => row.id === id)
+        requireCurrent(p?.sale && !p.owner && (now.block >= p.until || p.discoverer === owner))
+        if (displayed.block !== undefined)
+          requireCurrent(displayed.block < p.until === now.block < p.until)
+        return mask | ((now.block < p.until ? 1 : 0) << i)
+      }, 0)
+      const tx = await payment({
+        kind: 'buy',
+        nonce: nonce(),
+        until: validBefore,
+        token: person.serial,
+        epoch: person.controllerVersion,
+        path,
+        revision: BigInt(position.revision),
+        ids: targets,
+        priority,
+        fare,
+      })
+      return {
+        ...tx,
+        path,
+        targets,
+        origin: position,
+        fare: amount(fare),
+        deposit: amount(BigInt(targets.length) * unit),
+        validBefore,
+      }
+    }
     if (targets.length)
       requireCurrent(
         !now.pending.length &&
@@ -174,15 +214,20 @@ export function gameClient(
     const person = now.person
     requireCurrent(person && now.position && !now.transfers.outgoing)
     if (action === 'explore') return quoteTravel({ ...now, round }, [now.position.id], 0n, ids)
-    const common = { nonce: n, token: person.serial, epoch: person.controllerVersion, until }
+    const common = {
+      nonce: n,
+      token: person.serial,
+      epoch: person.controllerVersion,
+      until,
+    }
     if (action === 'buy') {
-      const priority = ids.reduce((mask, id, i) => {
-        const p = now.plots.find((row) => row.id === id)
-        requireCurrent(p?.sale && !p.owner && (now.block >= p.until || p.discoverer === owner))
-        if (displayed) requireCurrent(displayed.block < p.until === now.block < p.until)
-        return mask | ((now.block < p.until ? 1 : 0) << i)
-      }, 0)
-      return payment({ ...common, kind: 'buy', ids, priority })
+      return quoteTravel(
+        { ...now, block: displayed?.block ?? now.block },
+        [now.position.id],
+        0n,
+        ids,
+        'buy',
+      )
     }
     requireCurrent(tile && ids.length === 1)
     const revision = BigInt(tile.revision)
@@ -282,7 +327,12 @@ export function gameClient(
           expires: row[4],
         }
       : undefined
-    return { owner: who, version: BigInt(subject.controller[1]), ...info, offer }
+    return {
+      owner: who,
+      version: BigInt(subject.controller[1]),
+      ...info,
+      offer,
+    }
   }
   async function quoteProtection(request: ProtectionRequest) {
     const { serial, action } = request
@@ -374,6 +424,30 @@ export function gameClient(
   }
   return {
     ...views,
+    async resumePurchase(n: string) {
+      const key = { role: 5 as const, nonce: BigInt(n) }
+      return estimate(async (snap) => {
+        const receipt = await paymentAt(snap, key)
+        requireCurrent(receipt?.action === 2 && receipt.state === 1)
+        if (receipt.releaseAt) {
+          const [now] = (await snap.read(
+            4,
+            'Rounds.Status',
+            '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
+            snap.encode('u64', 0),
+          )) as [number, ...unknown[]]
+          requireCurrent(now >= receipt.releaseAt)
+        }
+        return {
+          ...client.target(
+            5,
+            receipt.releaseAt ? 'Recovery.Close' : 'Operations.ResumePurchase',
+            snap.encode('(H256,u128)', [owner, key.nonce]),
+          ),
+          value: 0n,
+        }
+      })
+    },
     ...foundationServices(client, connection, get, read, estimate),
     snapshot,
     quote,
@@ -392,5 +466,5 @@ export function gameClient(
         n,
         recent()?.nonce === BigInt(n) ? recent()?.role : undefined,
       ),
-  } satisfies Partial<GenesisClient>
+  } satisfies Partial<GenesisClient> & { resumePurchase: unknown }
 }

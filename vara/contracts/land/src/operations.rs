@@ -26,11 +26,6 @@ impl State {
             .get(&key)
             .is_some_and(|o| action::release(b, o.source, r.0, o.terms.2, o.terms.1))
     }
-    fn sale_mask(&self, ids: &[Id], now: u32) -> u8 {
-        ids.iter().enumerate().fold(0, |bits, (i, id)| {
-            bits | ((self.plots.get(id).is_some_and(|p| now < p.until) as u8) << i)
-        })
-    }
 }
 impl Operations<'_> {
     async fn execute(
@@ -47,11 +42,7 @@ impl Operations<'_> {
         let value = msg::value();
         let key = (msg::source(), nonce);
         let b = &self.0.binding;
-        if scope != (0, 1)
-            || ids.is_empty()
-            || ids.len() > MAX_BATCH
-            || (action == 2) != (value > 0)
-        {
+        if scope != (0, 1) || ids.is_empty() || ids.len() > MAX_BATCH || value != 0 {
             return CommandReply::new(false).with_value(value);
         }
         let terms = (action, token, expected.0, expected.1, end, value);
@@ -71,16 +62,10 @@ impl Operations<'_> {
             && expected.1 == r.id
             && s.lifecycle.permits(action, now)
             && !ids.iter().any(|n| s.conflicts.contains_key(n))
-            && (action == 2
-                || s.plots
-                    .get(&id)
-                    .is_some_and(|p| p.rights.revision == revision))
+            && s.plots
+                .get(&id)
+                .is_some_and(|p| p.rights.revision == revision)
             && match action {
-                2 => {
-                    value == r.buy * ids.len() as u128
-                        && s.sale_mask(&ids, now) == mask
-                        && s.buy(token, &ids, now)
-                }
                 3 => s.harvest(token, id, mask, remaining, count),
                 4 => s.prepare(token, id),
                 _ => false,
@@ -97,21 +82,6 @@ impl Operations<'_> {
                 r.id,
             ),
         );
-        if value != 0 {
-            s.funds.open(key, req.source, req.opened, value);
-            s.funds.orders.get_mut(&key).unwrap().terms = (
-                expected.1,
-                end,
-                token,
-                if ok { r.buy } else { 0 },
-                ids,
-                now,
-                now,
-                b.manifest.spec.3,
-                mask,
-            );
-            s.disburse(key);
-        }
         #[cfg(feature = "metering")]
         {
             if req.local {
@@ -137,9 +107,63 @@ impl Operations<'_> {
         end: u32,
         mask: u8,
         scope: (u32, u32),
+        ride: ((u64, u64), (u16, Vec<u8>), u128),
     ) -> CommandReply<bool> {
-        self.execute(nonce, token, expected, end, scope, ids, (2, mask, 0, 0, 0))
-            .await
+        let value = msg::value();
+        let key = (msg::source(), nonce);
+        let terms = (2, token, expected.0, expected.1, end, value);
+        if scope != (0, 1)
+            || value == 0
+            || ids.is_empty()
+            || ids.len() > MAX_BATCH
+            || ids.iter().enumerate().any(|(i, v)| ids[..i].contains(v))
+            || mask >> ids.len() != 0
+            || ride.1.1.len() > 64
+        {
+            return CommandReply::new(false).with_value(value);
+        }
+        let Some(req) = action::Request::begin(self.0, key, terms, (&ids, mask, &ride)) else {
+            return CommandReply::new(false).with_value(value);
+        };
+        let granted = req.check().await;
+        {
+            let b = &self.0.binding;
+            let mut s = self.0.state.borrow_mut();
+            if !req.take(&mut s) {
+                return CommandReply::new(false);
+            }
+            let now = exec::block_height();
+            let rules = s.rules.at(now);
+            if !granted
+                || now >= end
+                || expected.1 != rules.id
+                || !s.lifecycle.permits(2, now)
+                || rules
+                    .buy
+                    .checked_mul(ids.len() as u128)
+                    .and_then(|v| v.checked_add(ride.2))
+                    != Some(value)
+            {
+                req.reject(&mut s, b.manifest.spec.3);
+                s.finish_action(b, key);
+                return CommandReply::new(false);
+            }
+            s.open_purchase(req, ids, mask, ride, rules.buy, b.manifest.spec.3);
+        }
+        self.0.resume(key).await;
+        CommandReply::new(self.0.state.borrow().receipts[&key].1 == 2)
+    }
+    #[export]
+    pub async fn resume_purchase(&mut self, key: (ActorId, u128)) -> bool {
+        require_zero_value();
+        self.0.resume(key).await
+    }
+    #[export]
+    pub fn purchase_result(
+        &self,
+        key: (ActorId, u128),
+    ) -> Option<((bool, u64, u64, u32), Vec<u8>)> {
+        self.0.state.borrow().purchases.get(&key)?.result.clone()
     }
     #[export]
     pub async fn harvest(

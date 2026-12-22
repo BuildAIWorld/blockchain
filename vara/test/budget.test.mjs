@@ -510,8 +510,29 @@ import {
   exportStack,
   trialCode,
 } from '../scripts/stack-boundary.mjs'
-import { deploy } from '../scripts/foundation-deploy.mjs'
+import { deploy, gamePrograms } from '../scripts/foundation-deploy.mjs'
 import { VARA_LOCAL } from '@myaiworld/vara'
+
+test('persistent games select only the six foundations and Message', async () => {
+  const all = new Map(deployedCode.map((row, role) => [role, { ...row, role }]))
+  const game = gamePrograms(all)
+  assert.deepEqual([...game.keys()], [0, 1, 2, 3, 4, 5, 6])
+  assert.equal(game.get(6).pkg, 'message')
+  assert.equal(all.size, 10)
+  assert.throws(() => gamePrograms(new Map(all).set(6, all.get(9))))
+  const missing = new Map(all)
+  missing.delete(6)
+  assert.throws(() => gamePrograms(missing))
+  const api = {
+    genesisHash: { toHex: () => VARA_LOCAL },
+    rpc: { system: { chainType: async () => 'Development' } },
+  }
+  for (const candidates of [all, new Map(game).set(7, all.get(7))])
+    await assert.rejects(deploy({ api }, candidates, { persistent: {} }), { code: 'ERR_ASSERTION' })
+  await assert.rejects(deploy({ api }, game, { charter: [], persistent: {} }), {
+    code: 'ERR_ASSERTION',
+  })
+})
 
 test('isolated stack export changes only the export section and rejects ambiguous layouts', () => {
   // Mutable i32 global initialized at 64 KiB. Export under one original name.

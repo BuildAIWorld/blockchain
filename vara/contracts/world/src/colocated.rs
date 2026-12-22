@@ -15,6 +15,8 @@ mod estate;
 mod inventory;
 #[path = "../../land/src/operations.rs"]
 mod operations;
+#[path = "../../land/src/purchase.rs"]
+mod purchase;
 #[path = "../../land/src/resources.rs"]
 mod resources;
 #[path = "../../land/src/title.rs"]

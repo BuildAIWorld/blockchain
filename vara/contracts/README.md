@@ -4,6 +4,8 @@
 
 The independent game programs use a common creation commitment. No passport is required. Native proxies control project funds. For isolated local checks see [Vara tooling](../scripts/README.md#foundation-checks). The pre-split Genesis and Birth are reference sources only.
 
+The v28 game uses [World](world/README.md) for revealed surfaces, samples and authenticated arrivals, and [Land](land/README.md) for title and settlement. The historical Genesis sampler is outside this deployment.
+
 ## Isolated protocol tests
 
 [Resident](resident/README.md) and [World](world/README.md) exercise scoped obligations with [shared message types](obligation.rs) and [limited permits](permits.rs). Their rehearsal builds are isolated from the default world. Run the tests described in the respective program guides.

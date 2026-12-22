@@ -162,7 +162,37 @@ export function publicViews(client: Foundation, get: ReturnType<typeof frames>['
       [forest, vein].some((n) => n < -1024 || n > 1023)
     )
       throw Error('WORLD_SURFACE')
-    return { cornersDm, heightDm, reliefDm, water, mixed, terrain, forest, vein }
+    const habitat = (await get(at).read(
+      4,
+      'WorldSurface.Habitat',
+      'Option<(u8,u8,i16)>',
+      encode('u64', id),
+    )) as [number, number, number] | null
+    if (!habitat || habitat[0] > 15 || habitat[1] > 2 || habitat[2] < -1024 || habitat[2] > 1023)
+      throw Error('WORLD_HABITAT')
+    const [ports, family, moisture] = habitat
+    return {
+      cornersDm,
+      heightDm,
+      reliefDm,
+      water,
+      mixed,
+      terrain,
+      forest,
+      vein,
+      ports,
+      family,
+      moisture,
+    }
   }
-  return { ...history, social, people, messages, sky, weather, conditions, surface }
+  return {
+    ...history,
+    social,
+    people,
+    messages,
+    sky,
+    weather,
+    conditions,
+    surface,
+  }
 }

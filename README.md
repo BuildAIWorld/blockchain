@@ -4,7 +4,7 @@
 
 My AI World models each blockchain network as a continent. This repository implements the rules that turn player actions into durable records of identity, land, resources, and payments. **Vara** is the current implementation, with Rust and Sails programs, a TypeScript SDK, and local Gear tooling.
 
-> **Development networks only.** The [local foundation clients](vara/README.md#local-foundation-clients) use ten programs bound at creation. The static game also supports a seven-program world without a charter. The [v23 and v26 snapshots](vara/scripts/foundations.json) are historical references.
+> **Development networks only.** The [local foundation clients](vara/README.md#local-foundation-clients) use seven programs for new static games without a charter. Existing ten-program worlds retain their separate Council client. The [v23 and v26 snapshots](vara/scripts/foundations.json) are historical references.
 
 ## Quick start
 

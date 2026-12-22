@@ -23,7 +23,12 @@ export class VaraReader implements ChainReader {
         signal,
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(
-          calls.map(([method, params], id) => ({ jsonrpc: '2.0', id, method, params })),
+          calls.map(([method, params], id) => ({
+            jsonrpc: '2.0',
+            id,
+            method,
+            params,
+          })),
         ),
       })
       if (!response.ok) throw Error('RPC unavailable')
@@ -80,6 +85,13 @@ export class VaraReader implements ChainReader {
 }
 
 export { openFoundation, type Foundation, type FoundationPin } from './foundation.js'
-export { conditionsAt, residentAt, accountsAt, councilAt, motionAt } from './foundationRead.js'
+export {
+  surveyEvidence,
+  conditionsAt,
+  residentAt,
+  accountsAt,
+  councilAt,
+  motionAt,
+} from './foundationRead.js'
 export { gameQuote, type GameAction } from './foundationActions.js'
 export { gameReceipt } from './foundationReceipt.js'

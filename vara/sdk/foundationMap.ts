@@ -17,14 +17,40 @@ export type OrderKey = { role: 3 | 4 | 5; nonce: bigint }
 const zero = '0x' + '00'.repeat(32)
 
 export async function paymentAt(s: Snapshot, key: OrderKey) {
-  const { receipt } = await gameReceipt(s, key.role, key.nonce)
-  if (!receipt) return
+  const { receipt, purchase, pending } = await gameReceipt(s, key.role, key.nonce)
+  // A timeout while waiting for Resident has no escrow order yet. Show the
+  // original request until its deadline. Only Recovery.Close may drain it.
+  if (!receipt) {
+    if (key.role !== 5 || !pending) return
+    const [, [action, , , ruleVersion, releaseAt]] = pending as [
+      string,
+      [number, number, number, number, number, number],
+    ]
+    if (action !== 2) return
+    return {
+      action,
+      state: 1,
+      round: 0,
+      ids: [] as number[],
+      paid: '0',
+      refund: '0',
+      ruleVersion,
+      nonce: String(key.nonce),
+      releaseAt,
+      purchase: undefined,
+    }
+  }
   const [action, state, round, ids, paid, refund, ruleVersion] = receipt
   return {
     action,
     state,
     round,
     ids: ids.map(Number),
+    purchase: purchase && {
+      ...purchase,
+      fare: amount(purchase.fare),
+      unit: amount(purchase.unit),
+    },
     paid: amount(BigInt(paid)),
     refund: amount(BigInt(refund)),
     ruleVersion,
@@ -115,7 +141,13 @@ async function plotsAt(s: Snapshot, count: number) {
   return plots
 }
 function offer([serial, from, to, ticket, expires]: Offer) {
-  return { serial, from: varaAddress(from), target: varaAddress(to), ticket, expires }
+  return {
+    serial,
+    from: varaAddress(from),
+    target: varaAddress(to),
+    ticket,
+    expires,
+  }
 }
 export function mapReader(client: Foundation) {
   let cached: { version: string; plots: Awaited<ReturnType<typeof plotsAt>> } | undefined
@@ -209,7 +241,7 @@ export function mapReader(client: Foundation) {
       initialSide: 256,
       cap,
       grid: 1,
-      terrain: 3,
+      terrain: 4,
       wood: cap * 16,
       ore: cap * 8,
       catalog: 2,
@@ -246,7 +278,7 @@ export function mapReader(client: Foundation) {
     return {
       at: s.at,
       program: client.registry,
-      deployment: 27,
+      deployment: 28,
       schema: protocol.schema,
       protocol,
       block,

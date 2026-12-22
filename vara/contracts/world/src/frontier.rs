@@ -119,6 +119,9 @@ impl Geography {
         }
         if moving {
             self.travel.arrive(token, key, end, fare, now);
+            if action == MOVE {
+                self.movement_event((message, now, token, arrival_revision, end, fare));
+            }
             self.travel.neighborhood.place(token, Some(start), end);
         }
         // A rejected registration preserves the arrival. Settlement never moves a resident.
