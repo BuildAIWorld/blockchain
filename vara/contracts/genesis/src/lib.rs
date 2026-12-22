@@ -1,57 +1,49 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
-mod assets;
-mod inventory;
-mod atlas;
-pub use atlas::WorldAtlas;
-mod trade;
-pub use trade::Trade;
 mod catalog;
-mod identity;
-pub use catalog::WorldCatalog;
-pub use identity::ResidentIdentity;
+mod environment;
+mod land;
+mod map;
+mod protocol;
+mod resident;
+mod settlement;
+mod wilderness;
+mod world;
+
 #[path = "../../binding.rs"]
 mod binding;
-mod development;
-mod exploration;
-mod funds;
-mod grid;
 #[path = "../../identity_fee.rs"]
 mod identity_fee;
-use identity_fee::{IDENTITY_FEE, MODEL_COUNT, RULE_VERSION};
-mod frontier;
-mod lifecycle;
-mod mobility;
-#[cfg(all(test, not(feature = "rehearsal")))]
-mod travel_tests;
-pub use frontier::WorldExploration;
-pub use mobility::WorldMobility;
-mod protocol;
-mod receipts;
-mod residents;
-mod rules;
-mod security;
-mod transfers;
-type TokenId = u64;
-#[cfg(test)]
-mod asset_tests;
-mod climate;
-mod resources;
-#[cfg(test)]
-mod safety_tests;
 #[path = "../../solar.rs"]
 mod solar;
-mod terrain;
-pub use climate::WorldClimate;
+
 #[cfg(test)]
 mod tests;
-pub use terrain::WorldSurface;
-mod title;
+#[cfg(test)]
+use land::asset_tests;
+
+use identity_fee::{IDENTITY_FEE, MODEL_COUNT, RULE_VERSION};
+use land::{assets, inventory};
+use protocol::{lifecycle, rules};
+use resident::{identity, residents, security, transfers};
+use settlement::{execution::execute, funds, receipts, trade};
+use world::{atlas, frontier, grid, mobility, terrain};
+
+pub use catalog::WorldCatalog;
+pub use environment::climate::WorldClimate;
+pub use identity::ResidentIdentity;
+pub use trade::Trade;
+#[cfg(feature = "social")]
+pub use world::social::Neighborhood;
+pub use world::{
+    atlas::WorldAtlas, frontier::WorldExploration, mobility::WorldMobility, terrain::WorldSurface,
+};
+
+type TokenId = u64;
 use blake2::{Blake2s256, Digest};
 use collections::BTreeMap;
 use grid::*;
-use receipts::*;
-mod map;
 use map::*;
+use receipts::*;
 use sails_rs::{
     gstd::{exec, msg},
     meta::{ProgramMeta, SailsMessageHeader, ServiceMeta},
@@ -175,18 +167,5 @@ fn schedule(method: &str, args: impl Encode, gas: u64, delay: u32) {
     args.encode_to(&mut payload);
     msg::send_bytes_with_gas_delayed(exec::program_id(), payload, gas, 0, delay).expect("schedule");
 }
-mod land_actions;
-mod payment_actions;
-mod protocol_actions;
-mod resident_actions;
-mod world_actions;
-mod wilderness;
-mod execution;
-use execution::execute;
-
-#[cfg(feature = "social")]
-mod social;
-#[cfg(feature = "social")]
-pub use social::Neighborhood;
 #[cfg(all(feature = "social", not(feature = "rehearsal")))]
 genesis_program! { 23, WorldClimate; Neighborhood }

@@ -13,13 +13,13 @@ The game at `/vara` uses one program for land, travel, exploration rounds, payme
 | [Cargo.toml](Cargo.toml), [Cargo.lock](Cargo.lock) | Build, Sails, and hashing dependencies |
 | [lib.rs](src/lib.rs) | Constructor, service registration, timed self-messages and payment dispatch |
 | [Wilderness](src/wilderness.rs) | Public ABI in deployment order. Each method delegates to one [domain handler](src/README.md) on the same Genesis instance. |
-| [identity](src/identity.rs), [residents](src/residents.rs), [transfers](src/transfers.rs) | Permanent identity, control proofs, birth validation and registration, and handovers |
-| [execution](src/execution.rs) | Shared checks, business callback, receipt and payment accounting for Harvest, PrepareLand, Register, Expire and Buy |
-| [climate](src/climate.rs), [atlas](src/atlas.rs) | WorldClimate route 6 for atmosphere and visible cover. WorldAtlas route 9 for provenance, reveal maps, and original payment indexes for closed rounds |
-| [map](src/map.rs), [grid](src/grid.rs), [exploration](src/exploration.rs) | Matrix, Plot, genesis constants, global IDs, initial boundaries, expansion, competition, and reveal |
-| [mobility](src/mobility.rs), [frontier](src/frontier.rs) | Route validation, fares, positions, and connected survey targets |
-| [title](src/title.rs), [resources](src/resources.rs), [inventory](src/inventory.rs), [development](src/development.rs) | First sale, gathering, inventory, and preparation |
-| [receipts](src/receipts.rs), [tests](src/tests.rs) | Settlement records and regressions |
+| [identity](src/resident/identity.rs), [residents](src/resident/residents.rs), [transfers](src/resident/transfers.rs) | Permanent identity, control proofs, birth validation and registration, and handovers |
+| [execution](src/settlement/execution.rs) | Shared checks, business callback, receipt and payment accounting for Harvest, PrepareLand, Register, Expire and Buy |
+| [climate](src/environment/climate.rs), [atlas](src/world/atlas.rs) | WorldClimate route 6 for atmosphere and visible cover. WorldAtlas route 9 for provenance, reveal maps, and original payment indexes for closed rounds |
+| [map](src/map.rs), [grid](src/world/grid.rs), [exploration](src/world/exploration.rs) | Matrix, Plot, genesis constants, global IDs, initial boundaries, expansion, competition, and reveal |
+| [mobility](src/world/mobility.rs), [frontier](src/world/frontier.rs) | Route validation, fares, positions, and connected survey targets |
+| [title](src/land/title.rs), [resources](src/land/resources.rs), [inventory](src/land/inventory.rs), [development](src/land/development.rs) | First sale, gathering, inventory, and preparation |
+| [receipts](src/settlement/receipts.rs), [tests](src/tests.rs) | Settlement records and regressions |
 | [Header export](examples/headers.rs), [build](../../scripts/contract.mjs) | Generate [genesisHeaders.ts](../../sdk/genesisHeaders.ts) |
 | [Deployment](../../scripts/genesis.mjs) | Create or reuse DEV instances and run isolated tests. Default deployment writes [genesisDeployment.ts](../../sdk/genesisDeployment.ts). |
 | [SDK](../../sdk/genesis.ts) | SCALE inputs and outputs, finalized snapshots, and wallet operations. Test field order, types, and decoding after regenerating headers. |
@@ -47,7 +47,7 @@ The current constructor supports fresh genesis only. Standard builds reject rehe
 | `Controller(token)` | Wallet and u64 control version. Starts at 1 and increases on acceptance, including a return to a former wallet. |
 | `CanAct(wallet, (kind, id), expected, action)` | Preflight principal, version, action and handover. Execution rechecks sender, ticket, title, amount and inventory. |
 
-[Authorization](src/protocol.rs) expects `(control_version: u64, rule_version: u32)` on resident writes. Both sides use the same resident version. Anyone can trigger timeout cleanup. Before a resident exists, `Born` binds the rule version and deadline. The standard build uses rule v1. Survey and handover receipts keep the accepted rule version.
+[Authorization](src/protocol/mod.rs) expects `(control_version: u64, rule_version: u32)` on resident writes. Both sides use the same resident version. Anyone can trigger timeout cleanup. Before a resident exists, `Born` binds the rule version and deadline. The standard build uses rule v1. Survey and handover receipts keep the accepted rule version.
 
 The [SDK](../../sdk/protocol.ts) combines `worldKey` and `objectKey`. The original Genesis address remains the origin across successor programs, beneficiary changes, transfers, and business replacements. A fresh DEV world gets a new origin. Historical records retain their issuer. Address aliases cannot duplicate assets. Isolate transactions and receipts by actual programs, signer, and request. The SDK function `worldId(x,z)` encodes a plot.
 
@@ -71,7 +71,7 @@ This process cannot seal or assume control of a later generation.
 
 ### Module registration
 
-[Lifecycle](src/lifecycle.rs) and the [SDK](../../sdk/lifecycle.ts) keep the ledger and signing entry separate. `Modules` reports kind, address, code hash, interface, schema, permissions, effective height, predecessor, and successor in order. Standard ledger values are 23, 17, and 1 for interface, schema, and permissions. Birth uses 23, 4, and 2 and can only submit registrations. Activation records the first grant height. Check all three programs' actual code IDs, initialization, manifest, and reverse birth binding at one finalized block. Never enable code solely from a self-reported hash.
+[Lifecycle](src/protocol/lifecycle.rs) and the [SDK](../../sdk/lifecycle.ts) keep the ledger and signing entry separate. `Modules` reports kind, address, code hash, interface, schema, permissions, effective height, predecessor, and successor in order. Standard ledger values are 23, 17, and 1 for interface, schema, and permissions. Birth uses 23, 4, and 2 and can only submit registrations. Activation records the first grant height. Check all three programs' actual code IDs, initialization, manifest, and reverse birth binding at one finalized block. Never enable code solely from a self-reported hash.
 
 Standard governance and emergency accounts are empty. The Cargo `rehearsal` feature produces a separate random-salt test build without writing the deployment manifest. Standard SDKs reject rehearsal privileges. Charlie and Dave simulate emergency and governance respectively. Neither role can be assigned to the project Pure Proxy, birth entry, or world program.
 
@@ -94,7 +94,7 @@ In phase 2, `Checkpoint` checks pending business, resident indexes, plot counts,
 
 `Protect(nonce, action, token, expected, target, delay, ticket, scope)` expects two u64 versions for control and protection.
 
-[Protection](src/security.rs) returns configuration version, guardian, delay, pending change, and earliest acceptance height. The SDK's `readProtection` also fetches control version and current transfer ticket. `quoteProtection` binds the two reviewed versions. Only network fees apply.
+[Protection](src/resident/security.rs) returns configuration version, guardian, delay, pending change, and earliest acceptance height. The SDK's `readProtection` also fetches control version and current transfer ticket. `quoteProtection` binds the two reviewed versions. Only network fees apply.
 
 | Action | Authority and effect |
 | --- | --- |
@@ -112,7 +112,7 @@ Configuration changes and transfers exclude each other. Protection starts disabl
 
 ### Payment evidence
 
-[Funds](src/funds.rs) and business receipts share the world program, original payer, and wallet-scoped nonce. Query the original address after a handover. Birth only forwards value. Malformed, duplicate, and frozen requests return unaccepted funds without overwriting earlier orders. Zero-value calls have business receipts only.
+[Funds](src/settlement/funds.rs) and business receipts share the world program, original payer, and wallet-scoped nonce. Query the original address after a handover. Birth only forwards value. Malformed, duplicate, and frozen requests return unaccepted funds without overwriting earlier orders. Zero-value calls have business receipts only.
 
 | Call | Result |
 | --- | --- |
@@ -171,7 +171,7 @@ Conflict bits from `ControlOf` are preflight hints. Offering and accepting both 
 
 ## Resident NFT and two-party handover
 
-[Residents](src/residents.rs) stores birth records, first mint by wallet, and current ownership. [Transfers](src/transfers.rs) handles offers and acceptance. Ownership, discovery, inventory, and surveys use the nonzero u64 resident ID. `Page` returns a wallet and resident ID pair for each discoverer and owner, both zero when absent. Read original receipts by signer. Refresh plots when the transfer counter changes.
+[Residents](src/resident/residents.rs) stores birth records, first mint by wallet, and current ownership. [Transfers](src/resident/transfers.rs) handles offers and acceptance. Ownership, discovery, inventory, and surveys use the nonzero u64 resident ID. `Page` returns a wallet and resident ID pair for each discoverer and owner, both zero when absent. Read original receipts by signer. Refresh plots when the transfer counter changes.
 
 | Call | Result or action |
 | --- | --- |
@@ -226,7 +226,7 @@ One TVARA equals 10¹² base units. All charged exploration fees and half of fir
 
 ## Rules and order snapshots
 
-The accepting world stores [rule history](src/rules.rs) by effective height. v20 applies world-wide on DEV. Version one starts at height zero with zero proposal and digest. Subsequent digests cover SCALE-encoded domain, world, proposal, parent version, start height, prices, and windows. Rules and succession notices exclude each other and share proposal deduplication.
+The accepting world stores [rule history](src/protocol/rules.rs) by effective height. v20 applies world-wide on DEV. Version one starts at height zero with zero proposal and digest. Subsequent digests cover SCALE-encoded domain, world, proposal, parent version, start height, prices, and windows. Rules and succession notices exclude each other and share proposal deduplication.
 
 | Call | Semantics |
 | --- | --- |

@@ -12,7 +12,7 @@ For authorized local deployment only, the original game parent provides `npm run
 
 ## Program roles
 
-- WorldRegistry binds the world and handles governance and admission. Birth forwards applications to Genesis, which records residents, control, positions, land, inventory and payments. Both birth routes use the same [registration logic](genesis/src/residents.rs).
+- WorldRegistry binds the world and handles governance and admission. Birth forwards applications to Genesis, which records residents, control, positions, land, inventory and payments. Both birth routes use the same [registration logic](genesis/src/resident/residents.rs).
 - [Workshop](workshop/README.md) handles manufacturing and output. [VotingBond](voting-bond/README.md) holds voting deposits. Neither is required for basic exploration.
 - [Extension](extension/README.md) is a protocol rehearsal. Passport, Land and Gather support historical country-map regressions only.
 
@@ -36,9 +36,9 @@ Apply the [change policy](../../README.md#rule-change-policy) per rule. For each
 | Level | Enforced boundary | Evidence and limits |
 | --- | --- | --- |
 | L0 · Fixed | Origin, initial ledger and birth entry, IDs, resource budgets, and revenue split have no wallet override. | [Registry](world-registry/src/lib.rs), [bindings](binding.rs), and [funds](genesis/README.md#assets-and-funds). Cross-generation inheritance remains unverified. |
-| L1 · Append only | Authorized catalog IDs, publication and birth records, and effective rule history persist. Transfers update control. | [Residents](genesis/src/residents.rs) and [rules](genesis/src/rules.rs). Order, payment, and title state still evolve. |
+| L1 · Append only | Authorized catalog IDs, publication and birth records, and effective rule history persist. Transfers update control. | [Residents](genesis/src/resident/residents.rs) and [rules](genesis/src/protocol/rules.rs). Order, payment, and title state still evolve. |
 | L2 · Bounded | Rehearsals can grant and revoke publishing or change approved prices and periods. Accepted terms survive. Emergency pauses expire. | [Order snapshots](genesis/README.md#rules-and-order-snapshots). Standard builds configure no governance or emergency account. No production vote is active. |
-| L3 · Succession | Freeze, reconcile, seal, and grant authority in one direction. Prefer retaining the ledger. | [Registry](world-registry/README.md) activates global generation one only. The [archive exercise](genesis/src/lifecycle.rs) cannot grant a successor. |
+| L3 · Succession | Freeze, reconcile, seal, and grant authority in one direction. Prefer retaining the ledger. | [Registry](world-registry/README.md) activates global generation one only. The [archive exercise](genesis/src/protocol/lifecycle.rs) cannot grant a successor. |
 | L4 · Business | External programs such as cities, passports, animals, buildings, and vehicles require explicit capabilities. | [Workshop](workshop/README.md) exercises use dedicated DEV instances. The legacy passport has no writes to the new ledger. |
 
 ### Business grants
@@ -57,13 +57,13 @@ In [v20](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 ### Resident identity
 
-[v15](genesis/src/identity.rs) fixes the world, class, issuance domain, and permanent ID at L0. Birth and acceptance history are L1. Only handover changes control. Each proof is bound to its version, verifier, challenge, and validity window and can be consumed once. Project and emergency wallets cannot reset ownership. Run `npm run identity:test -w @myaiworld/vara` on local DEV.
+[v15](genesis/src/resident/identity.rs) fixes the world, class, issuance domain, and permanent ID at L0. Birth and acceptance history are L1. Only handover changes control. Each proof is bound to its version, verifier, challenge, and validity window and can be consumed once. Project and emergency wallets cannot reset ownership. Run `npm run identity:test -w @myaiworld/vara` on local DEV.
 
 <a name="当前目录限制"></a>
 
 ### Catalog limits
 
-The [v14 catalog](genesis/src/catalog.rs) starts with [24 models](identity_fee.rs). Standard builds have no governance publisher grant. Rehearsals append character IDs in class 1, register asset digests, or allocate catalogs from class 10. `Born` accepts only unchanged original editions. `BornEdition` confirms an explicit version. Catalog rights confer no issuance rights and do not change [object queries](genesis/src/protocol.rs), physics, or inventory. [Terrain mappings and passport issuance](genesis/tests/p4/catalog.rs) are offline fixtures only.
+The [v14 catalog](genesis/src/catalog.rs) starts with [24 models](identity_fee.rs). Standard builds have no governance publisher grant. Rehearsals append character IDs in class 1, register asset digests, or allocate catalogs from class 10. `Born` accepts only unchanged original editions. `BornEdition` confirms an explicit version. Catalog rights confer no issuance rights and do not change [object queries](genesis/src/protocol/mod.rs), physics, or inventory. [Terrain mappings and passport issuance](genesis/tests/p4/catalog.rs) are offline fixtures only.
 
 ## Legacy country and passport programs
 

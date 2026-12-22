@@ -78,26 +78,26 @@ export function verifyAbi(name, generated) {
       14,
       program,
       extraCount,
-      dir === 'genesis' ? read('../contracts/genesis/src/catalog.rs') : source,
+      dir === 'genesis' ? read('../contracts/genesis/src/catalog/service.rs') : source,
     )
   if (name === 'worldRegistryHeaders') {
     wanted.officeHeaders = expected(
       26,
       'Offices',
       4,
-      read('../contracts/world-registry/src/offices.rs'),
+      read('../contracts/world-registry/src/governance/offices.rs'),
     )
     wanted.reviewHeaders = expected(
       25,
       'Review',
       2,
-      read('../contracts/world-registry/src/review.rs'),
+      read('../contracts/world-registry/src/governance/review.rs'),
     )
     wanted.governanceHeaders = expected(
       25,
       'Governance',
       16,
-      read('../contracts/world-registry/src/decisions.rs'),
+      read('../contracts/world-registry/src/governance/decisions.rs'),
     )
     wanted.admissionHeaders = expected(
       20,
@@ -114,20 +114,20 @@ export function verifyAbi(name, generated) {
     wanted.skyHeaders = expected(16, program, 2, read('../contracts/world-registry/src/sky.rs'))
   }
   if (name === 'genesisHeaders') {
-    const identity = read('../contracts/genesis/src/identity.rs')
+    const identity = read('../contracts/genesis/src/resident/identity.rs')
     for (const [service, headers, file, count] of [
       ['WorldMobility', 'mobilityHeaders', 'mobility', 6],
       ['WorldExploration', 'explorationHeaders', 'frontier', 4],
     ]) {
-      const body = read('../contracts/genesis/src/' + file + '.rs').split(
+      const body = read('../contracts/genesis/src/world/' + file + '.rs').split(
         'impl ' + service + '<',
       )[1]
       wanted[headers] = expected(23, service, count, body)
     }
-    wanted.atlasHeaders = expected(24, 'WorldAtlas', 3, read('../contracts/genesis/src/atlas.rs'))
-    wanted.tradeHeaders = expected(25, 'Trade', 7, read('../contracts/genesis/src/trade.rs'))
-    wanted.climateHeaders = expected(22, program, 3, read('../contracts/genesis/src/climate.rs'))
-    wanted.surfaceHeaders = expected(19, program, 1, read('../contracts/genesis/src/terrain.rs'))
+    wanted.atlasHeaders = expected(24, 'WorldAtlas', 3, read('../contracts/genesis/src/world/atlas.rs'))
+    wanted.tradeHeaders = expected(25, 'Trade', 7, read('../contracts/genesis/src/settlement/trade.rs'))
+    wanted.climateHeaders = expected(22, program, 3, read('../contracts/genesis/src/environment/climate.rs'))
+    wanted.surfaceHeaders = expected(19, program, 1, read('../contracts/genesis/src/world/terrain.rs'))
     wanted.residentHeaders = expected(15, program, 9, identity)
     const types = signature(identity)
     for (const declaration of [

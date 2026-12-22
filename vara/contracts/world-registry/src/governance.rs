@@ -43,16 +43,11 @@ fn dispatch(to: ActorId, header: Header, arg: impl Encode) -> bool {
     msg::send_bytes_with_gas(to, data, 10_000_000_000, 0).is_ok()
 }
 
-#[path = "decisions.rs"]
 mod decisions;
-#[path = "motions.rs"]
 mod motions;
-#[path = "offices.rs"]
 mod offices;
-#[path = "review.rs"]
 mod review;
 #[cfg(test)]
-#[path = "governance_tests.rs"]
 mod tests;
 
 pub use decisions::Governance;
