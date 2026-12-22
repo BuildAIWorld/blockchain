@@ -50,6 +50,8 @@ The social build pins one Genesis code ID in [neighborhood.ts](neighborhood.ts).
 
 [Game](foundationGame.ts) composes the [map](foundationMap.ts), [districts and weather](foundationViews.ts), [services](foundationServices.ts) and [checkout](foundationPay.ts). A transaction uses one signer, one target, a newly checked controller version and a fresh simulation. Cached reads use at most eight finalized frames. The map still loads every revealed page when its counters change.
 
+Local weather reuses Land stock from the last fully validated map page on the same snapshot (up to 256 plots). A different frame, an absent plot or a missing page requires the original detail query. The returned stock is copied. This index never authorizes an action or supplies ownership checks.
+
 [Council](foundationCouncil.ts) verifies the charter, code IDs and native project proxy. It resolves motions, admission status and Land grants separately. Governance, Registry and project finance have distinct transaction targets. Browser entry points require explicit local pins. Missing or inconsistent evidence cannot authorize a signature.
 
 For a combined move, a rejected receipt with a positive fare confirms arrival only. With a zero fare it means the entire move was refused. [Order reconciliation](foundationReceipt.ts) checks the latter against the original attachment, empty journey terms and refund recipient. A payer and nonce search checks every ledger for orders and terms before reading the unique matching receipt. Use `gameReceipt` with a specific ledger for outstanding requests.

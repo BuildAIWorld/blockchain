@@ -1,7 +1,7 @@
 // One finalized state across the geography, title and identity programs.
 import type { Foundation, Snapshot } from './foundation.js'
 import type { GenesisSnapshot } from './genesis.js'
-import { residentAt } from './foundationRead.js'
+import { indexHoldings, residentAt } from './foundationRead.js'
 import { gameReceipt } from './foundationReceipt.js'
 import { varaAddress } from './identity.js'
 import { amount, unit } from './registry.js'
@@ -72,7 +72,7 @@ export async function mapPage(s: Snapshot, start: number) {
     if (!who || who === zero) throw Error('WORLD_HOLDER')
     return who
   }
-  return Promise.all(
+  const plots = await Promise.all(
     rows.map(async ([id, found, sale, elevation, until, round, initial, mask], i) => {
       const title = holdings[i]
       if (!title) throw Error('WORLD_STOCK_PENDING')
@@ -99,6 +99,11 @@ export async function mapPage(s: Snapshot, start: number) {
       }
     }),
   )
+  indexHoldings(
+    s,
+    rows.map(([id], i) => [id, holdings[i]!]),
+  )
+  return plots
 }
 async function plotsAt(s: Snapshot, count: number) {
   const plots: Awaited<ReturnType<typeof mapPage>> = []

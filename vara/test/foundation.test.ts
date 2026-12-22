@@ -15,6 +15,7 @@ import {
   type Snapshot,
 } from '../sdk/foundation.js'
 import { conditionsAt, councilAt, accountsAt } from '../sdk/foundationRead.js'
+import { mapPage } from '../sdk/foundationMap.js'
 import { VARA_LOCAL } from '../sdk/config.js'
 const zero = '0x' + '00'.repeat(32)
 const codec = new TypeRegistry()
@@ -107,6 +108,52 @@ test('hidden and undelivered plots cannot fabricate local conditions, and slots 
   assert.equal(calls, 1)
   surface = null
   await assert.rejects(conditionsAt(s, 1), /WORLD_UNREVEALED_STOCK/)
+})
+test('weather reuses only a validated Land page on its own finalized frame', async () => {
+  let reads = 0
+  let wood = 5
+  const frame = (at: string) =>
+    ({
+      at,
+      encode: (_type: string, args: unknown) => JSON.stringify(args),
+      read: async (_role: number, key: string, _type: string, args: string) => {
+        switch (key) {
+          case 'GeographyView.Page':
+            return [10, 11].map((id) => [id, 0, true, 1, 0, 0, [6, 1], 0])
+          case 'Estate.Page':
+            reads++
+            return JSON.parse(args).map((id: number) => [0, 1, id === 10 ? wood : 1, 0, false])
+          case 'WorldSky.SkyAt':
+            return [18]
+          case 'WorldClimate.RegionalWeather':
+            return [18, 2]
+          case 'WorldClimate.ProjectCover':
+            return [18, 2]
+          case 'WorldSurface.SurfaceAt':
+            return [[0, 0, 0, 0], 0, 0, 0, false]
+          default:
+            throw Error(key)
+        }
+      },
+    }) as unknown as Snapshot
+  const a = frame('a')
+  await mapPage(a, 0)
+  const cold = await conditionsAt(a, 10)
+  assert.equal(cold.stock?.[2], 5)
+  cold.stock![2] = 0
+  assert.equal((await conditionsAt(a, 10)).stock?.[2], 5)
+  assert.equal((await conditionsAt(a, 11)).stock?.[2], 1)
+  assert.equal(reads, 1)
+  await conditionsAt(a, 12)
+  wood = 4
+  assert.equal((await conditionsAt(frame('b'), 10)).stock?.[2], 4)
+  assert.equal(reads, 3)
+  const bad = frame('c')
+  wood = 7
+  await assert.rejects(mapPage(bad, 0), /WORLD_STOCK/)
+  wood = 3
+  assert.equal((await conditionsAt(bad, 10)).stock?.[2], 3)
+  assert.equal(reads, 5)
 })
 test('payment reconciliation cannot hide a discrepancy by summing across ledgers', async () => {
   const s = {

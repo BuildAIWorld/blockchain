@@ -38,4 +38,6 @@ The same suite rejects standalone builds without a pin, mismatched wallet sessio
 
 The foundation tests distinguish refusal before departure from failed registration after arrival. They check the full refund, malformed terms, the retained fare and the number of order lookups. Run the [restart check](../scripts/README.md#fault-recovery) for signed Development transactions.
 
+The weather fixture checks page reuse, caller mutation, frame changes, missing cells and rejected stock. Run the [client checks](../scripts/README.md#foundation-clients) for the real cold and warm request counts.
+
 [Budget tests](budget.test.mjs) cover production line accounting for tests and measurement-only branches. Run the [source inventory](../scripts/README.md#deployment-source-inventory) to check the actual module tree against the Wasm build.

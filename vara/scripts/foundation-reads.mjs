@@ -41,5 +41,15 @@ export async function measureReads(reg, client, pin, hash) {
   assert.equal(project.gear, map.block)
   assert.equal(project.population, map.population)
   assert.equal(project.count, map.plots.length)
+  const cold = await client.snapshot(hash)
+  const detail = publicViews(client, () => cold)
+  const uncached = await sample('detailCold', () =>
+    Promise.all([detail.conditions(hash, center), detail.surface(hash, center)]),
+  )
+  assert.deepEqual(uncached, [weather, surface])
+  if (map.plots.length <= 256) {
+    assert.equal(metrics.detail.requests + 1, metrics.detailCold.requests)
+    assert(metrics.detail.received < metrics.detailCold.received)
+  }
   console.log('Read diagnostics', JSON.stringify({ hash, block: map.block, metrics }))
 }

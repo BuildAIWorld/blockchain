@@ -32,6 +32,23 @@ type Control = [string, Id, Id, number]
 type Position = [Id, Id, number, [string, Id] | null]
 type Money = [Id, Id, Id, Id, Id, Id, Id]
 const air = '(i16,u8,u16,u16,u16,i16,u8)'
+// Each frame owns its own Land page index. Never reuse the map reader's
+// cross-block display cache for local weather, ownership or transaction checks.
+type Holding = [number, number, number, number, boolean]
+const landPages = new WeakMap<Snapshot, Map<number, Holding>>()
+export function indexHoldings(s: Snapshot, rows: [number, Holding][]) {
+  landPages.set(s, new Map(rows))
+}
+function localHolding(s: Snapshot, id: Id): Promise<(Plot | null)[]> {
+  const row = typeof id === 'number' && landPages.get(s)?.get(id)
+  if (row) return Promise.resolve([[...row]])
+  return s.read(
+    5,
+    'Estate.Page',
+    'Vec<Option<(u64,u64,u32,u32,bool)>>',
+    s.encode('Vec<u64>', [id]),
+  ) as Promise<(Plot | null)[]>
+}
 export async function conditionsAt(s: Snapshot, plot: Id) {
   const args = s.encode('(u64,Option<u32>)', [plot, null])
   const [sky, regional, surface, page] = await Promise.all([
@@ -50,12 +67,7 @@ export async function conditionsAt(s: Snapshot, plot: Id) {
       'Option<([i32;4],i32,u16,u8,bool,i8,i16,i16)>',
       s.encode('u64', plot),
     ) as Promise<Surface | null>,
-    s.read(
-      5,
-      'Estate.Page',
-      'Vec<Option<(u64,u64,u32,u32,bool)>>',
-      s.encode('Vec<u64>', [plot]),
-    ) as Promise<(Plot | null)[]>,
+    localHolding(s, plot),
   ])
   if (!sky || !regional || sky[0] !== regional[0] || page.length !== 1) throw Error('WORLD_WEATHER')
   const stock = page[0]!

@@ -6,11 +6,29 @@ import { chromium } from 'playwright-core'
 import { setTimeout as wait } from 'node:timers/promises'
 import { encodeAddress } from '@polkadot/util-crypto'
 import { connectReader } from '../dist/transactions.js'
+import { openFoundationGame } from '../dist/wallet.js'
 import { openFoundation, selector } from '../dist/foundation.js'
 import { measureReads } from './foundation-reads.mjs'
 import { verifyLogin } from './council-chrome.mjs'
 
 const [pin] = JSON.parse(readFileSync('dist/foundation.council.json'))
+// A retired game address from 6852d7b, used only as an invalid directory in this test.
+const retired = '0xe6ff509372f66cf779242718e898c456a49448aead50b871b0683262f8f88726'
+async function rejectGamePins() {
+  const world = JSON.parse(readFileSync('dist/foundation.world.json'))
+  const open = async (override, genesis = pin.network) => {
+    const client = await openFoundationGame({ ...world, ...override }, genesis)
+    client.close()
+  }
+  await open({})
+  await assert.rejects(open({}, pin.block), /QUOTE_CHANGED/)
+  await assert.rejects(open({ first: pin.network }), /DEV_CHAIN/)
+  await assert.rejects(open({ world: pin.block }), /WORLD_BINDING/)
+  await assert.rejects(open({ registry: '0x' + '00'.repeat(32) }), /WORLD_BINDING/)
+  await assert.rejects(open({ registry: retired }), /Invalid contract reply|Program not found/i)
+  await open({})
+  console.log('Game SDK rejected wrong network, first block, world, empty and retired directory')
+}
 const builds = [
   ['web', '.local/foundation', 4177],
   ['council', 'dist-council', 4178],
@@ -47,6 +65,7 @@ async function serve([repo, dir, port]) {
 const browser = await chromium.launch({ channel: 'chrome' })
 let page
 try {
+  await rejectGamePins()
   const [web, council] = await Promise.all(builds.map(serve))
   const errors = []
   page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 960 } })
@@ -161,7 +180,7 @@ try {
   await page.locator('.council-tabs a').nth(1).click()
   await page.locator('.parcel-map').waitFor()
   const summary = await page.evaluate(
-    async ({ hash, pin, frames, height }) => {
+    async ({ hash, pin, frames, height, retired }) => {
       const sdk = await import('/council.browser.mjs')
       const client = await sdk.open(pin)
       try {
@@ -179,13 +198,22 @@ try {
             break
           }
         }
-        const wrong = structuredClone(pin)
-        wrong.codes[7] = wrong.codes[0]
-        let denied = false
-        try {
-          ;(await sdk.open(wrong)).close()
-        } catch (e) {
-          denied = e.message === 'COUNCIL_BINDING'
+        const denied = {}
+        for (const [name, change] of Object.entries({
+          code: (p) => (p.codes[7] = p.codes[0]),
+          missing: (p) => p.codes.pop(),
+          network: (p) => (p.network = pin.block),
+          first: (p) => (p.block = pin.network),
+          world: (p) => (p.root.origin = pin.block),
+          retired: (p) => (p.root.address = retired),
+        })) {
+          const wrong = structuredClone(pin)
+          change(wrong)
+          try {
+            ;(await sdk.open(wrong)).close()
+          } catch (e) {
+            denied[name] = e.message
+          }
         }
         return {
           same,
@@ -202,7 +230,7 @@ try {
         client.close()
       }
     },
-    { hash, pin, frames, height },
+    { hash, pin, frames, height, retired },
   )
   console.log('Council', summary)
   assert.equal(summary.hash, hash)
@@ -210,7 +238,16 @@ try {
   assert.equal(summary.same.height, height)
   assert.equal(summary.same.count, Number(stats.match(/(\d+) \/ /)[1]))
   assert.equal(summary.same.population, Number(stats.match(/居民\s+(\d+)/)[1]))
-  assert(summary.count >= 108 && summary.denied && summary.policy && summary.funds && summary.stage)
+  assert(summary.count >= 108 && summary.policy && summary.funds && summary.stage)
+  const { retired: stale, ...denied } = summary.denied
+  assert.match(stale, /Invalid contract reply|Program not found/i)
+  assert.deepEqual(denied, {
+    code: 'COUNCIL_BINDING',
+    missing: 'COUNCIL_BINDING',
+    network: 'DEV_ONLY',
+    first: 'COUNCIL_BINDING',
+    world: 'WORLD_BINDING',
+  })
   assert.deepEqual(summary.groups, [3, 3])
   const reader = await connectReader({ genesis: pin.network, network: 'vara' }, pin.root.address)
   try {

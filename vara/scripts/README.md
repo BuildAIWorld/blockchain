@@ -138,7 +138,9 @@ After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-us
 3. From vara run `node scripts/foundation-clients.mjs`. Chrome and free ports 4177 and 4178 are required. This serves the two build outputs locally, checks the same finalized hash, simulates an RPC interruption and refuses browser transactions. The injected Council signer signs only the test login challenge. Use a fresh candidate with an unregistered DEV founder.
 4. `node scripts/foundation-wallet-check.mjs` runs signed actions on its own temporary node. [The Council session](foundation-session.mjs) uses a test account, checks the proposed destination and reconciles inclusion with the business result. The isolated run never publishes its pins to the browser build.
 
-[Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. These figures exclude installation, connection setup and full browser traffic.
+[Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. Compare detail after map loading with a fresh snapshot of the same hash. Both must give identical weather and terrain. A single map page must save one Land request. These figures exclude installation, connection setup and full browser traffic.
+
+The client check rejects mismatched network, first block, world and retired directory pins via the game SDK and the Council browser bundle. It also tries an empty game directory, a short Council code list and an incorrect governance code. The retired address is a negative test input only.
 
 ### Fault recovery
 
