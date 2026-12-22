@@ -112,3 +112,7 @@ For an explicit two-resident DEV fixture run `MAW_DIRECT_DEMO=1 npm run preview:
 ## Isolated cross-program recovery
 
 Run `node scripts/obligations.mjs` from `vara/` with the local offline toolchain and built SDK. The harness builds the Resident and World rehearsal profiles and their Sails headers under the shared contracts target, then uses a fresh temporary node. Run it alone. It exercises directed delivery and withholding confirmations between real programs, checks duplicate requests and decisions, and verifies both project and refund balances. It also measures a fixed test action against a target-specific quota with an acknowledgement barrier. This is a transport fixture. It does not issue playable residents, land or inventory. Rehearsal addresses and test actions must never be used by the game.
+
+## Foundation checks
+
+From `vara/`, run `node scripts/foundation-build.mjs` to build the separate registry, environment, catalog and world and inspect the generated method IDs. [foundation-check.mjs](foundation-check.mjs) starts a temporary Development node, checks upload simulation for each program, uploads all four, validates the first geography and catalog reads, then checks that two absent mandatory programs block activation. It never writes an endpoint. It requires the SDK build and local offline Rust and Gear installations.

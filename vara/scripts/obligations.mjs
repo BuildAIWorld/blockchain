@@ -28,7 +28,7 @@ function build(pkg, name) {
       cwd: 'contracts/' + pkg,
       encoding: 'utf8',
     })
-  cargo('test')
+  cargo('test', '--lib')
   cargo('build', '--release', '--target', 'wasm32v1-none')
   const text = cargo('run', '--example', 'headers')
   const headers = Object.fromEntries(

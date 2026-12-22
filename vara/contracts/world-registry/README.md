@@ -16,3 +16,7 @@ The [source guide](src/README.md) separates directory proofs and admission from 
 | [v26 Offices](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md) | Rotate offices by generation and unique decision ID. Historical founder, incumbent, and treasury controller are distinct. An empty committee blocks G2. The preset pair is for isolated exercises. The earlier technical transfer call only creates a decision. Execute through `Finish`. |
 
 [Parent guide](../README.md) · [Contributor instructions](../../../AGENTS.md)
+
+## Foundation profile
+
+`cargo test --locked --example foundation` verifies the separate [directory](src/directory.rs). Its ten slots bind six required programs and any enabled optional programs before the clock can start. Run `cargo run --locked --example directory` for headers. The ordinary reference build is compiled separately. No governance decision is exported by the foundation profile.

@@ -11,3 +11,5 @@
 [v26 Offices](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md) manages G1 and the single technical seat. `TransferReview` only starts a technical proposal. Notice lasts 6 Gear blocks (about 18 seconds). Proposals expire 100 blocks after approval (about 5 minutes). One decision per seat can be active. If an address conflicts across roles, the first effective decision invalidates the others. Tests cover expiry, revocation, delivery safeguards, empty committees, two-seat approval, and stale grants.
 
 [Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)
+
+[entry.rs](entry.rs) builds the independent foundation [directory](directory.rs). A registration is accepted only from the derived program for the specified role and commitment. Activation verifies the directory address and the complete mask. Retries can resend the original height and timestamp only to the fixed role. Signed account calls cannot substitute for program attestations.

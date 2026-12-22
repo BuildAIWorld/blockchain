@@ -1,0 +1,104 @@
+use crate::*;
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plot {
+    pub initial: [u32; 2],
+    pub until: u32,
+    pub discoverer: u64,
+    pub sale: bool,
+    pub elevation: i8,
+    pub round: u32,
+}
+pub struct Geography {
+    pub atlas: atlas::Atlas,
+    pub grid: Grid,
+    pub habitable: u64,
+    pub centers: Vec<Id>,
+    pub plots: BTreeMap<Id, Plot>,
+    pub wood: u64,
+    pub ore: u64,
+}
+impl Default for Geography {
+    fn default() -> Self {
+        Self {
+            atlas: Default::default(),
+            grid: Grid::new(0),
+            habitable: 0,
+            centers: vec![],
+            plots: Default::default(),
+            wood: WOOD,
+            ore: ORE,
+        }
+    }
+}
+impl Geography {
+    pub fn create(seed: [u8; 32]) -> Self {
+        let mut world = Self {
+            grid: Grid::new(u32::from_le_bytes(seed[24..28].try_into().unwrap())),
+            ..Default::default()
+        };
+        // One origin per sector. Bounded jitter keeps even closest neighbours 52 cells apart.
+        for i in 0..12 {
+            let x = (i as u32 % 4) * 64 + 26 + seed[2 * i] as u32 % 13;
+            let z = (2 * (i as u32 / 4) + 1) * SIDE / 6 - 6 + seed[2 * i + 1] as u32 % 13;
+            let c = (z * SIDE + x) as Id;
+            world.centers.push(c);
+        }
+        world.select_surface();
+        for i in 0..world.centers.len() {
+            let c = world.centers[i];
+            for id in [c - SIDE as Id, c, c + SIDE as Id]
+                .into_iter()
+                .flat_map(|v| [v - 1, v, v + 1])
+            {
+                let noise = Blake2s256::digest((seed, id).encode());
+                let plot = world.reveal(id, 0, noise.into(), 0);
+                world.plots.insert(id, plot);
+            }
+        }
+        world
+    }
+}
+
+pub struct GeographyView<'a>(pub(crate) &'a World);
+#[service]
+impl GeographyView<'_> {
+    #[export]
+    pub fn territory(&self) -> (u32, u64, u32, u64, u64, Vec<u64>) {
+        let s = self.0.state.borrow();
+        (
+            s.grid.side,
+            s.grid.count(),
+            s.grid.seed,
+            s.grid.revealed,
+            s.habitable,
+            s.centers.clone(),
+        )
+    }
+    #[export]
+    pub fn page(&self, start: u64) -> Vec<(u64, u64, bool, i8, u32, u32, [u32; 2], u8)> {
+        let s = self.0.state.borrow();
+        s.plots
+            .range(start..)
+            .take(256)
+            .map(|(&id, p)| {
+                (
+                    id,
+                    p.discoverer,
+                    p.sale,
+                    p.elevation,
+                    p.until,
+                    p.round,
+                    p.initial,
+                    neighbors(id)
+                        .enumerate()
+                        .fold(0u8, |bits, (i, n)| bits | ((s.grid.active(n) as u8) << i)),
+                )
+            })
+            .collect()
+    }
+    #[export]
+    pub fn unallocated(&self) -> [u64; 2] {
+        let s = self.0.state.borrow();
+        [s.wood, s.ore]
+    }
+}

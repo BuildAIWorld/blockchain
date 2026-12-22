@@ -93,3 +93,7 @@ From the blockchain root, `npm run contract -w @myaiworld/vara` runs Rust tests,
 Only `legacyIssuer` limits avatar codes to 0–3. For a new code or message starting with `@maw/1/`, the SDK writes avatar 3 and prepends the ten characters `@maw/1/xx:`, where xx is two lowercase hex digits. Decode one layer only and preserve pre-activation messages. The UI reserves ten characters. New contracts store full codes and verbatim messages.
 
 No national tokens have been issued. [Legacy land](land/README.md) verifies passports during registration and manages plots, quotas, exploration rights, and settlement.
+
+## Separate foundation programs
+
+[WorldRegistry](world-registry/src/directory.rs), [Environment](environment/README.md), [Catalog](catalog/README.md) and [World](world/README.md) share the [genesis commitment and first grant](manifest.rs). The [header exporter](headers.rs) is build-only. World and Environment use the same [integer interpolation](field.rs), [coordinates](coordinates.rs) and [orbital functions](solar.rs) as applicable. No global storage is shared. [Isolated checks](../scripts/README.md#foundation-checks) do not change the active game.

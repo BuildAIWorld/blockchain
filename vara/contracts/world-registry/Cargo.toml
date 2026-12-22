@@ -17,3 +17,8 @@ lto = true
 panic = "abort"
 codegen-units = 1
 strip = "symbols"
+
+[[example]]
+name = "foundation"
+path = "src/entry.rs"
+crate-type = ["cdylib"]

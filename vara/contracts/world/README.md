@@ -1,7 +1,5 @@
 # World
 
-Reserves a subject and applies only authenticated decisions from the designated issuer. The isolated protocol build is for two-program failure tests only. It is excluded from game deployments.
+[Geography and terrain](src/README.md) maintain the coordinate domain, immutable original stocks and discovery index. First grant comes from the committed registry. The rehearsal profile exports only a delivery fixture. The two builds are mutually exclusive.
 
-[Service](src/README.md) · [Headers](examples/README.md) · [Program catalog](../README.md)
-
-Run `cargo test --locked --features rehearsal` here. The chain fixture uses an isolated Development node.
+Run `cargo test --locked --lib`, `cargo test --locked --release --lib -- --ignored --nocapture` and `cargo run --locked --example map` here. [Sails headers](examples/README.md) · [Program catalog](../README.md).
