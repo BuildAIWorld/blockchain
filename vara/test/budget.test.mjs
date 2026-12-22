@@ -371,3 +371,89 @@ test('dispatch journal keeps resumed calls, ignores simulations and requires the
     assert.throws(() => matchBlock({ ...tx, ...bad }, journal, roles))
   assert.throws(() => journals(log.replace('Burned: 7 from: ' + id, 'Burned: 7 from: ' + to)))
 })
+
+import { blake2AsHex } from '@polkadot/util-crypto'
+import { hexToU8a, stringToU8a, u8aConcat } from '@polkadot/util'
+import { reconcileExpiry, rounds as historyRounds } from '../scripts/history-report.mjs'
+
+test('expiry accounts for the exact timer, sender, reserve and terminal automatic reply', () => {
+  const message = '0x' + '12'.repeat(32)
+  const to = '0x' + 'ab'.repeat(32)
+  const timer = blake2AsHex(
+    u8aConcat(stringToU8a('outgoing'), hexToU8a(message), new Uint8Array(4)),
+  )
+  const reply = blake2AsHex(u8aConcat(stringToU8a('reply'), hexToU8a(timer)))
+  const roles = new Map([[to, 'resident']])
+  const tx = {
+    gearHeight: 14,
+    action: 'Residents.Handover',
+    fee: '17',
+    value: '1000',
+    bank: 'bank',
+    opening: '3017',
+    closing: '0',
+    balances: [
+      ['Deposit', ['fees', 17]],
+      ['Transfer', ['bank', 'fees', 500]],
+    ],
+    events: [
+      ['MessageQueued', [message, 'payer']],
+      ['MessagesDispatched', [1]],
+    ],
+  }
+  const journal = {
+    hash: 'at',
+    height: 615,
+    gear: 614,
+    timer,
+    timerGas: 1,
+    total: 2000,
+    calls: [
+      { type: 'Handle', id: timer, to, limit: 14, gas: 6 },
+      { type: 'Reply', id: reply, to, limit: 8, gas: 3 },
+    ],
+  }
+  const before = { number: 614, balances: ['42', '1'] }
+  const block = {
+    kind: 'expiry',
+    hash: 'at',
+    number: 615,
+    gearHeight: 614,
+    balances: ['542', '1'],
+    events: [
+      ['Transfer', ['bank', 'payer', 500]],
+      ['Transfer', ['bank', 'fees', 1000]],
+      ['MessagesDispatched', [2, {}]],
+    ],
+  }
+  const check = (b, j) => reconcileExpiry(tx, b, before, j, roles, 100, 0)
+  assert.equal(check(block, journal).refund, '500')
+  assert.throws(() => check({ ...block, balances: ['42', '501'] }, journal))
+  assert.throws(() => check({ ...block, gearHeight: 615 }, journal))
+  const [handle, response] = journal.calls
+  for (const bad of [{ limit: 7 }, { limit: 0, gas: 0, trap: true }, { trap: true }])
+    assert.throws(() => check(block, { ...journal, calls: [handle, { ...response, ...bad }] }))
+  assert.throws(() => check(block, { ...journal, timer: reply }))
+  assert.throws(() => check(block, { ...journal, timerGas: 2 }))
+  assert.throws(() => check({ ...block, events: [...block.events, block.events[0]] }, journal))
+})
+
+test('history retains every stage and excludes exactly five warmups per round', () => {
+  const moves = Array.from({ length: 105 }, (_, n) => ({
+    round: 1 + Math.floor(n / 35),
+    index: n % 35,
+    calls: Array.from({ length: 6 }, (_, i) => ({
+      gas: n % 35 < 5 ? 1000 : n + i,
+      entry: 1,
+      pages: [1, 2],
+    })),
+  }))
+  const values = historyRounds(moves)
+  assert.deepEqual(
+    values.map((r) => r.dispatches[3].gas.p50),
+    [22, 57, 92],
+  )
+  assert.equal(values[0].entry.p50, 6)
+  assert.equal(values[0].pageVisits.p95, 12)
+  assert.throws(() => historyRounds(moves.slice(0, -1)))
+})

@@ -149,15 +149,24 @@ export function matchBlock(tx, journal, roles) {
   }
   if (journal.timer) {
     assert.equal(journal.timer, journal.calls[0].id)
-    assert.equal(roles.get(journal.calls[0].to), 'world')
+    assert.equal(roles.get(journal.calls[0].to), tx.kind === 'expiry' ? 'resident' : 'world')
     const reply = blake2AsHex(u8aConcat(stringToU8a('reply'), hexToU8a(journal.timer)))
     const call = journal.calls.find((c) => c.id === reply)
     assert.equal(call?.to, journal.calls[0].to)
     assert.equal(call.type, 'Reply')
-    assert.equal(call.limit, 0)
-    assert.equal(call.gas, 0)
-    assert.equal(call.reason, 'Not enough gas to handle program data')
-    failed.push(reply)
+    if (tx.kind === 'expiry') {
+      const [handle] = journal.calls
+      assert.equal(journal.calls.length, 2)
+      assert.equal(handle.type, 'Handle')
+      assert.equal(call.limit, handle.limit - handle.gas)
+      assert(call.gas > 0 && call.gas <= call.limit)
+      assert(!call.trap)
+    } else {
+      assert.equal(call.limit, 0)
+      assert.equal(call.gas, 0)
+      assert.equal(call.reason, 'Not enough gas to handle program data')
+      failed.push(reply)
+    }
   }
   let gas = 0
   const calls = journal.calls.map((call) => {

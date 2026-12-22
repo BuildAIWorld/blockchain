@@ -181,3 +181,15 @@ node scripts/dispatch-report.mjs /tmp/dispatch.jsonl
 Only the first command starts a node. Its local stderr contains verbose diagnostics. Keep it private. The second command selects the sealed blocks that match finalized transaction hashes and the follow-up round, checks ordinary code IDs and emits public data for offline replay. The last command checks Gas against Gear Bank payments, counts every dispatch including resumed execution and automatic replies, and compares page digests between observations. The `entry` field is the difference between the smaller of queue Gas limit and allowance and the initial Wasm Gas counter. It is already included in the dispatch cost. The runtime's accessed page list and the persistent page differences are distinct measurements.
 
 The parser is specific to Gear 2.2.1 on this Development chain. It preserves zero-budget failed replies to credited user payments and the round timer, and rejects unexplained failures. Outstanding funds on handover offers include delayed expiry work beyond this short run. This trace cannot measure the lifetime handover cost or wall-clock performance with tracing disabled.
+
+### Travel history and offer expiry
+
+Use the [ten-program diagnostic](#persistent-pages-and-per-dispatch-gas) with `--through-expiry` for a longer run. It requires a disposable Development node for about 36 minutes at normal block speed. It signs 105 more moves after A hands over to B and B returns control to A. These moves start at position revision 2 and control version 3. Keep them separate from fresh-world cost comparisons.
+
+```sh
+node scripts/foundation-dispatch.mjs --through-expiry > /tmp/long-game.log 2> /tmp/long-gear.log
+node scripts/history-report.mjs /tmp/long-game.log /tmp/long-gear.log > /tmp/history.jsonl
+node scripts/history-report.mjs /tmp/history.jsonl
+```
+
+[The history report](history-report.mjs) joins callbacks by finalized hash and sorts moves by business number before comparing pages. It includes warmups in the page history and excludes them from per-round percentiles. Both expiry tasks must match the original handover message, deadline and payer. Compare each reserve against the final Gear Bank charge and unused value returned to the original signer. The Resident expiry reply must execute within the remaining timer budget. Record zero-budget automatic reply failures separately for the World timer and native transfers. Full local logs stay outside the repository.

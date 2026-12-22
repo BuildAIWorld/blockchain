@@ -27,7 +27,7 @@ export async function commuteCenter(centers, quote) {
 }
 export async function commute(
   { api, ws, alice },
-  { costs, program, owner, encode, c, foundation },
+  { costs, program, owner, encode, c, foundation, afterTransfer = false },
 ) {
   const reg = { api, ws, program, owner }
   const h = deployedCode[4].headers
@@ -40,7 +40,8 @@ export async function commute(
     query(reg, method + args, at, type, 0, service)
   const token = encode('u64', 1)
   const pos = (at) => read(at, mobility('Position'), token, positionType)
-  assert.deepEqual((await pos(base)).slice(0, 2), [c + 1, 0])
+  const initial = afterTransfer ? 2 : 0
+  assert.deepEqual((await pos(base)).slice(0, 2), [c + 1, initial])
   for (const direction of [0, 1]) {
     const origin = c + 1 - direction
     const quoted = await read(
@@ -52,7 +53,7 @@ export async function commute(
     assert.equal(quoted[0], c + direction)
     assert.equal(BigInt(quoted[1]), fare)
   }
-  const profile = foundation ? 'per-action' : 'social'
+  const profile = afterTransfer ? 'history' : foundation ? 'per-action' : 'social'
   record({
     kind: 'start',
     profile,
@@ -68,15 +69,16 @@ export async function commute(
   let failure,
     completed = 0
   const blocks = new Set()
-  for (let revision = 0; revision < 105; revision++) {
+  for (let i = 0; i < 105; i++) {
+    const revision = initial + i
     if (failure) throw failure
     if (pending.size >= 8) await Promise.race(pending)
     const direction = revision % 2,
       origin = c + 1 - direction,
       to = c + direction
-    const nonce = revision + 2
+    const nonce = i + (afterTransfer ? 100 : 2)
     const until = Number((await api.query.gear.blockNumber()).toString()) + 120
-    const stamp = [1, 1, 1, 1, until]
+    const stamp = [afterTransfer ? 3 : 1, 1, 1, 1, until]
     const args = encode('(u128,u64,(u64,u64),(u16,Vec<u8>),(u64,u32,u16,u8,u32),(u32,u32))', [
       nonce,
       1,
@@ -101,8 +103,8 @@ export async function commute(
     const details = {
       id: program,
       nonce,
-      round: Math.floor(revision / 35) + 1,
-      index: revision % 35,
+      round: Math.floor(i / 35) + 1,
+      index: i % 35,
       payload,
       value: fare,
       gas,

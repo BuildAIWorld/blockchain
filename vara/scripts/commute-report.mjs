@@ -13,7 +13,7 @@ const reference = [
   '0x5bd530ae210690e865ba9a3e476f13cb237e4fa0d287a85a8f40b0a35875d7f1',
   '0xa94d05647b6d54cb281f58f11608640a2b6b3dac40894ca26343b12976e77960',
 ]
-const stats = (numbers) => {
+export const stats = (numbers) => {
   assert(numbers.length && numbers.every((n) => Number.isSafeInteger(n) && n >= 0))
   const sorted = numbers.toSorted((a, b) => a - b)
   const rank = (p) => sorted[Math.ceil((p * sorted.length) / 100) - 1]
@@ -21,7 +21,8 @@ const stats = (numbers) => {
 }
 export function series(rows, profile) {
   const old = profile === 'social'
-  assert(old || profile === 'per-action')
+  const history = profile === 'history'
+  assert(old || history || profile === 'per-action')
   const select = (k) => rows.filter((x) => x.kind === k)
   for (const kind of ['environment', 'start', 'complete'])
     assert.equal(select(kind).length, 1, kind)
@@ -37,7 +38,7 @@ export function series(rows, profile) {
   const uploads = select('instrumentation')
   assert.deepEqual(
     uploads.map((r) => r.codeId),
-    old ? reference : deployedCode.slice(0, 7).map((r) => r.codeId),
+    old ? reference : deployedCode.slice(0, history ? 10 : 7).map((r) => r.codeId),
   )
   assert.equal(uploads[old ? 1 : 4].id, start.program)
   const txs = select('transaction').filter((x) => x.action === 'move')
@@ -52,11 +53,12 @@ export function series(rows, profile) {
   const seen = new Set()
   let priorBlock = 0
   const samples = []
-  for (const [revision, tx] of txs.toSorted((a, b) => a.nonce - b.nonce).entries()) {
+  for (const [i, tx] of txs.toSorted((a, b) => a.nonce - b.nonce).entries()) {
+    const revision = i + (history ? 2 : 0)
     const { nonce, round, index, hash } = tx
-    assert.equal(nonce, revision + 2)
-    assert.equal(round, 1 + Math.floor(revision / 35))
-    assert.equal(index, revision % 35)
+    assert.equal(nonce, i + (history ? 100 : 2))
+    assert.equal(round, 1 + Math.floor(i / 35))
+    assert.equal(index, i % 35)
     assert.equal(tx.id, start.program)
     assert.equal(BigInt(tx.value), 100000000n)
     const row = accepted.get(nonce)
@@ -96,9 +98,10 @@ export function series(rows, profile) {
           ],
     )
     const end = row.trip[6][4]
+    const stamp = [history ? 3 : 1, 1, 1, 1, end]
     const args = registry.createType(
       '(u128,u64,(u64,u64),(u16,Vec<u8>),(u64,u32,u16,u8,u32),(u32,u32))',
-      [nonce, 1, [start.c + 1 - dir, revision], [1, [dir]], [1, 1, 1, 1, end], [0, 1]],
+      [nonce, 1, [start.c + 1 - dir, revision], [1, [dir]], stamp, [0, 1]],
     )
     const move = deployedCode[4].headers['WorldMobility.Move']
     assert.equal(tx.payload, move + u8aToHex(args.toU8a()).slice(2))
@@ -120,7 +123,7 @@ export function series(rows, profile) {
       [start.c + 1 - dir, revision],
       to,
       [1, dir ? '0x01' : '0x00'],
-      [1, 1, 1, 1, end],
+      stamp,
       100000000,
       0,
     ])

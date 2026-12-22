@@ -115,7 +115,7 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
     5,
   )
   let c = territory[5][0]
-  if (commuteCosts) {
+  if (commuteCosts || session.history) {
     assert(!probe)
     const { commuteCenter } = await import('./commute.mjs')
     c = await commuteCenter(territory[5], (origin, path) =>
@@ -340,6 +340,7 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
     record({ kind: 'client', result, person, climate, books })
   }
   record({ kind: 'checked', c, lines, settlement, b, at: await at(), control: await controller() })
+  return c
 }
 if (import.meta.main) {
   const colocated = process.argv.includes('--colocated')

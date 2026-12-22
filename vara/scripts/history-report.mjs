@@ -1,0 +1,220 @@
+// A ten-program diagnostic with a resident already handed over twice.
+// This is a different initial state from the paired, fresh-world move benchmark.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { blake2AsHex } from '@polkadot/util-crypto'
+import { hexToU8a, stringToU8a, u8aConcat } from '@polkadot/util'
+import { deployedCode } from '../dist/foundationHeaders.js'
+import { dispatchReport, matchBlock, comparePages, journals } from './dispatch-report.mjs'
+import { series, stats } from './commute-report.mjs'
+import { charge } from './trace.mjs'
+
+export function reconcileExpiry(tx, block, prior, journal, roles, gasPrice, walletIndex) {
+  assert.equal(block.number, prior.number + 1)
+  assert.equal(block.gearHeight, Number(tx.gearHeight) + 600)
+  const [message, payer] = tx.events.find(([key]) => key === 'MessageQueued')[1]
+  // Gear 2.2.1 MessageIdExt::generate_outgoing, local nonce zero.
+  const timer = blake2AsHex(
+    u8aConcat(stringToU8a('outgoing'), hexToU8a(message), new Uint8Array(4)),
+  )
+  assert.equal(timer, journal.timer)
+  const stage = matchBlock(block, journal, roles)
+  const fee = tx.balances.find(
+    ([name, [, amount]]) => name === 'Deposit' && BigInt(amount) === BigInt(tx.fee),
+  )[1][0]
+  const reserved = BigInt(charge(tx, gasPrice).residual)
+  assert(reserved > 0n)
+  let refund = 0n,
+    paid = 0n
+  for (const [name, [from, to, value]] of block.events) {
+    if (name !== 'Transfer' || from !== tx.bank) continue
+    assert(to === payer || to === fee)
+    if (to === payer) refund += BigInt(value)
+    else paid += BigInt(value)
+  }
+  for (const i of [0, 1])
+    assert.equal(
+      BigInt(block.balances[i]) - BigInt(prior.balances[i]),
+      i === walletIndex ? refund : 0n,
+    )
+  assert.equal(refund + paid, reserved)
+  assert.equal(paid, BigInt(stage.gas + stage.timerGas) * BigInt(gasPrice))
+  return {
+    height: block.number,
+    payer,
+    reserved: String(reserved),
+    refund: String(refund),
+    paid: String(paid),
+    stage,
+  }
+}
+
+const stages = ['world', 'resident', 'world', 'world', 'resident', 'world']
+export function rounds(moves) {
+  return [1, 2, 3].map((round) => {
+    const samples = moves.filter((m) => m.round === round && m.index >= 5)
+    assert.equal(samples.length, 30)
+    const dispatches = stages.map((role, i) => ({
+      role,
+      gas: stats(samples.map((m) => m.calls[i].gas)),
+      totalGas: samples.reduce((sum, m) => sum + m.calls[i].gas, 0),
+      pages: stats(samples.map((m) => m.calls[i].pages.length)),
+    }))
+    return {
+      round,
+      dispatches,
+      pageVisits: stats(samples.map((m) => m.calls.reduce((sum, c) => sum + c.pages.length, 0))),
+      entry: stats(samples.map((m) => m.calls.reduce((sum, c) => sum + c.entry, 0))),
+    }
+  })
+}
+
+export function historyReport(rows) {
+  const all = (kind) => rows.filter((r) => r.kind === kind)
+  const byHash = (kind, key) => {
+    const entries = all(kind)
+    const map = new Map(entries.map((r) => [r[key], r]))
+    assert.equal(entries.length, map.size)
+    return map
+  }
+  const [env] = all('environment')
+  const [ready] = all('ready')
+  const actors = deployedCode.map(({ pkg, codeId }, i) => ({
+    pkg,
+    codeId,
+    address: ready.programs[i],
+  }))
+  const roles = new Map(actors.map(({ address, pkg }) => [address, pkg]))
+  const logs = byHash('journal', 'hash')
+  const pages = byHash('pages', 'at')
+  const at = rows.findIndex((r) => r.kind === 'checked')
+  assert(at > 0)
+  const setup = rows.slice(0, at + 1)
+  const setupBlocks = new Set(setup.filter((r) => r.kind === 'pages').map((r) => r.at))
+  const initial = dispatchReport([
+    ...setup,
+    ...all('journal').filter((j) => setupBlocks.has(j.hash)),
+  ])
+  for (const hash of setupBlocks) {
+    pages.delete(hash)
+    logs.delete(hash)
+  }
+  const start = all('start')[0]
+  assert.deepEqual(rows[at].control, [start.owner, 3])
+  assert.equal(start.c, rows[at].c)
+  const relevant = new Set([
+    'environment',
+    'instrumentation',
+    'start',
+    'verified',
+    'failure',
+    'complete',
+  ])
+  const summary = series(
+    rows.filter((r) => relevant.has(r.kind) || (r.action === 'move' && r.kind === 'transaction')),
+    'history',
+  )
+  let last = setup.filter((r) => r.kind === 'pages').at(-1)
+  const delta = (hash, action) => {
+    const next = pages.get(hash)
+    assert.equal(next.action, action)
+    const result = comparePages(last, next, actors)
+    pages.delete(hash)
+    last = next
+    return result
+  }
+  const transactions = all('transaction')
+    .filter((t) => t.action === 'move')
+    .toSorted((a, b) => a.nonce - b.nonce)
+  const moves = transactions.map((tx) => {
+    const j = logs.get(tx.hash)
+    const { calls, gas } = matchBlock(tx, j, roles)
+    assert.equal(gas, charge(tx, env.gasPrice).paidGas)
+    assert.deepEqual(
+      calls.map((c) => c.role),
+      stages,
+    )
+    assert.deepEqual(
+      calls.map((c) => c.type),
+      ['Handle', 'Handle', 'Reply', 'Handle', 'Handle', 'Reply'],
+    )
+    assert.equal(j.calls[0].id, j.calls[3].id)
+    assert(calls.every((c) => c.pages && c.entry > 0 && !c.failed))
+    logs.delete(tx.hash)
+    const changes = delta(tx.hash, 'move')
+    assert(Object.keys(changes).every((k) => k === 'world' || k === 'resident'))
+    return { nonce: tx.nonce, round: tx.round, index: tx.index, calls, gas, changes }
+  })
+  const changes = moves.flatMap(({ nonce, changes, calls }) =>
+    Object.entries(changes)
+      .filter(([, d]) => d.added.length || d.removed.length)
+      .map(([role, d]) => ({
+        nonce,
+        role,
+        ...d,
+        firstAccess: d.added.map(
+          (id) => 1 + calls.findIndex((c) => c.role === role && c.pages.includes(id)),
+        ),
+      })),
+  )
+  const offers = setup.filter(
+    (r) => r.kind === 'transaction' && r.action === 'Residents.Handover' && BigInt(r.value) > 0n,
+  )
+  assert.equal(offers.length, 2)
+  assert.equal(all('expired').length, 1, 'incomplete expiry observation')
+  const [end] = all('expired')
+  assert.deepEqual(end.controller, [start.owner, 3])
+  assert.deepEqual(
+    end.due,
+    offers.map((t) => Number(t.gearHeight) + 600),
+  )
+  const blocks = all('expiry').toSorted((a, b) => a.number - b.number)
+  assert.equal(blocks[0].gearHeight, end.due[0] - 1)
+  assert(blocks.at(-1).gearHeight >= end.due[1] + 3)
+  for (let i = 1; i < blocks.length; i++) assert.equal(blocks[i].number, blocks[i - 1].number + 1)
+  const expiry = offers.map((tx, i) => {
+    const index = blocks.findIndex((b) => b.gearHeight === end.due[i])
+    assert(index > 0)
+    const b = blocks[index]
+    const result = reconcileExpiry(
+      tx,
+      b,
+      blocks[index - 1],
+      logs.get(b.hash),
+      roles,
+      env.gasPrice,
+      i,
+    )
+    logs.delete(b.hash)
+    return { ...result, changes: delta(b.hash, 'expiry') }
+  })
+  assert.equal(pages.size, 0)
+  assert.equal(logs.size, 0)
+  const groups = rounds(moves)
+  const growth = groups[2].dispatches.map(({ role, totalGas }, i) => ({
+    role,
+    delta: totalGas - groups[0].dispatches[i].totalGas,
+  }))
+  return {
+    initialGas: initial.reduce((sum, a) => sum + a.charged, 0),
+    summary,
+    rounds: groups,
+    growth,
+    changes,
+    expiry,
+  }
+}
+if (import.meta.main) {
+  const rows = readFileSync(process.argv[2], 'utf8')
+    .split(/\r?\n/)
+    .filter((s) => s.startsWith('M004 ') || s.startsWith('{"kind":'))
+    .map((s) => JSON.parse(s.replace(/^M004 /, '')))
+  if (process.argv[3]) {
+    const hashes = new Set(
+      rows.filter((r) => r.kind === 'pages' && r.action !== 'ready').map((r) => r.at),
+    )
+    rows.push(...journals(readFileSync(process.argv[3], 'utf8')).filter((j) => hashes.has(j.hash)))
+    historyReport(rows)
+    for (const r of rows) console.log(JSON.stringify(r))
+  } else console.log(JSON.stringify(historyReport(rows), null, 2))
+}
