@@ -18,7 +18,7 @@ The game at `/vara` uses one program for land, travel, exploration rounds, payme
 | [climate](src/climate.rs), [atlas](src/atlas.rs) | WorldClimate route 6 for atmosphere and visible cover. WorldAtlas route 9 for provenance, reveal maps, and original payment indexes for closed rounds |
 | [map](src/map.rs), [grid](src/grid.rs), [exploration](src/exploration.rs) | Matrix, Plot, genesis constants, global IDs, initial boundaries, expansion, competition, and reveal |
 | [mobility](src/mobility.rs), [frontier](src/frontier.rs) | Route validation, fares, positions, and connected survey targets |
-| [title](src/title.rs), [resources](src/resources.rs), [development](src/development.rs) | First sale, gathering, inventory, and preparation |
+| [title](src/title.rs), [resources](src/resources.rs), [inventory](src/inventory.rs), [development](src/development.rs) | First sale, gathering, inventory, and preparation |
 | [receipts](src/receipts.rs), [tests](src/tests.rs) | Settlement records and regressions |
 | [Header export](examples/headers.rs), [build](../../scripts/contract.mjs) | Generate [genesisHeaders.ts](../../sdk/genesisHeaders.ts) |
 | [Deployment](../../scripts/genesis.mjs) | Create or reuse DEV instances and run isolated tests. Default deployment writes [genesisDeployment.ts](../../sdk/genesisDeployment.ts). |

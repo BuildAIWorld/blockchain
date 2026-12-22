@@ -28,10 +28,7 @@ impl Matrix {
             return false;
         }
         *stock -= n;
-        self.inventory.entry(who).or_default()[kind as usize] += n as u64;
-        self.assets.hand[kind as usize] += n as u64;
-        self.extracted[kind as usize] += n as u64;
-        self.harvests += 1;
+        self.credit_harvest(who, kind as usize, n as u64);
         true
     }
 }

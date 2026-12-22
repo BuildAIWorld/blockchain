@@ -1,8 +1,8 @@
 // Single writer for the debit and the issue receipt. The issuer can reconstruct
 // its own view after losing a reply, without a second mint or a second debit.
 use super::*;
-use assets::{Stock, move_stock};
 use identity::Log;
+use inventory::{Stock, move_stock};
 
 // The ledger accepts grants only from its registered root. The lifecycle-only
 // rehearsal excludes this code for the instrumented Wasm budget.
@@ -92,14 +92,14 @@ impl Matrix {
         if *revoked != 0 || *held >= *cap - *issued {
             return 0;
         }
-        let Some(stock) = self.inventory.get_mut(&token) else {
+        if !inventory::debit(
+            &mut self.inventory,
+            token,
+            &mut a.hand,
+            &mut a.escrow,
+            *cost,
+        ) {
             return 0;
-        };
-        if !move_stock(stock, &mut a.escrow, *cost) {
-            return 0;
-        }
-        for i in 0..2 {
-            a.hand[i] -= cost[i];
         }
         *held += 1;
         let serial = a
@@ -148,14 +148,12 @@ impl Matrix {
             if *state != HELD || (!closed && self.people.token(caller) != *token) {
                 return 0;
             }
-            assert!(move_stock(
+            inventory::refund(
                 &mut a.escrow,
                 self.inventory.get_mut(token).unwrap(),
-                *cost
-            ));
-            for i in 0..2 {
-                a.hand[i] += cost[i];
-            }
+                &mut a.hand,
+                *cost,
+            );
             *state = RELEASED;
         }
         *held -= 1;

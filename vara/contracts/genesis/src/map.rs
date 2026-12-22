@@ -62,7 +62,7 @@ pub struct Matrix {
     pub centers: Vec<Id>,
     pub burn: u128,
     pub sales: u64,
-    pub inventory: BTreeMap<TokenId, [u64; 2]>,
+    pub inventory: inventory::Balances,
     pub harvests: u64,
 
     pub round: u32,

@@ -13,14 +13,14 @@ impl Matrix {
         {
             return false;
         }
-        let Some(stock) = self.inventory.get_mut(&who) else {
+        if !inventory::debit(
+            &mut self.inventory,
+            who,
+            &mut self.assets.hand,
+            &mut self.assets.spent,
+            assets::CLEAR,
+        ) {
             return false;
-        };
-        if !assets::move_stock(stock, &mut self.assets.spent, assets::CLEAR) {
-            return false;
-        }
-        for i in 0..2 {
-            self.assets.hand[i] -= assets::CLEAR[i];
         }
         p.rights.bump();
         p.prepared = true;

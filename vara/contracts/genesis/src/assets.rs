@@ -1,6 +1,6 @@
 use super::*;
 
-pub type Stock = [u64; 2];
+use inventory::{Stock, move_stock};
 pub const CLEAR: Stock = [2, 1];
 pub const BUILD: u8 = 16;
 pub const COMPLETE: u8 = 17;
@@ -73,39 +73,7 @@ pub struct Assets {
     pub busy: BTreeMap<TokenId, u64>,
 }
 
-pub fn move_stock(from: &mut Stock, to: &mut Stock, amount: Stock) -> bool {
-    if (0..2).any(|i| from[i] < amount[i] || to[i].checked_add(amount[i]).is_none()) {
-        return false;
-    }
-    for i in 0..2 {
-        from[i] -= amount[i];
-        to[i] += amount[i];
-    }
-    true
-}
 impl Matrix {
-    pub fn supply_rows(&self) -> Vec<(u8, u64, u64, u64, u64, u64, u64, u64)> {
-        let a = &self.assets;
-        [WOOD, ORE]
-            .into_iter()
-            .enumerate()
-            .map(|(i, total)| {
-                let pool = [self.wood, self.ore][i];
-                let ground = total - pool - self.extracted[i];
-                (
-                    i as u8,
-                    total,
-                    pool,
-                    ground,
-                    a.hand[i],
-                    a.escrow[i],
-                    a.installed[i],
-                    a.spent[i],
-                )
-            })
-            .collect()
-    }
-
     // Rehearsal only. Authority is checked at the message boundary. A zone assignment
     // must not reroll geology, title, building materials, or the private inventory.
     pub fn zone(&mut self, id: Id, revision: u64, country: u64, user: u64, limits: u8) -> bool {
@@ -171,16 +139,16 @@ impl Matrix {
                 let Some(until) = now.checked_add(TTL) else {
                     return false;
                 };
-                if op == BUILD {
-                    let Some(stock) = self.inventory.get_mut(&actor) else {
-                        return false;
-                    };
-                    if !move_stock(stock, &mut a.escrow, input) {
-                        return false;
-                    }
-                    for i in 0..2 {
-                        a.hand[i] -= input[i];
-                    }
+                if op == BUILD
+                    && !inventory::debit(
+                        &mut self.inventory,
+                        actor,
+                        &mut a.hand,
+                        &mut a.escrow,
+                        input,
+                    )
+                {
+                    return false;
                 }
                 r.bump();
                 r.order = a.jobs.len() as u64 + 1;
@@ -235,14 +203,12 @@ impl Matrix {
                     _ => return false,
                 }
                 if matches!(op, CANCEL | EXPIRE) && job.kind != 0 {
-                    assert!(move_stock(
+                    inventory::refund(
                         &mut a.escrow,
                         self.inventory.entry(job.owner).or_default(),
-                        job.input
-                    ));
-                    for i in 0..2 {
-                        a.hand[i] += job.input[i];
-                    }
+                        &mut a.hand,
+                        job.input,
+                    );
                 }
                 job.outcome = op;
                 let count = a.busy.get_mut(&job.owner).expect("estate lock");
@@ -270,15 +236,13 @@ impl Matrix {
                 }
                 let recovered = job.input.map(|n| n * job.rate as u64 / 10000);
                 let lost = core::array::from_fn(|i| job.input[i] - recovered[i]);
-                assert!(move_stock(
+                inventory::refund(
                     &mut a.installed,
                     self.inventory.entry(actor).or_default(),
-                    recovered
-                ));
+                    &mut a.hand,
+                    recovered,
+                );
                 assert!(move_stock(&mut a.installed, &mut a.spent, lost));
-                for i in 0..2 {
-                    a.hand[i] += recovered[i];
-                }
                 job.recovered = recovered;
                 job.demolished = true;
                 r.fixture = 0;

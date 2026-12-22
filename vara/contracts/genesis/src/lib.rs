@@ -1,5 +1,6 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
 mod assets;
+mod inventory;
 mod atlas;
 pub use atlas::WorldAtlas;
 mod trade;
