@@ -37,3 +37,5 @@ The static game tests also replay finalized head notifications. They cover skipp
 The same suite rejects standalone builds without a pin, mismatched wallet sessions, expired block frames and ambiguous payer orders. Browser checks use [the foundation runner](../scripts/README.md#foundation-clients).
 
 The foundation tests distinguish refusal before departure from failed registration after arrival. They check the full refund, malformed terms, the retained fare and the number of order lookups. Run the [restart check](../scripts/README.md#fault-recovery) for signed Development transactions.
+
+[Budget tests](budget.test.mjs) cover production line accounting for tests and measurement-only branches. Run the [source inventory](../scripts/README.md#deployment-source-inventory) to check the actual module tree against the Wasm build.

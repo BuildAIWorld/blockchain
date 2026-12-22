@@ -105,3 +105,33 @@ test('DEV bank transfers isolate network fees, program deposits and game value',
   assert.throws(() => charge({ ...tx, bank: 'Z' }, 100))
   assert.throws(() => charge({ ...tx, fee: '121' }, 100))
 })
+
+import { splitSource } from '../scripts/foundation-lines.mjs'
+test('production counts include blank lines, omit isolated branches and resume after tests', () => {
+  const lines = [
+    '// description',
+    '',
+    '#[cfg(test)]',
+    'mod tests {',
+    '    #[test]',
+    '    fn optional() {',
+    '    }',
+    '}',
+    '#[cfg(feature = "metering")]',
+    '#[path = "sample.rs"]',
+    'mod sample;',
+    '#[cfg(not(feature = "metering"))]',
+    'mod ordinary;',
+    '#[test]',
+    'fn check() {',
+    '}',
+    'pub struct World;',
+  ]
+  const counts = splitSource(lines.join('\n') + '\n')
+  assert.deepEqual(counts.active, [lines[0], lines[1], lines[11], lines[12], lines[16]])
+  assert.equal(counts.tests, 9)
+  assert.equal(counts.probe, 3)
+  assert.equal(counts.production + counts.tests + counts.probe, lines.length)
+  assert.throws(() => splitSource('#[cfg(feature = "other")]\nmod extra;'))
+  assert.throws(() => splitSource('#[test]\nfn broken() {'))
+})
