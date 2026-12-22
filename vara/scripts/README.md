@@ -2,6 +2,22 @@
 
 Build Wasm, export call headers, deploy programs, and run isolated regressions. Confirm the network and whether the command writes the default manifest before running it. Keep game algorithms outside these scripts.
 
+## Isolated cost measurements
+
+Run from `vara/` after the foundation and social builds. [coverage.mjs](coverage.mjs) assigns every current service header to a requirement and an acceptance scenario. It checks the generated SDK, including the disabled unsigned-origin registration route. The country-map programs and Extension are outside the game and Council sets.
+
+```sh
+node scripts/coverage.mjs
+node scripts/genesis.mjs --smoke --isolated --measure-council > /tmp/council.log
+node scripts/trace.mjs /tmp/council.log
+node scripts/genesis.mjs --smoke --isolated --measure > /tmp/social.log
+node scripts/trace.mjs /tmp/social.log
+```
+
+Each measurement starts a temporary Development node. Run them sequentially. They use a fresh local Pure Proxy, leave default endpoints unchanged and write public event rows prefixed with `M004 ` to standard output. The release fixture includes a two-seat charter, the bond and an unadmitted workshop. It measures deployment through initial world activation. [sample.mjs](sample.mjs) uses the social build and verifies movement, dialogue, title, resources, preparation and exploration. A single sample is a smoke check.
+
+[measure.mjs](measure.mjs) records finalized events and reads instrumented bytes from Gear storage. On this runtime the old registry verifies a deployment salt that upload simulation cannot supply. Its rejected estimate is preserved only for the isolated reference run. [trace.mjs](trace.mjs) counts bank payouts to the network fee recipient, shows player balance differences and excludes deposits, game value and extrinsic fees. A delayed settlement must include subsequent blocks. [budget.mjs](budget.mjs) checks size, matched hot samples and the aggregate workload separately. See the [measurement protocol](https://github.com/BuildAIWorld/docs/blob/main/verification/blockchain/M004.md).
+
 <a name="原生授权测试"></a>
 
 ## Native authorization tests

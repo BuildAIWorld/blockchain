@@ -78,6 +78,10 @@ assert(!identityTest || (!rehearsal && !registryTest))
 assert(!(rehearsal || registryTest || identityTest) || smoke)
 const isolated = solo || process.argv.includes('--isolated')
 assert(!isolated || smoke, 'Temporary nodes require --smoke')
+const councilCosts = process.argv.includes('--measure-council')
+const measure = councilCosts || process.argv.includes('--measure')
+const social = direct || (measure && !councilCosts)
+if (measure) assert(isolated && smoke && !solo && process.argv.length === 5)
 const directPort = process.env.MAW_DIRECT_ALT === '1' ? 19946 : 19945
 const run = direct
   ? (fn) => onDev(fn, directPort)
@@ -99,15 +103,15 @@ await run(async (ctx) => {
     }
     if (topUps.length) await submit(api.tx.utility.batchAll(topUps), alice)
   }
-  const profile = direct ? 'social' : workshop ? 'workshop' : rehearsal ? 'rehearsal' : 'release'
-  const deployment = direct || profile === 'release' ? 23 : 20
+  const profile = social ? 'social' : workshop ? 'workshop' : rehearsal ? 'rehearsal' : 'release'
+  const deployment = social || profile === 'release' ? 23 : 20
   const wasm = readFileSync(
     (process.env.CARGO_TARGET_DIR || 'contracts/genesis/target') +
       '/wasm32v1-none/' +
       profile +
       '/world_genesis.opt.wasm',
   )
-  if (direct) assert.equal(blake2AsHex(wasm), neighborhoodCode)
+  if (social) assert.equal(blake2AsHex(wasm), neighborhoodCode)
   const rootWasm = readFileSync(
     (process.env.CARGO_TARGET_DIR || 'contracts/world-registry/target') +
       '/wasm32v1-none/release/world_registry.wasm',
@@ -133,7 +137,7 @@ await run(async (ctx) => {
     !(await api.query.gearProgram.programStorage(previous)).isNone
   const { control } = active
     ? await activeControl(ctx)
-    : solo
+    : solo || measure
       ? await setupSolo(ctx)
       : await setup(ctx)
   const project = control.pure
@@ -165,27 +169,29 @@ await run(async (ctx) => {
   const roles = rehearsal ? [u8aToHex(solara.publicKey), dev] : [emptyAddress, emptyAddress]
   const encode = (type, data) => u8aToHex(api.createType(type, data).toU8a()).slice(2)
   const workshopCode =
-    integrated || workshop
+    integrated || workshop || councilCosts
       ? readFileSync(
           (process.env.CARGO_TARGET_DIR || 'contracts/workshop/target') +
             '/wasm32v1-none/release/world_workshop.wasm',
         )
       : null
   const manifest = blake2AsHex('MAW/workshop/1:wood=2;cap=2;cycle=10;units=32')
-  const bondCode = governed
-    ? readFileSync(
-        (process.env.CARGO_TARGET_DIR || 'contracts/voting-bond/target') +
-          '/wasm32v1-none/release/world_voting_bond.wasm',
-      )
-    : null
-  const charter = governed
-    ? [
-        solo ? owner : dev,
-        solo ? [emptyAddress, emptyAddress] : [owner, u8aToHex(aurora.publicKey)],
-        blake2AsHex(workshopCode),
-        blake2AsHex(bondCode),
-      ]
-    : null
+  const bondCode =
+    governed || councilCosts
+      ? readFileSync(
+          (process.env.CARGO_TARGET_DIR || 'contracts/voting-bond/target') +
+            '/wasm32v1-none/release/world_voting_bond.wasm',
+        )
+      : null
+  const charter =
+    governed || councilCosts
+      ? [
+          solo ? owner : dev,
+          solo ? [emptyAddress, emptyAddress] : [owner, u8aToHex(aurora.publicKey)],
+          blake2AsHex(workshopCode),
+          blake2AsHex(bondCode),
+        ]
+      : null
   const list = integrated && !governed ? [[blake2AsHex(workshopCode), manifest, [2, 0], 2]] : []
   const inputs =
     [...codes, blake2AsHex(rootWasm), project, ...roles].map((k) => k.slice(2)).join('') +
@@ -204,7 +210,7 @@ await run(async (ctx) => {
   const program = address(wasm),
     birth = address(birthWasm)
   const root = { address: address(rootWasm), code: blake2AsHex(rootWasm), origin: program, project }
-  if (governed)
+  if (charter)
     root.charter = {
       founder: charter[0],
       committee: charter[1],
@@ -235,23 +241,26 @@ await run(async (ctx) => {
     ],
   ]
   let message
-  if (direct) {
+  if (social) {
     const code = readFileSync('contracts/message/target/wasm32v1-none/release/world_message.wasm')
     assert.equal(blake2AsHex(code), messageCode)
     message = address(code)
     deployments.push([message, code, conversation.New + program.slice(2)])
   }
-  if (governed) deployments.push([address(bondCode), bondCode, bondHeaders.New])
+  if (charter) deployments.push([address(bondCode), bondCode, bondHeaders.New])
   // Reject oversized ledgers before registering a world that cannot start.
   if ((await api.query.gearProgram.programStorage(program)).isNone) {
     await ws.send('gear_calculateGasForUpload', [owner, u8aToHex(wasm), deployments[1][2], 0, true])
   }
+  const costs = measure ? await (await import('./measure.mjs')).meter(ctx, profile) : null
   for (const [id, code, init] of deployments) {
     if (!(await api.query.gearProgram.programStorage(id)).isNone) continue
-    const events = await submit(
-      api.tx.gear.uploadProgram(u8aToHex(code), u8aToHex(salt), init, 50000000000, 0, true),
-      alice,
-    )
+    const events = costs
+      ? await costs.upload([id, code, init], alice, salt, root.address)
+      : await submit(
+          api.tx.gear.uploadProgram(u8aToHex(code), u8aToHex(salt), init, 50000000000, 0, true),
+          alice,
+        )
     assert(events.some((e) => e.method === 'MessageQueued' && e.data[2].toHex() === id))
   }
   const call = (id, payload, value = 0n, gas = 25000000000) =>
@@ -293,8 +302,33 @@ await run(async (ctx) => {
     await assert.rejects(verifyModules(reg, await head(), birth, codes, roles), /WORLD_MODULES/)
     console.log('PASS missing issuer, forged attestations and premature writes rejected')
   }
-  await batch(call(program, h.RequestBinding), call(birth, bh.RequestBinding))
-  await submit(call(root.address, rh.Activate, 0n, 45000000000), alice)
+  if (councilCosts) {
+    const shopSalt = blake2AsU8a(
+      Buffer.concat([
+        Buffer.from('MAW/Issuer/v1'),
+        Buffer.from(program.slice(2) + encode('u32', 1), 'hex'),
+      ]),
+    )
+    const init =
+      craft.New +
+      root.address.slice(2) +
+      program.slice(2) +
+      encode('u64', 1) +
+      emptyAddress.slice(2)
+    await costs.upload([address(workshopCode, shopSalt), workshopCode, init], alice, shopSalt)
+  }
+  const binding = api.tx.utility.batchAll([
+    call(program, h.RequestBinding),
+    call(birth, bh.RequestBinding),
+  ])
+  const activation = call(root.address, rh.Activate, 0n, 45000000000)
+  if (costs) {
+    await costs.execute(binding, alice, 'binding')
+    await costs.execute(activation, alice, 'activation')
+  } else {
+    await submit(binding, alice)
+    await submit(activation, alice)
+  }
   console.log('DEV · Registry', await registration())
   const config = await read(h.Config, '(u32,u64,Vec<u64>,u128,u128,u32,u32,u8,H256)')
   console.log('DEV · Wilderness', program, config)
@@ -458,6 +492,30 @@ export const worldOrigin = '${program}'
       : null
   const handover = (pair, nonce, action, to, ticket, id = 2, value = action === 7 ? unit : 0n) =>
     send(pair, h.Handover, '(u128,u8,u64,H256,u64)', [nonce, action, id, to, ticket], value)
+  if (councilCosts) return
+  if (costs) {
+    await verifyMessage(reg, await head(), message)
+    const { sample } = await import('./sample.mjs')
+    return sample({
+      ctx,
+      reg,
+      costs,
+      travel,
+      call,
+      birth,
+      birthType,
+      encode,
+      scope,
+      expiry,
+      version,
+      message,
+      c,
+      plots,
+      receipt,
+      status,
+      head,
+    })
+  }
   if (surveyTest) {
     const actors = [alice, aurora]
     await Promise.all(actors.map((p, i) => born(p, 1, site, 'Survey' + i)))

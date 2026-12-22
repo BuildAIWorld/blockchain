@@ -1,0 +1,96 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { inventory } from '../scripts/coverage.mjs'
+import { mix, hot, size, compare, total } from '../scripts/budget.mjs'
+
+test('every current public header has a requirement and acceptance scenario', async () => {
+  const routes = await inventory()
+  assert.equal(routes.length, 170)
+  assert.equal(new Set(routes.map((r) => r.requirement)).size, 12)
+  assert.equal(
+    routes.find((r) => r.route === 'genesis.Register').restriction,
+    'reject unsigned origin',
+  )
+  assert.equal(routes.find((r) => r.route === 'exploration.Register').owner, 'World')
+})
+
+test('P01 compares instrumented bytes to the runtime, separately from local file size', () => {
+  const boundary = { bytes: 220000, instrumented: 393216, limit: 524288 }
+  assert(size(boundary).raw && size(boundary).instrumented)
+  assert(!size({ ...boundary, bytes: 220001 }).raw)
+  assert(!size({ ...boundary, instrumented: 393217 }).instrumented)
+  assert.throws(() => size({ ...boundary, limit: undefined }))
+})
+
+function series(gas) {
+  return hot.flatMap((action) =>
+    [1, 2, 3].flatMap((round) =>
+      Array.from({ length: 35 }, (_, index) => ({
+        action,
+        round,
+        index,
+        gas: index < 5 ? 999 : gas,
+        success: true,
+        load: 100,
+        scenario: 'normal',
+        blocks: 2,
+        netBytes: 10,
+      })),
+    ),
+  )
+}
+test('P02–04 exclude only warmups and catch a single expensive tail, duplicate or failed sample', () => {
+  const old = series(100),
+    next = series(85)
+  const result = compare(old, next)
+  assert.equal(result.ratio, 0.85)
+  assert(result.median && result.tail && result.latency && result.storage)
+  for (const row of next.slice(5, 10)) Object.assign(row, { gas: 106, blocks: 4, netBytes: 30 })
+  const worse = compare(old, next)
+  assert(worse.median && !worse.tail && !worse.latency && !worse.storage)
+  next[0].index = 1
+  assert.throws(() => compare(old, next))
+  next[0].index = 0
+  next[0].success = false
+  assert.throws(() => compare(old, next))
+  assert.throws(() => compare(old, next.slice(1)))
+})
+test('P05 requires actual unique completed operations in the full workload', () => {
+  const rows = Object.entries(mix).flatMap(([action, n]) =>
+    Array.from({ length: n }, (_, i) => ({
+      action,
+      id: action + i,
+      gas: 100,
+      success: true,
+    })),
+  )
+  assert.equal(rows.length, 10000)
+  assert.equal(total(500, rows), 1000500n)
+  assert.throws(() => total(500, rows.slice(1)))
+  rows[0].id = rows[1].id
+  assert.throws(() => total(500, rows))
+})
+
+import { charge } from '../scripts/trace.mjs'
+test('DEV bank transfers isolate network fees, program deposits and game value', () => {
+  const tx = {
+    action: 'upload',
+    fee: '120',
+    opening: '5000',
+    closing: '2880',
+    value: '300',
+    bank: 'B',
+    balances: [
+      ['Deposit', ['T', 120]],
+      ['Transfer', ['B', 'T', 700]],
+      ['Transfer', ['B', 'P', 300]],
+      ['Locked', ['C', 1000]],
+    ],
+    events: [['MessagesDispatched', [3]]],
+  }
+  assert.equal(charge(tx, 100).paidGas, 7)
+  assert.equal(charge(tx, 100).residual, '0')
+  assert.equal(charge(tx, 100).messages, 3)
+  assert.throws(() => charge({ ...tx, bank: 'Z' }, 100))
+  assert.throws(() => charge({ ...tx, fee: '121' }, 100))
+})
