@@ -9,8 +9,8 @@ import { VARA_LOCAL } from '@myaiworld/vara'
 import { installGear } from '../node/gear.mjs'
 import { finalized } from './project-control.mjs'
 
-export async function withProjectNode(run, rpc = 0) {
-  return nodeSession(run, rpc, ['--tmp'])
+export async function withProjectNode(run, rpc = 0, trace) {
+  return nodeSession(run, rpc, ['--tmp'], trace)
 }
 
 // Both processes share only a disposable database. No caller-supplied path or port.
@@ -26,7 +26,7 @@ export async function withRestart(before, after) {
   }
 }
 
-async function nodeSession(run, rpc, storage) {
+async function nodeSession(run, rpc, storage, trace) {
   assert(
     rpc === 0 || rpc === 9944 || rpc === 19945 || rpc === 19946,
     'Only the isolated preview port is supported',
@@ -46,7 +46,9 @@ async function nodeSession(run, rpc, storage) {
       '/ip4/127.0.0.1/tcp/0',
       '--rpc-port',
       String(rpc),
-      '-linfo',
+      trace
+        ? '-linfo,gear=trace,pallet_gear=trace,runtime::gear=trace,core_processor=trace'
+        : '-linfo',
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   )
@@ -64,6 +66,7 @@ async function nodeSession(run, rpc, storage) {
       })
       let output = ''
       child.stderr.on('data', (data) => {
+        trace?.(data)
         output = (output + data).slice(-4096)
         const match = output.match(/Running JSON-RPC server: addr=127[.]0[.]0[.]1:(\d+)/)
         if (match) {

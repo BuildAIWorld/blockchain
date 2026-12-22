@@ -165,3 +165,19 @@ The check deliberately limits Gas for one purchase on this runtime. It requires 
 From vara, run `node scripts/foundation-lines.mjs` with the local offline toolchain. The [inventory](foundation-lines.mjs) rebuilds the ten ordinary artifacts, checks the SDK metadata and prints JSON to stdout. It follows the entry file, direct modules, path attributes and includes using this repository's rustfmt layout. It cross-checks the compiler dependencies. The Registry example also lists the package library in Cargo dependencies, so the report shows unused entries separately.
 
 Counts include comments and blank lines. Each program lists active program and shared lines, tests, excluded inline probes, separate files and compiler and optimized bytes. Root helpers are counted once per consuming program and once across the repository. This describes source dependencies before dead-code elimination. Do not convert line counts to Wasm bytes. Update the parser and fixtures when changing conditional compilation or module layout.
+
+### Persistent pages and per-dispatch Gas
+
+With the reviewed SDK built and a local ten-program browser pin, run `node scripts/foundation-pages.mjs` from vara. It uses the pinned Development chain and one finalized hash. Each active program contributes its current memory infix, page numbers, encoded value sizes and digests. No page contents are saved. These figures exclude keys, trie overhead, allocator metadata outside the memory pages and queues.
+
+For the signed diagnostic, use a separate disposable node with the software and local tools required by the [game comparisons](#isolated-cost-comparisons). From vara run
+
+```sh
+node scripts/foundation-dispatch.mjs > /tmp/game-actions.log 2> /tmp/gear-execution.log
+node scripts/dispatch-report.mjs /tmp/game-actions.log /tmp/gear-execution.log > /tmp/dispatch.jsonl
+node scripts/dispatch-report.mjs /tmp/dispatch.jsonl
+```
+
+Only the first command starts a node. Its local stderr contains verbose diagnostics. Keep it private. The second command selects the sealed blocks that match finalized transaction hashes and the follow-up round, checks ordinary code IDs and emits public data for offline replay. The last command checks Gas against Gear Bank payments, counts every dispatch including resumed execution and automatic replies, and compares page digests between observations. The `entry` field is the difference between the smaller of queue Gas limit and allowance and the initial Wasm Gas counter. It is already included in the dispatch cost. The runtime's accessed page list and the persistent page differences are distinct measurements.
+
+The parser is specific to Gear 2.2.1 on this Development chain. It preserves zero-budget failed replies to credited user payments and the round timer, and rejects unexplained failures. Outstanding funds on handover offers include delayed expiry work beyond this short run. This trace cannot measure the lifetime handover cost or wall-clock performance with tracing disabled.

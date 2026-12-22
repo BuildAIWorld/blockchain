@@ -308,3 +308,66 @@ test('move traces join delayed confirmations by nonce, recheck charges and retai
   checks.pop()
   assert.throws(load)
 })
+
+import { journals, matchBlock, pageDelta } from '../scripts/dispatch-report.mjs'
+
+test('page digests distinguish overwrites from net allocation and reject mixed memories', () => {
+  const page = (id, n) => ({ id, bytes: 16384, hash: '0x' + n.repeat(64) })
+  const a = { address: 'a', codeId: 'v1', infix: 0, pages: [page(1, 'a'), page(2, 'b')] }
+  const b = { ...a, pages: [page(1, 'c'), page(3, 'd'), page(4, 'a')] }
+  assert.deepEqual(pageDelta(a, b), { changed: [1], removed: [2], added: [3, 4], netBytes: 16384 })
+  for (const change of [
+    { address: 'b' },
+    { infix: 1 },
+    { codeId: 'v2' },
+    { pages: [page(1, 'a'), page(1, 'b')] },
+    { pages: [page(1, 'x')] },
+  ])
+    assert.throws(() => pageDelta(a, { ...b, ...change }))
+})
+
+test('dispatch journal keeps resumed calls, ignores simulations and requires the finalized hash', () => {
+  const id = '0x' + 'aa'.repeat(32)
+  const to = '0x' + 'bb'.repeat(32)
+  const hash = '0x' + 'cc'.repeat(32)
+  const part = (n) =>
+    [
+      'QueueProcessing message (Handle): ' + id + ' to ' + to + ' / gas_limit: 100',
+      'accessed pages numbers = [Page(3), Page(7)]',
+      'manager::journal: Burned: ' + n + ' from: ' + id,
+    ].join('\n')
+  const log = [
+    part(888),
+    'Queue and tasks processing of gear block #4 with 100',
+    part(7),
+    part(9),
+    '20 burned in gear block #4',
+    'Pre-sealed block for proposal at 5. Hash now ' + hash,
+    part(999),
+  ].join('\n')
+  const [journal] = journals(log)
+  const events = [
+    ['MessageQueued', [id]],
+    ['MessagesDispatched', [2, { [id]: 'Success' }]],
+  ]
+  const tx = { hash, height: 5, gearHeight: 4, events }
+  const roles = new Map([[to, 'world']])
+  const stage = matchBlock(tx, journal, roles)
+  assert.equal(stage.gas, 16)
+  assert.deepEqual(
+    stage.calls.map((c) => c.pages),
+    [
+      [3, 7],
+      [3, 7],
+    ],
+  )
+  for (const bad of [
+    { height: 6 },
+    { gearHeight: 7 },
+    { hash: to },
+    { events: [['MessagesDispatched', [1, {}]]] },
+    { events: [['MessagesDispatched', [2, { [id]: 'Failed' }]]] },
+  ])
+    assert.throws(() => matchBlock({ ...tx, ...bad }, journal, roles))
+  assert.throws(() => journals(log.replace('Burned: 7 from: ' + id, 'Burned: 7 from: ' + to)))
+})

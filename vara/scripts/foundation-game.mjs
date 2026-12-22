@@ -274,6 +274,7 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
       blocks.push({ number, hash, events: rows.map((e) => [e.method, e.data.toJSON()]) })
   }
   record({ kind: 'round', settlement, blocks })
+  if (session.captureRound) await session.captureRound(blocks)
   if (probe) {
     const close = (role, n) => call(role, 'Recovery.Close', encode('(H256,u128)', [owner, n]))
     await session.batch('release-sample', close(4, 2), close(land, 4))
@@ -327,7 +328,9 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
       conditionsAt(snap, c),
       accountsAt(snap),
     ])
-    assert.equal(await councilAt(snap), null)
+    const authority = await councilAt(snap)
+    if (sdk.charter) assert.equal(authority?.technical[0], sdk.charter[0])
+    else assert.equal(authority, null)
     assert.equal(result.pending, null)
     assert.deepEqual(result.receipt, settlement)
     assert.deepEqual(person.controller.slice(0, 2), [owner, 3])
