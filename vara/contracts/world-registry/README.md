@@ -1,12 +1,12 @@
 # World registry
 
-The foundation build uses [entry.rs](src/entry.rs) and [Admission](src/permissions.rs) for ten committed roles. Run `cargo test --locked --example foundation` and `cargo run --locked --example directory`. The [separate charter](../governance/README.md) makes decisions. The registry records them and forwards only the committed scope.
+The [library](src/lib.rs) and deployment target both use [entry.rs](src/entry.rs) and [Admission](src/permissions.rs) for ten committed roles. Run `cargo test --locked --example foundation` and `cargo run --locked --example headers`. The [separate charter](../governance/README.md) makes decisions. The registry records them and forwards only the committed scope.
 
 ## Historical combined program
 
-A DEV world binds one global first-generation ledger and birth entry. The registry verifies addresses and binding messages, then issues a fixed grant. It holds no business funds and cannot replace the genesis ledger. See the [rule matrix](../README.md#genesis-rule-levels).
+The [v26 source](src/legacy.rs) is only used for the legacy header comparison. That world bound one global first-generation ledger and birth entry. The registry verifies addresses and binding messages, then issues a fixed grant. It holds no business funds and cannot replace the genesis ledger. See the [rule matrix](../README.md#genesis-rule-levels).
 
-The [source guide](src/README.md) separates directory proofs and admission from charter decisions, technical review and office rotation. These services share the original registry address and constructor.
+The [source guide](src/README.md) separates directory proofs and admission from charter decisions, technical review and office rotation. These services shared the original registry address and constructor. They are absent from the active library.
 
 | Interface | Responsibility |
 | --- | --- |
@@ -23,4 +23,4 @@ The [source guide](src/README.md) separates directory proofs and admission from 
 
 ## Foundation profile
 
-`cargo test --locked --example foundation` verifies the separate [directory](src/directory.rs). Its ten slots bind six required programs and any enabled optional programs before the clock can start. Run `cargo run --locked --example directory` for headers. The ordinary reference build is compiled separately. No governance decision is exported by the foundation profile.
+`cargo test --locked --example foundation` verifies the separate [directory](src/directory.rs). Its ten slots bind six required programs and any enabled optional programs before the clock can start. Run `cargo run --locked --example headers` for headers. The ordinary reference build is compiled separately. No governance decision is exported by the foundation profile.

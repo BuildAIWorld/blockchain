@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { inventory } from '../scripts/coverage.mjs'
-import { mix, hot, size, compare, total } from '../scripts/budget.mjs'
+import { mix, hot, size, compare, total, uploadGas } from '../scripts/budget.mjs'
 
 test('every current public header has a requirement and acceptance scenario', async () => {
   const routes = await inventory()
@@ -19,6 +19,8 @@ test('P01 compares instrumented bytes to the runtime, separately from local file
   assert(size(boundary).raw && size(boundary).instrumented)
   assert(!size({ ...boundary, bytes: 220001 }).raw)
   assert(!size({ ...boundary, instrumented: 393217 }).instrumented)
+  assert.equal(size({ ...boundary, bytes: 250000, instrumented: 524288 }).remaining, 0)
+  assert.throws(() => size({ ...boundary, instrumented: 524289 }))
   assert.throws(() => size({ ...boundary, limit: undefined }))
 })
 
@@ -545,6 +547,7 @@ test('only the two trial programs may claim one stack page in disposable DEV', a
     meta: { stackEnd: [3, 4].includes(i) ? 1 : null },
   }))
   checkStackMetadata(rows)
+  checkStackMetadata(rows.with(4, { ...rows[4], instrumented: 400000 }))
   assert.deepEqual(
     rows.map((r, i) => r.codeId !== deployedCode[i].codeId),
     [false, false, false, true, true, false, false, false, false, false],
@@ -554,7 +557,7 @@ test('only the two trial programs may claim one stack page in disposable DEV', a
     [3, { meta: { stackEnd: 0 } }],
     [3, { meta: { stackEnd: 2 } }],
     [5, { meta: { stackEnd: 1 } }],
-    [4, { instrumented: 400000 }],
+    [4, { instrumented: 524289 }],
   ]) {
     assert.throws(() => checkStackMetadata(rows.with(role, { ...rows[role], ...patch })))
   }
@@ -604,7 +607,9 @@ test('P01 counts unused function signatures including results and section payloa
   assert.throws(() => sections(module.slice(0, -1)))
   assert.throws(() => sections(module.with(14, 0x7d)))
   checkLimits({ parameters: 96 }, { parameters: 128 })
-  assert.throws(() => checkLimits({ parameters: 97 }, { parameters: 128 }))
+  assert.deepEqual(checkLimits({ parameters: 97 }, { parameters: 128 }), ['parameters'])
+  checkLimits({ parameters: 128 }, { parameters: 128 })
+  assert.throws(() => checkLimits({ parameters: 129 }, { parameters: 128 }))
   assert.throws(() => checkLimits({ parameters: 0 }, {}))
 })
 
@@ -654,4 +659,13 @@ test('entry uses installed bytes, all six instantiated sizes and one allocation 
   )
   assert.throws(() => entryParts(world, { ...rates, sections: {} }, false))
   assert.throws(() => entryParts(world, { ...rates, readPerByte: Number.MAX_SAFE_INTEGER }, false))
+})
+
+test('upload allocation respects simulation and actual block capacity', () => {
+  assert.equal(uploadGas(40e9, 750e9), 50e9)
+  assert.equal(uploadGas(55e9, 750e9), 55e9)
+  assert.equal(uploadGas(30e9, 40e9), 40e9)
+  assert.equal(uploadGas(750e9, 750e9), 750e9)
+  for (const n of [undefined, 0, -1, 0.5, 751e9, NaN]) assert.throws(() => uploadGas(n, 750e9))
+  assert.throws(() => uploadGas(40e9, undefined))
 })

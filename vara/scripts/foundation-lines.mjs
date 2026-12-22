@@ -87,10 +87,9 @@ export function report(builds) {
       .split(' ')
       .map((p) => relative('contracts', p.replaceAll('\0', ' ')))
     for (const path of files.keys()) assert(deps.includes(path), path)
-    // Cargo includes the package library as a build dependency of its example.
-    // Only the example's own module tree is the deployed Registry.
+    // Only the thin library wrapper can be an extra dependency of the release example.
     const extra = deps.filter((p) => !files.has(p))
-    if (role) assert.deepEqual(extra, [])
+    assert.deepEqual(extra, role ? [] : ['world-registry/src/lib.rs'])
     const separateTests = {}
     const excluded = {}
     for (const name of readdirSync('contracts/' + pkg + '/src', { recursive: true })) {

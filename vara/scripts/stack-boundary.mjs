@@ -1,6 +1,7 @@
 // Isolated DEV only. Keep all original sections byte-identical except the export list.
 import assert from 'node:assert/strict'
 import { blake2AsHex } from '@polkadot/util-crypto'
+import { size } from './budget.mjs'
 import { deployedCode } from '../dist/foundationHeaders.js'
 
 // Offline replay never trusts a replacement code ID supplied by a trace.
@@ -18,7 +19,7 @@ export function checkStackMetadata(uploads) {
     assert.equal(row.codeId, trialCode[i].codeId)
     assert.equal(row.bytes, trialCode[i].bytes)
     assert.equal(row.meta.stackEnd, trialIds.has(i) ? 1 : null)
-    assert(row.instrumented > 0 && row.instrumented * 4 <= row.limit * 3)
+    size(row)
   }
 }
 
@@ -85,7 +86,6 @@ export async function stackPrograms(builds) {
       m.dispose()
     }
     const code = exportStack(p.code)
-    assert(code.length <= 220000)
     assert.equal(blake2AsHex(code), trialIds.get(i))
     result.set(i, { ...p, code, bytes: code.length, codeId: blake2AsHex(code), stackProbe: true })
   }

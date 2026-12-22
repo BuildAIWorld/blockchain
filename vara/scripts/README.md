@@ -150,7 +150,7 @@ node scripts/commute-report.mjs /tmp/social-move.log /tmp/world-move.log
 3. From vara run `node scripts/foundation-clients.mjs`. Chrome and free ports 4177 and 4178 are required. This serves the two build outputs locally, checks the same finalized hash, simulates an RPC interruption and refuses browser transactions. The injected Council signer signs only the test login challenge. Use a fresh candidate with an unregistered DEV founder.
 4. `node scripts/foundation-wallet-check.mjs` runs signed actions on its own temporary node. [The Council session](foundation-session.mjs) uses a test account, checks the proposed destination and reconciles inclusion with the business result. The isolated run never publishes its pins to the browser build.
 
-[Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. Compare detail after map loading with a fresh snapshot of the same hash. Both must give identical weather and terrain. A single map page must save one Land request. These figures exclude installation, connection setup and full browser traffic.
+[Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. Compare detail after map loading with a fresh snapshot of the same hash. Both must give identical weather and terrain. Report any change in requests and bytes separately from the equality check. These figures exclude installation, connection setup and full browser traffic.
 
 The client check rejects mismatched network, first block, world and retired directory pins via the game SDK and the Council browser bundle. It also tries an empty game directory, a short Council code list and an incorrect governance code. The retired address is a negative test input only.
 
@@ -224,13 +224,13 @@ npm run check:foundations
 
 [Host measurements](district-cost.mjs) compile and test both release profiles before six alternating runs. Each sample is the median of five batches of 2,048 operations. Local and cross-district moves include updating position and journey history. The page case reads the last 32 people. The dispersed case empties and reopens the earliest district, then checks every unaffected district. The reported SCALE size covers the district index alone and excludes Gear memory pages. Host nanoseconds exclude signatures, authority checks, RPC and Gear accounting.
 
-[The build](foundation-build.mjs) emits a separate optimized World file, checks the raw size cap and compares the ordered service headers with the SDK. [The signed fixture](district-game.mjs) runs the ordinary and indexed builds on successive temporary nodes. Each world uses ten programs and one authorization per move. Real DEV signers share one birthplace. Setup can share blocks, while the four measured moves each require an exclusive block. Rows prefixed with `M004 ` include the final hash, district membership, receipt and reconciled charge. These short runs check pagination across the 32-person boundary and do not establish percentiles. [Deployment](foundation-deploy.mjs) rejects persistent, partial and mixed diagnostic deployments of the indexed build. The final check rebuilds all ordinary programs against the original SDK manifest.
+[The build](foundation-build.mjs) emits a separate optimized World file, reports raw size against the reference and compares the ordered service headers with the SDK. [The signed fixture](district-game.mjs) runs the ordinary and indexed builds on successive temporary nodes. Each world uses ten programs and one authorization per move. Real DEV signers share one birthplace. Setup can share blocks, while the four measured moves each require an exclusive block. Rows prefixed with `M004 ` include the final hash, district membership, receipt and reconciled charge. These short runs check pagination across the 32-person boundary and do not establish percentiles. [Deployment](foundation-deploy.mjs) rejects persistent, partial and mixed diagnostic deployments of the indexed build. The final check rebuilds all ordinary programs against the original SDK manifest.
 
 [Offline replay](district-report.mjs) checks the ordered program set, byte limits, queued World destination, signed input fields, receipt and charge against the recorded final block. It feeds the recorded rows into the SDK district reader at the same snapshot. The two encoded response bodies can be compared in aggregate since guest signing order can change the split of name lengths between pages. These lengths exclude protocol headers and network traffic.
 
 ### Pinned DEV deployment limits
 
-After `npm run build` and `npm run check:foundations`, run `node scripts/foundation-limits.mjs` from vara. [This read-only check](foundation-limits.mjs) requires the pinned local DEV instance. It verifies all ten raw artifacts against the SDK and their active code IDs on one finalized head. In Gear 2.2.1 the input data segment count and maximum sum of parameters and results per function type come from the raw module. Type section payload length and program length come from the instrumented module. Compare the four values separately to 75% of their schedule limits. The parser handles the integer signatures used by these programs. Static pages do not measure peak memory, stack usage or call depth.
+After `npm run build` and `npm run check:foundations`, run `node scripts/foundation-limits.mjs` from vara. [This read-only check](foundation-limits.mjs) requires the pinned local DEV instance. It verifies all ten raw artifacts against the SDK and their active code IDs on one finalized head. In Gear 2.2.1 the input data segment count and maximum sum of parameters and results per function type come from the raw module. Type section payload length and program length come from the instrumented module. Each value must fit the corresponding node limit. The aboveReference list reports values above 75% for review. The parser handles the integer signatures used by these programs. Static pages do not measure peak memory, stack usage or call depth.
 
 ### Dispatch entry counters
 
@@ -242,3 +242,22 @@ node scripts/entry-report.mjs /tmp/limits.json /tmp/dispatch.jsonl /tmp/history.
 ```
 
 The diagnostic first checks the action traces, expiry accounting and reference signatures. It compares each observed entry difference against three read weights, the instrumented byte charge and six section charges. In these histories, after the first write outside static memory, an additional read plus allocation weight applies on subsequent entries to that program. This is a fit to the recorded traces. The stack comparison tests the same size model against separate code IDs. Five zero-budget replies per trace fail before entry. Entry and lazy-page charges are already included in the observed payment.
+
+## Registry entry points
+
+The [package library](../contracts/world-registry/src/lib.rs) shares Directory and Admission with [the deployment target](../contracts/world-registry/src/entry.rs). Use the foundation build for the reviewed deployable artifact. It reads the ordinary headers example. [Source inventory](foundation-lines.mjs) checks the release dependencies against the active module tree and the small library wrapper. [Historical ABI tooling](contract.mjs) selects the legacy metadata example for the combined registry.
+
+## DEV validation and diagnostics
+
+[Size and Gas helpers](budget.mjs) distinguish project comparisons from runtime errors. A raw build of 200,000 bytes or more prints its size relative to the 220,000 reference. The node determines installation limits. [Deployment](foundation-deploy.mjs) checks every simulation, ABI commitment, initialized program and installed code length. The upload allocation keeps the ordinary 50 billion Gas where possible and can rise to the simulated requirement within the actual block limit. Invalid estimates and oversized installed code fail. The pre-split registry salt exception is restricted to the old reference measurement. Cost differences alone cannot authorize changing a program.
+
+After building the SDK, use a separate loopback DEV for each run from vara.
+
+```sh
+node scripts/foundation-interleave.mjs > /tmp/maw-interleave.log
+sed -n 's/^M004 //p' /tmp/maw-interleave.log > /tmp/maw-interleave.jsonl
+node scripts/interleave-report.mjs /tmp/maw-interleave.jsonl
+node scripts/foundation-game.mjs
+```
+
+[The ten-program fixture](foundation-interleave.mjs) uses disposable signers for 33 residents, duplicate cursors, concurrent moves, handover and a deliberately restricted travel request. It restarts the same temporary database, reopens two finalized frames, closes the request twice after expiry and moves again. [Offline verification](interleave-report.mjs) checks the committed addresses, decoded inputs, replies, histories, locks, orders, payment events and recovered credit. A different interruption point requires investigation. Inclusion alone cannot prove the expected state. [The seven-program fixture](foundation-game.mjs) checks the unchartered static game with the same SDK after handover. It must not expose staking or workshop actions.

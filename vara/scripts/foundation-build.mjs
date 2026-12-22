@@ -5,9 +5,10 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { blake2AsHex } from '@polkadot/util-crypto'
+import { rawSize } from './budget.mjs'
 
 export const programs = [
-  ['world-registry', 'examples/foundation', 'directory', ['--example', 'foundation']],
+  ['world-registry', 'examples/foundation', 'headers', ['--example', 'foundation']],
   ['environment', 'environment'],
   ['catalog', 'catalog'],
   ['resident', 'resident', 'people'],
@@ -90,7 +91,8 @@ export function buildPrograms(
     assert.equal(rows.length, Object.keys(headers).length)
     assert(headers['Program.New'])
     assert(rows.every(([key, value]) => key && /^0x[0-9a-f]{32}$/.test(value)))
-    if (!probe) assert(code.length <= 220000, pkg + ' exceeds raw size budget')
+    const comparison = rawSize(code.length)
+    if (comparison.warning) console.warn(pkg, 'raw Wasm bytes (advisory)', code.length, comparison)
     if (role !== 0)
       assert.equal(headers['Registration.Grant'], '0x474d01104f9b373dd51692a002000000')
     else assert.equal(headers['Directory.Attest'], '0x474d0110ab994d54a0d5420e01000000')

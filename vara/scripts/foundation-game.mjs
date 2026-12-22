@@ -14,6 +14,8 @@ import {
   accountsAt,
   councilAt,
 } from '../dist/index.js'
+import { gameClient } from '../dist/foundationGame.js'
+import { actions } from '../dist/services.js'
 import { unit } from '../dist/registry.js'
 import { u8aToHex } from '@polkadot/util'
 
@@ -330,7 +332,22 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
     ])
     const authority = await councilAt(snap)
     if (sdk.charter) assert.equal(authority?.technical[0], sdk.charter[0])
-    else assert.equal(authority, null)
+    else {
+      assert.equal(authority, null)
+      const game = gameClient(sdk, { api, ws: ctx.ws, owner }, undefined, new WeakMap())
+      const map = await game.snapshot()
+      const services = await game.services(map)
+      assert.equal(map.person.serial, 1)
+      assert.equal(map.person.controllerVersion, 3n)
+      assert.equal(map.position.id, start)
+      assert.equal(map.plots.length, 109)
+      assert.equal(services.charter, undefined)
+      assert.equal(services.workshop, undefined)
+      assert.deepEqual(actions(services), [])
+      for (const action of ['lock', 'reserve'])
+        await assert.rejects(game.quoteService(services, action), /SERVICE_UNAVAILABLE/)
+      record({ kind: 'static-game', at: map.at, position: map.position, services })
+    }
     assert.equal(result.pending, null)
     assert.deepEqual(result.receipt, settlement)
     assert.deepEqual(person.controller.slice(0, 2), [owner, 3])

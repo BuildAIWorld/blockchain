@@ -8,7 +8,7 @@ The programs own authoritative state. The SDK submits transactions and reads fin
 
 ## Build and interface checks
 
-The separate [Council SDK](sdk/README.md#council-browser-adapter) and [Council DEV tools](scripts/README.md#council-dev) serve a pinned local governance client. They use an independent loopback node and manifests.
+For the current DEV world use the [local foundation clients](#local-foundation-clients). Web and Council share the same world commitment. The earlier [Council DEV tools](scripts/README.md#council-dev) used a separate chain.
 
 From `vara/`, with dependencies installed, use Node.js 24.18.0, Rust 1.100.1, target `wasm32v1-none`, and Binaryen 132.0.0. Offline builds require a populated Cargo cache.
 
@@ -20,6 +20,12 @@ CARGO_NET_OFFLINE=true npm run check:foundations
 The first check compares against the sibling docs repository. To specify another checkout, run `npm run check:docs -- /path/to/docs/development/blockchain/vara`. The second runs Rust regressions, builds ten programs, and verifies [SDK selectors, routes and candidate digests](sdk/foundationHeaders.ts) using only this repository and the toolchain. Neither command rewrites the SDK, starts a node, signs, or deploys. See [candidate review](scripts/README.md#interface-and-build-verification).
 
 ## World versions
+
+The [separate programs](contracts/README.md#separate-foundation-programs) are built together by `npm run check:foundations`. Run `npm run foundation:game` and `npm run foundation:council` separately from `vara/` for temporary seven-program and ten-program chains. Use [local foundation clients](#local-foundation-clients) for a persistent DEV deployment.
+
+### Historical deployments
+
+The v23–v26 descriptions and the two exercise sections below apply to the archived checkout at `6852d7b`. They do not supply addresses or fallbacks for the current clients.
 
 Standard worlds use [v23 mobility and arrival](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v23-abi.md) with [v22 climate](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v22-abi.md). The [climate SDK](sdk/climate.ts) reads the same finalized snapshot as registry and surface queries. Standard deployment reuses a v23 instance only when its build and bindings match.
 

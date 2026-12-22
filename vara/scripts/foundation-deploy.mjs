@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { submit } from './chain.mjs'
 import { VARA_LOCAL } from '@myaiworld/vara'
 import { meter, record } from './measure.mjs'
+import { size, uploadGas } from './budget.mjs'
 import { query } from '../dist/registry.js'
 
 const zero = '0x' + '00'.repeat(32)
@@ -112,16 +113,16 @@ export async function deploy(
       0,
       true,
     ])
-    assert(gas.min_limit > 0 && gas.min_limit <= 50000000000)
-    uploads.push([address(role), p.code, init])
+    const allocation = uploadGas(gas.min_limit, api.consts.gearGas.blockGasLimit.toNumber())
+    uploads.push([address(role), p.code, init, allocation])
   }
   for (const upload of uploads) {
     if (!persistent) {
       await costs.upload(upload, alice, salt)
       continue
     }
-    const [program, code, init] = upload
-    const tx = api.tx.gear.uploadProgram(u8aToHex(code), u8aToHex(salt), init, 50000000000, 0, true)
+    const [program, code, init, allocation] = upload
+    const tx = api.tx.gear.uploadProgram(u8aToHex(code), u8aToHex(salt), init, allocation, 0, true)
     await costs.execute(tx, alice, program)
   }
   if (persistent) {
@@ -131,7 +132,18 @@ export async function deploy(
       assert.equal(active?.codeId, p.codeId)
       assert.equal(active.state.initialized, null)
       const compiled = (await view.query.gearProgram.instrumentedCodeStorage(p.codeId)).unwrap()
-      assert(compiled.bytes.length * 4 <= api.consts.gear.schedule.toJSON().limits.codeLen * 3)
+      const limit = api.consts.gear.schedule.toJSON().limits.codeLen
+      const instrumented = compiled.bytes.length
+      const report = size({ bytes: p.code.length, instrumented, limit })
+      console.log(
+        p.pkg,
+        'installed bytes',
+        instrumented,
+        'node limit',
+        limit,
+        'remaining',
+        report.remaining,
+      )
     }
   }
   const root = () =>

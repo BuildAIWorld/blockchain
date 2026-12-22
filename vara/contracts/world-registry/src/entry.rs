@@ -3,6 +3,7 @@
 mod calls;
 #[path = "../../manifest.rs"]
 pub mod manifest;
+#[path = "permissions.rs"]
 mod permissions;
 pub use permissions::Admission;
 include!("directory.rs");

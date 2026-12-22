@@ -4,7 +4,7 @@
 
 My AI World models each blockchain network as a continent. This repository implements the rules that turn player actions into durable records of identity, land, resources, and payments. **Vara** is the current implementation, with Rust and Sails programs, a TypeScript SDK, and local Gear tooling.
 
-> **Development networks only.** No continent has a confirmed mainnet release. The [build manifest](vara/scripts/foundations.json) distinguishes the v23 deployment from the v26 interface snapshot. An isolated governance test does not switch the game to a new deployment.
+> **Development networks only.** The [local foundation clients](vara/README.md#local-foundation-clients) use ten programs bound at creation. The static game also supports a seven-program world without a charter. The [v23 and v26 snapshots](vara/scripts/foundations.json) are historical references.
 
 ## Quick start
 
@@ -23,16 +23,18 @@ This compiles the SDK and runs the [offline tests](vara/test/README.md). For add
 | --- | --- | --- |
 | SDK compilation | `npm run build` | Locked Node.js dependencies |
 | Interface snapshots | `npm run check:docs` | A local sibling `docs` checkout. For a custom location, append `-- /absolute/path/to/docs/development/blockchain/vara`. |
-| Rust and Wasm | `npm run check:foundations` | [Vara toolchain](vara/README.md#build-and-interface-checks) and Cargo dependencies. Checks five program artifacts and generated headers. |
+| Rust and Wasm | `npm run check:foundations` | [Vara toolchain](vara/README.md#build-and-interface-checks) and Cargo dependencies. Checks ten program artifacts and generated headers. |
 
 ## Repository map
 
 | Area | Responsibility |
 | --- | --- |
-| [World registry](vara/contracts/world-registry/README.md) | World origin, bindings, clock, admission, and charter authority |
-| [Genesis ledger](vara/contracts/genesis/README.md) | Residents, positions, exploration, titles, resource budgets, receipts, and settlement |
-| [Birth entry](vara/contracts/birth/README.md) | Forward a signed registration and its payment to the bound ledger |
-| [Workshop](vara/contracts/workshop/README.md) and [voting bond](vara/contracts/voting-bond/README.md) | Scoped production and eligibility exercises with separate state |
+| [World registry](vara/contracts/world-registry/README.md) | Creation commitment, program bindings and admission |
+| [World](vara/contracts/world/README.md) and [Environment](vara/contracts/environment/README.md) | Map, movement and exploration in World. Time, seasons and weather in Environment |
+| [Resident](vara/contracts/resident/README.md) and [Catalog](vara/contracts/catalog/README.md) | Birth, control and transfers in Resident. Versioned definitions in Catalog |
+| [Land](vara/contracts/land/README.md) | Titles, resource balances, gathering, development and manufacturing orders |
+| [Message](vara/contracts/message/README.md) and [Workshop](vara/contracts/workshop/README.md) | Local conversation and production in separate programs |
+| [Governance](vara/contracts/governance/README.md) and [VotingBond](vara/contracts/voting-bond/README.md) | Charter decisions and offices in Governance. Deposit custody in VotingBond |
 | [SDK](vara/sdk/README.md) | Wallet integration, SCALE encoding, finalized reads, and receipts |
 | [Node tools](vara/node/README.md) and [scripts](vara/scripts/README.md) | Local networks, program builds, deployment, regression checks, and native treasury operations |
 

@@ -33,7 +33,7 @@ Apply the [change policy](../../README.md#rule-change-policy) per rule. For each
 
 | Level | Enforced boundary | Evidence and limits |
 | --- | --- | --- |
-| L0 · Fixed | Origin, initial ledger and birth entry, IDs, resource budgets, and revenue split have no wallet override. | [Registry](world-registry/src/lib.rs), [bindings](binding.rs), and [funds](genesis/README.md#assets-and-funds). Cross-generation inheritance remains unverified. |
+| L0 · Fixed | Origin, initial ledger and birth entry, IDs, resource budgets, and revenue split have no wallet override. | [Registry](world-registry/src/legacy.rs), [bindings](binding.rs), and [funds](genesis/README.md#assets-and-funds). Cross-generation inheritance remains unverified. |
 | L1 · Append only | Authorized catalog IDs, publication and birth records, and effective rule history persist. Transfers update control. | [Residents](genesis/src/resident/residents.rs) and [rules](genesis/src/protocol/rules.rs). Order, payment, and title state still evolve. |
 | L2 · Bounded | Rehearsals can grant and revoke publishing or change approved prices and periods. Accepted terms survive. Emergency pauses expire. | [Order snapshots](genesis/README.md#rules-and-order-snapshots). Standard builds configure no governance or emergency account. No production vote is active. |
 | L3 · Succession | Freeze, reconcile, seal, and grant authority in one direction. Prefer retaining the ledger. | [Registry](world-registry/README.md) activates global generation one only. The [archive exercise](genesis/src/protocol/lifecycle.rs) cannot grant a successor. |
@@ -90,7 +90,7 @@ No national tokens have been issued. [Land](land/README.md) accepts only the wor
 
 ## Separate foundation programs
 
-[WorldRegistry](world-registry/src/directory.rs), [Environment](environment/README.md), [Catalog](catalog/README.md) and [World](world/README.md) share the [genesis commitment and first grant](manifest.rs). The [header exporter](headers.rs) is build-only. World and Environment use the same [integer interpolation](field.rs), [coordinates](coordinates.rs) and [orbital functions](solar.rs) as applicable. No global storage is shared. [Isolated checks](../scripts/README.md#foundation-checks) do not change the active game.
+[WorldRegistry](world-registry/src/directory.rs), [Environment](environment/README.md), [Catalog](catalog/README.md) and [World](world/README.md) share the [genesis commitment and first grant](manifest.rs). The [registry library](world-registry/src/lib.rs) and deployment use the same Directory and Admission implementation. The [header exporter](headers.rs) is build-only. World and Environment use the same [integer interpolation](field.rs), [coordinates](coordinates.rs) and [orbital functions](solar.rs) as applicable. No global storage is shared. [Isolated checks](../scripts/README.md#foundation-checks) do not change the active game.
 
 [Resident](resident/README.md) binds creation, identity and control. [World](world/README.md) verifies and commits locations. [Message](message/README.md) records a conversation after a timed proof. [calls.rs](calls.rs) verifies reply framing, [action.rs](action.rs) handles one-use requests, and [funds.rs](funds.rs) keeps payments local to each owner. [store.rs](store.rs) indexes paged [records](log.rs) by key. [rules.rs](rules.rs) and [lifecycle.rs](lifecycle.rs) apply prices, deadlines and stop conditions. Run the foundation build from vara for optimized Wasm, interface checks and unit tests.
 

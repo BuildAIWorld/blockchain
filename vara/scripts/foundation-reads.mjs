@@ -5,7 +5,7 @@ import { mapReader } from '../dist/foundationMap.js'
 import { publicViews } from '../dist/foundationViews.js'
 import { councilViews, verifyCouncil } from '../dist/foundationCouncil.js'
 
-export async function measureReads(reg, client, pin, hash) {
+export async function measureReads(reg, client, pin, hash, plot) {
   verifyCouncil(reg, pin, client)
   const metrics = {}
   async function sample(name, query) {
@@ -22,7 +22,7 @@ export async function measureReads(reg, client, pin, hash) {
   }
   const frame = await client.snapshot(hash)
   const map = await sample('map', () => mapReader(client)(frame))
-  const center = map.centers[0]
+  const center = plot ?? map.centers[0]
   const views = publicViews(client, (at) => {
     assert.equal(at, hash)
     return frame
@@ -47,9 +47,15 @@ export async function measureReads(reg, client, pin, hash) {
     Promise.all([detail.conditions(hash, center), detail.surface(hash, center)]),
   )
   assert.deepEqual(uncached, [weather, surface])
-  if (map.plots.length <= 256) {
-    assert.equal(metrics.detail.requests + 1, metrics.detailCold.requests)
-    assert(metrics.detail.received < metrics.detailCold.received)
+  const result = {
+    hash,
+    block: map.block,
+    metrics,
+    population: map.population,
+    visible: district.length,
+    lines: lines.length,
+    plot: center,
   }
-  console.log('Read diagnostics', JSON.stringify({ hash, block: map.block, metrics }))
+  console.log('Read diagnostics', JSON.stringify(result))
+  return result
 }

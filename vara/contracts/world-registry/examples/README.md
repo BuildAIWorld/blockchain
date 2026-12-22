@@ -1,7 +1,5 @@
 # Registry headers
 
-Run the [build script](../../../scripts/contract.mjs) to generate SDK headers from Sails metadata. [headers.rs](headers.rs) exports [v26 Offices](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md) on route 7. Compare each header with the interface snapshot during the build.
+[headers.rs](headers.rs) reads the package library. Run `cargo run --locked --example headers` to list Directory and Admission. The [deployment build](../../../scripts/foundation-build.mjs) verifies the service headers used by Governance and Workshop against the deployed program.
 
-[directory.rs](directory.rs) exports the separate foundation profile. Use `cargo run --locked --example directory` from the registry directory.
-
-The foundation export includes Directory and Admission. Decision and succession selectors are compared to the Governance and Workshop bindings by the foundation build.
+[legacy.rs](legacy.rs) reads the historical combined registry only for the v26 interface comparison. It cannot supply the active service list.

@@ -73,7 +73,10 @@ for (const [cwd, filename] of [
       ])
     }
   }
-  const headers = cargo(cwd, 'run', '--example', 'headers').toString()
+  // This command verifies the archived ABI only. The current registry uses
+  // the normal headers example through foundation-build.
+  const example = filename === 'worldRegistryHeaders' ? 'legacy' : 'headers'
+  const headers = cargo(cwd, 'run', '--example', example).toString()
   verifyAbi(filename, headers)
   outputs.set('sdk/' + filename + '.ts', headers)
 }

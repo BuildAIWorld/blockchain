@@ -15,11 +15,24 @@ export const mix = Object.freeze({
 })
 export const hot = ['move', 'moveAndRegister', 'harvest', 'prepare', 'say']
 
+// Keep the historical allocation for comparable uploads. A larger valid
+// simulation can use the rest of the block. Never send a known underfunded call.
+export function uploadGas(minimum, blockLimit) {
+  for (const n of [minimum, blockLimit]) assert(Number.isSafeInteger(n) && n > 0)
+  assert(minimum <= blockLimit, 'upload estimate exceeds node block Gas limit')
+  return Math.min(blockLimit, Math.max(50000000000, minimum))
+}
+
+export function rawSize(bytes) {
+  assert(Number.isSafeInteger(bytes) && bytes > 0)
+  return { warning: bytes >= 200000, raw: bytes <= 220000 && bytes * 1000 <= 303604 * 725 }
+}
+
 export function size({ bytes, instrumented, limit }) {
-  for (const x of [bytes, instrumented, limit]) assert(Number.isSafeInteger(x) && x > 0)
+  for (const x of [instrumented, limit]) assert(Number.isSafeInteger(x) && x > 0)
+  assert(instrumented <= limit, 'instrumented code exceeds node codeLen')
   return {
-    warning: bytes >= 200000,
-    raw: bytes <= 220000 && bytes * 1000 <= 303604 * 725,
+    ...rawSize(bytes),
     remaining: limit - instrumented,
     headroom: 1 - instrumented / limit,
     instrumented: instrumented * 4 <= limit * 3,

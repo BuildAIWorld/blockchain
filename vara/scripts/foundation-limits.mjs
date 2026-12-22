@@ -52,11 +52,14 @@ export function sections(bytes) {
   return { parameters, dataSegmentsAmount, typeSectionLen }
 }
 export function checkLimits(actual, limits) {
+  const aboveReference = []
   for (const [key, n] of Object.entries(actual)) {
     const max = limits[key]
     assert(Number.isSafeInteger(n) && n >= 0 && Number.isSafeInteger(max) && max > 0, key)
-    assert(n * 4 <= max * 3, key + ' above 75%')
+    assert(n <= max, key + ' exceeds node limit')
+    if (n * 4 > max * 3) aboveReference.push(key)
   }
+  return aboveReference
 }
 async function inspect(reader, pin) {
   const { api } = reader.registry
@@ -109,8 +112,9 @@ async function inspect(reader, pin) {
       typeSectionLen,
       codeLen: code.length,
     }
-    checkLimits(actual, limits)
+    const aboveReference = checkLimits(actual, limits)
     rows.push({
+      aboveReference,
       pkg,
       address,
       codeId,

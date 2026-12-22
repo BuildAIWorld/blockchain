@@ -297,6 +297,20 @@ test('standalone wallet fails closed without bundled pins or with a different ac
   )
 })
 
+test('a static game accepts a complete charter or an explicitly unchartered seven-program world', () => {
+  const open = (n: number, missing?: number) => {
+    const [spec, world, peers] = fixture(n)
+    if (missing !== undefined) peers[missing] = zero
+    const client = { world, peers, charter: spec[4], owner: zero } as unknown as Foundation
+    return gameClient(client, { owner: zero } as Connection, undefined, new WeakMap())
+  }
+  for (const n of [7, 10]) {
+    assert.equal(typeof open(n).quoteSpeech, 'function')
+    for (let role = 0; role < n; role++) assert.throws(() => open(n, role), /WORLD_BINDING/)
+  }
+  for (const n of [6, 8, 9]) assert.throws(() => open(n), /WORLD_BINDING/)
+})
+
 test('browser frames expire without substituting a newer finalized block', async () => {
   const [, world, peers] = fixture(10)
   let next = 0

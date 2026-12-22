@@ -57,3 +57,5 @@ The [district index tests](budget.test.mjs) check source accounting and rejectio
 [Deployment limit checks](../scripts/README.md#pinned-dev-deployment-limits) exercise multibyte section lengths, parameters plus results, malformed modules, unsupported signatures, missing limits and the inclusive 75% boundary.
 
 [Entry counter tests](budget.test.mjs) exercise the installed byte count, the six section sizes, the post-allocation increment and invalid or overflowing weights. The [trace check](../scripts/README.md#dispatch-entry-counters) also requires finalized records from the same runtime.
+
+[Foundation browser tests](foundation.test.ts) check the static game and full charter combinations, including each missing required peer. [Budget tests](budget.test.mjs) separate advisory size comparisons from node limits and exercise larger upload estimates. See [signed DEV validation](../scripts/README.md#dev-validation-and-diagnostics) for the corresponding chain checks.

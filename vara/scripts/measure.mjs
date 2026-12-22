@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { u8aToHex } from '@polkadot/util'
+import { uploadGas, size } from './budget.mjs'
 import { submit } from './chain.mjs'
 import { performance } from 'node:perf_hooks'
 
@@ -90,15 +91,17 @@ export async function meter({ api, ws }, profile) {
       if (id !== registry || !String(err).includes('Program terminated with a trap')) throw err
       gas = { error: String(err) }
     }
+    const allocation = gas.error ? 50000000000 : uploadGas(gas.min_limit, Number(blockGas))
     const result = await execute(
-      api.tx.gear.uploadProgram(data, u8aToHex(salt), init, 50000000000, 0, true),
+      api.tx.gear.uploadProgram(data, u8aToHex(salt), init, allocation, 0, true),
       pair,
       'upload',
-      { codeId, id, bytes: code.length, init, gas },
+      { codeId, id, bytes: code.length, init, gas, allocation },
     )
     const compiled = (await api.query.gearProgram.instrumentedCodeStorage(codeId)).unwrap()
     const meta = (await api.query.gearProgram.codeMetadataStorage(codeId)).unwrap()
     assert.equal(meta.originalCodeLen.toNumber(), code.length)
+    size({ bytes: code.length, instrumented: compiled.bytes.length, limit: limit.codeLen })
     record({
       kind: 'instrumentation',
       codeId,

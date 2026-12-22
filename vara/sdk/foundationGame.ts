@@ -49,7 +49,6 @@ export async function connectGame(
     if ((await reader.registry.api.rpc.chain.getBlockHash(1)).toHex() !== pin.first)
       throw Error('DEV_CHAIN')
     const client = await openFoundation(reader.registry, pin)
-    if (client.peers.some((address) => address === zero)) throw Error('WORLD_BINDING')
     return { ...gameClient(client, reader.registry, player, signers), close: reader.close }
   } catch (error) {
     reader.close()
@@ -67,6 +66,14 @@ export function gameClient(
   if (player && (!player.address || u8aToHex(decodeAddress(player.address)) !== owner))
     throw Error('WALLET_MISMATCH')
   requireCurrent(owner === client.owner)
+  // The directory has already authenticated every committed peer. Only a
+  // deliberately unchartered game may omit the three governance/economy roles.
+  const required = client.charter ? 10 : 7
+  if (
+    client.peers.length !== 10 ||
+    client.peers.some((address, role) => (address === zero) !== role >= required)
+  )
+    throw Error('WORLD_BINDING')
   const read = mapReader(client)
   const { get, next } = frames(client)
   const { payment, estimate, recent } = checkout(client, connection, player, signers)
