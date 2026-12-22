@@ -47,3 +47,5 @@ The [commute fixture](../scripts/README.md#single-resident-commute) tests fare m
 The budget tests also exercise page replacement, page allocation, memory identity, repeated dispatch IDs across a wait, simulation exclusion and block mismatches. See [per-dispatch measurements](../scripts/README.md#persistent-pages-and-per-dispatch-gas) for the node commands.
 
 [History and expiry checks](../scripts/README.md#travel-history-and-offer-expiry) cover the per-stage statistics and reserve accounting. The fixtures reject a changed timer, a failed expiry reply or incorrect remaining budget, late settlement, a credit to the other wallet and duplicate or missing amounts.
+
+The lazy-page fixture covers relocation to logical page numbers, read-only access, direct writes and writes after reads. It rejects duplicate or inconsistent pages, changed rates and addresses outside the Wasm memory range.

@@ -50,6 +50,51 @@ export function reconcileExpiry(tx, block, prior, journal, roles, gasPrice, wall
 }
 
 const stages = ['world', 'resident', 'world', 'world', 'resident', 'world']
+
+// Gear 2.2.1 LazyPagesCosts includes upload_page_data in both write rates.
+// Exclude storage loads and host calls for which these signals give no evidence.
+export function signalCost({ costs, reads, writes }, pages) {
+  assert.deepEqual(costs, [28491385, 136879318, 112233270])
+  for (const list of [reads, writes]) {
+    assert.equal(list.length, new Set(list).size)
+    assert(list.every((p) => Number.isInteger(p) && p >= 0 && p < 262144))
+  }
+  assert.deepEqual(
+    writes.toSorted((a, b) => a - b),
+    pages,
+  )
+  const after = writes.filter((p) => reads.includes(p)).length
+  const readOnly = reads.length - after
+  const direct = writes.length - after
+  const gas = reads.length * costs[0] + direct * costs[1] + after * costs[2]
+  return { readOnly, direct, after, gas }
+}
+
+function signalSummary(moves) {
+  const all = moves.flatMap((m) => m.signals)
+  const byMove = moves
+    .filter((m) => m.index >= 5)
+    .map(({ calls, signals, gas }) => {
+      const pageGas = signals.reduce((sum, s) => sum + s.gas, 0)
+      const entry = calls.reduce((sum, c) => sum + c.entry, 0)
+      const controlAndReplies = [1, 2, 4, 5].reduce((sum, i) => sum + calls[i].gas, 0)
+      return { pageGas, entry, remainder: gas - entry - pageGas, controlAndReplies }
+    })
+  return {
+    counts: Object.fromEntries(
+      ['direct', 'after', 'readOnly'].map((k) => [k, all.reduce((sum, s) => sum + s[k], 0)]),
+    ),
+    samples: Object.fromEntries(
+      Object.keys(byMove[0]).map((k) => {
+        const values = byMove.map((m) => m[k])
+        return [
+          k,
+          { min: Math.min(...values), ...stats(values), total: values.reduce((a, b) => a + b, 0) },
+        ]
+      }),
+    ),
+  }
+}
 export function rounds(moves) {
   return [1, 2, 3].map((round) => {
     const samples = moves.filter((m) => m.round === round && m.index >= 5)
@@ -140,10 +185,15 @@ export function historyReport(rows) {
     )
     assert.equal(j.calls[0].id, j.calls[3].id)
     assert(calls.every((c) => c.pages && c.entry > 0 && !c.failed))
+    const signals = calls.map((c, i) => {
+      const cost = signalCost(j.calls[i].signals, c.pages)
+      assert(c.entry + cost.gas <= c.gas)
+      return cost
+    })
     logs.delete(tx.hash)
     const changes = delta(tx.hash, 'move')
     assert(Object.keys(changes).every((k) => k === 'world' || k === 'resident'))
-    return { nonce: tx.nonce, round: tx.round, index: tx.index, calls, gas, changes }
+    return { nonce: tx.nonce, round: tx.round, index: tx.index, calls, gas, changes, signals }
   })
   const changes = moves.flatMap(({ nonce, changes, calls }) =>
     Object.entries(changes)
@@ -198,6 +248,7 @@ export function historyReport(rows) {
   return {
     initialGas: initial.reduce((sum, a) => sum + a.charged, 0),
     summary,
+    signals: signalSummary(moves),
     rounds: groups,
     growth,
     changes,
@@ -213,7 +264,14 @@ if (import.meta.main) {
     const hashes = new Set(
       rows.filter((r) => r.kind === 'pages' && r.action !== 'ready').map((r) => r.at),
     )
-    rows.push(...journals(readFileSync(process.argv[3], 'utf8')).filter((j) => hashes.has(j.hash)))
+    const blocks = new Set(
+      rows
+        .filter((r) => r.kind === 'transaction' && r.action === 'move')
+        .map((r) => Number(r.gearHeight)),
+    )
+    rows.push(
+      ...journals(readFileSync(process.argv[3], 'utf8'), blocks).filter((j) => hashes.has(j.hash)),
+    )
     historyReport(rows)
     for (const r of rows) console.log(JSON.stringify(r))
   } else console.log(JSON.stringify(historyReport(rows), null, 2))

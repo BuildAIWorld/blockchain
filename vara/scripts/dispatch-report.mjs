@@ -7,9 +7,9 @@ import { hexToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util'
 import { deployedCode } from '../dist/foundationHeaders.js'
 import { report } from './trace.mjs'
 
-export function journals(text) {
+export function journals(text, signalBlocks = new Set()) {
   const result = []
-  let block, current
+  let block, current, base
   for (const line of text.split(/\r?\n/)) {
     const start = line.match(/Queue and tasks processing of gear block #(\d+) with /)
     if (start) {
@@ -46,6 +46,7 @@ export function journals(text) {
     const q = line.match(/QueueProcessing message \((\w+)\): (0x[0-9a-f]{64}) to (0x[0-9a-f]{64}) /)
     if (q) {
       current = { type: q[1], id: q[2], to: q[3] }
+      base = undefined
       const limit = line.match(/gas_limit: (\d+), gas_allowance: (\d+)/)
       if (limit) {
         current.limit = Number(limit[1])
@@ -53,6 +54,28 @@ export function journals(text) {
       }
       block.calls.push(current)
       continue
+    }
+    if (current && signalBlocks.has(block.gear)) {
+      // Retain only logical Gear page numbers. The process address stays local.
+      if (line.includes('Initialize lazy-pages')) {
+        assert.equal(base, undefined)
+        assert(line.includes('page_sizes: [65536, 16384]'))
+        const [, costs, origin] = line.match(/costs: \[([\d, ]+)\], wasm_mem_addr: Some\((\d+)\)/)
+        base = BigInt(origin)
+        current.signals = { costs: costs.split(',').map(Number).slice(0, 3), reads: [], writes: [] }
+      }
+      if (line.includes('gear_lazy_pages::signal: Interrupted')) {
+        const [, address, write] = line.match(
+          /fault_addr: (0x[\da-f]+), is_write: Some\((true|false)\)/,
+        )
+        const offset = BigInt(address) - base
+        assert(offset >= 0n && offset < 2n ** 32n)
+        const page = Number(offset / 16384n)
+        const { reads, writes } = current.signals
+        assert(!writes.includes(page))
+        if (write === 'true') writes.push(page)
+        else reads.push(page)
+      }
     }
     const initial = line.match(/set_global_val, name=gear_gas, value=I64\((\d+)\), result=Ok/)
     if (initial && current) {

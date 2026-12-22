@@ -374,7 +374,48 @@ test('dispatch journal keeps resumed calls, ignores simulations and requires the
 
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { hexToU8a, stringToU8a, u8aConcat } from '@polkadot/util'
-import { reconcileExpiry, rounds as historyRounds } from '../scripts/history-report.mjs'
+import { reconcileExpiry, rounds as historyRounds, signalCost } from '../scripts/history-report.mjs'
+
+test('Gear signal charges separate direct writes, read upgrades and read-only pages', () => {
+  const id = '0x' + 'aa'.repeat(32)
+  const log = [
+    'Queue and tasks processing of gear block #5 with 900000000',
+    'QueueProcessing message (Handle): ' + id + ' to ' + id + ' / gas_limit: 900000000',
+    'Initialize lazy-pages page_sizes: [65536, 16384] costs: [28491385, 136879318, 112233270, 7], wasm_mem_addr: Some(65536)',
+    ...[
+      ['0x18000', false],
+      ['0x1c000', true],
+      ['0x14000', false],
+      ['0x18001', true],
+    ].map(
+      ([a, w]) =>
+        'gear_lazy_pages::signal: Interrupted, fault_addr: ' + a + ', is_write: Some(' + w + ')',
+    ),
+    'accessed pages numbers = [Page(2), Page(3)]',
+    'manager::journal: Burned: 800000000 from: ' + id,
+    '800000000 burned in gear block #5',
+    'Pre-sealed block for proposal at 6. Hash now ' + id,
+  ].join('\n')
+  const parse = (s) => journals(s, new Set([5]))[0].calls[0]
+  const { signals, pages } = parse(log)
+  assert.deepEqual(signals, {
+    costs: [28491385, 136879318, 112233270],
+    reads: [2, 1],
+    writes: [3, 2],
+  })
+  assert.deepEqual(signalCost(signals, pages), {
+    direct: 1,
+    after: 1,
+    readOnly: 1,
+    gas: 28491385 * 2 + 136879318 + 112233270,
+  })
+  assert.throws(() => signalCost(signals, [2]))
+  assert.throws(() => signalCost({ ...signals, reads: [1, 1] }, pages))
+  assert.throws(() => signalCost({ ...signals, costs: [1, 2, 3] }, pages))
+  assert.throws(() => parse(log.replace('0x14000', '0xfff')))
+  assert.throws(() => parse(log.replace('0x14000', '0x1c000')))
+  assert.equal(journals(log)[0].calls[0].signals, undefined)
+})
 
 test('expiry accounts for the exact timer, sender, reserve and terminal automatic reply', () => {
   const message = '0x' + '12'.repeat(32)
