@@ -30,84 +30,9 @@ export function travelCalls(reg: Registry) {
     worldPoint(row[0])
     return { id: row[0], revision: row[1], updated: row[2] }
   }
-  async function journey(at: string, serial: number, revision: number) {
-    const row = (await view(
-      at,
-      travel.Journey + encode('(u64,u64)', [serial, revision]),
-      'Option<((H256,u128),H256,u32,(u64,u64),u64,(u16,Vec<u8>),(u64,u32,u16,u8,u32),u128,u32)>',
-    )) as
-      | [
-          [string, string],
-          string,
-          number,
-          [number, number],
-          number,
-          [number, string],
-          [number, number, number, number, number],
-          string,
-          number,
-        ]
-      | null
-    if (!row) return
-    const [
-      [wallet, nonce],
-      message,
-      height,
-      [start, previous],
-      end,
-      [steps, bytes],
-      quote,
-      fare,
-      round,
-    ] = row
-    const path = replayRoute(start, steps, hexToU8a(bytes))
-    if (path.at(-1) !== end || previous + 1 !== revision || steps > 256) throw Error('JOURNEY')
-    return {
-      wallet,
-      nonce: BigInt(nonce).toString(),
-      message,
-      height,
-      path,
-      quote,
-      fare: amount(BigInt(fare)),
-      round,
-    }
-  }
-  async function exploration(at: string, nonce: string) {
-    const row = (await view(
-      at,
-      survey.Exploration + encode('(H256,u128)', [reg.owner, nonce]),
-      'Option<(u64,u64,u64,u64,Option<u64>,u32,u8,u128,u128,Vec<(u64,u8,u128)>)>',
-      8,
-    )) as
-      | [
-          number,
-          string,
-          number,
-          number,
-          number | null,
-          number,
-          number,
-          string,
-          string,
-          [number, number, string][],
-        ]
-      | null
-    if (!row) return
-    const [serial, epoch, end, revision, trip, round, state, fare, refund, results] = row
-    return {
-      serial,
-      epoch: BigInt(epoch),
-      end,
-      revision,
-      trip,
-      round,
-      state,
-      fare: amount(BigInt(fare)),
-      refund: amount(BigInt(refund)),
-      results: results.map(([id, status, paid]) => ({ id, status, paid: amount(BigInt(paid)) })),
-    }
-  }
+  const { journey, exploration } = travelHistory(encode, reg.owner, (at, surveying, args, type) =>
+    view(at, (surveying ? survey.Exploration : travel.Journey) + args, type, surveying ? 8 : 7),
+  )
   async function payload(
     at: string,
     nonce: string,
@@ -150,4 +75,91 @@ export function travelCalls(reg: Registry) {
     )
   }
   return { limits, position, payload, journey, exploration }
+}
+
+export function travelHistory(
+  encode: Encode,
+  owner: string,
+  read: (at: string, survey: boolean, args: string, type: string) => Promise<unknown>,
+) {
+  async function journey(at: string, serial: number, revision: number) {
+    const row = (await read(
+      at,
+      false,
+      encode('(u64,u64)', [serial, revision]),
+      'Option<((H256,u128),H256,u32,(u64,u64),u64,(u16,Vec<u8>),(u64,u32,u16,u8,u32),u128,u32)>',
+    )) as
+      | [
+          [string, string],
+          string,
+          number,
+          [number, number],
+          number,
+          [number, string],
+          [number, number, number, number, number],
+          string,
+          number,
+        ]
+      | null
+    if (!row) return
+    const [
+      [wallet, nonce],
+      message,
+      height,
+      [start, previous],
+      end,
+      [steps, bytes],
+      quote,
+      fare,
+      round,
+    ] = row
+    const path = replayRoute(start, steps, hexToU8a(bytes))
+    if (path.at(-1) !== end || previous + 1 !== revision || steps > 256) throw Error('JOURNEY')
+    return {
+      wallet,
+      nonce: BigInt(nonce).toString(),
+      message,
+      height,
+      path,
+      quote,
+      fare: amount(BigInt(fare)),
+      round,
+    }
+  }
+  async function exploration(at: string, nonce: string) {
+    const row = (await read(
+      at,
+      true,
+      encode('(H256,u128)', [owner, nonce]),
+      'Option<(u64,u64,u64,u64,Option<u64>,u32,u8,u128,u128,Vec<(u64,u8,u128)>)>',
+    )) as
+      | [
+          number,
+          string,
+          number,
+          number,
+          number | null,
+          number,
+          number,
+          string,
+          string,
+          [number, number, string][],
+        ]
+      | null
+    if (!row) return
+    const [serial, epoch, end, revision, trip, round, state, fare, refund, results] = row
+    return {
+      serial,
+      epoch: BigInt(epoch),
+      end,
+      revision,
+      trip,
+      round,
+      state,
+      fare: amount(BigInt(fare)),
+      refund: amount(BigInt(refund)),
+      results: results.map(([id, status, paid]) => ({ id, status, paid: amount(BigInt(paid)) })),
+    }
+  }
+  return { journey, exploration }
 }

@@ -191,58 +191,91 @@ export function councilRead(reg: Registry, pin: Pin) {
         : null,
     ])
     if (rows?.length !== 64) throw Error('CHUNK')
-    const cells: Point[] = []
-    rows.forEach((bits, dz) => {
-      const row = BigInt(bits)
-      for (let dx = 0; dx < 64; dx++)
-        if (row & (1n << BigInt(dx))) cells.push({ x: cx * 64 + dx, z: cz * 64 + dz })
-    })
-    return {
-      center,
-      plot,
-      cells,
-      revealed: cells.some((p) => p.x === x && p.z === z),
-      round: journal && {
-        deadline: journal[0],
-        closed: journal[1],
-        version: journal[2],
-        draw: journal[4]?.[0] ?? null,
-        entrants: journal[3].map(([resident, wallet, n]) => ({
-          resident,
-          wallet,
-          nonce: BigInt(n).toString(),
-        })),
-      },
-    }
+    return landResult(center, plot, cx, cz, rows, journal)
   }
   async function order(at: string, payer: string, nonce: string): Promise<Order | null> {
     if (!/^\d{1,39}$/.test(nonce) || BigInt(nonce) >= 2n ** 128n) throw Error('NONCE')
     const row = await paymentOrder(reg, at, account(payer), nonce)
     if (!row) return null
-    const { action, state, round, paid, refund } = row.business
-    const block = (await api.rpc.chain.getHeader(at)).number.toNumber()
-    if (row.payments.some((p) => p.credit && p.credit.block > block)) throw Error('ORDER_BLOCK')
-    return {
-      source: row.source,
-      action,
-      state,
-      round,
-      opened: row.opened,
-      attached: amount(row.attached),
-      locked: amount(row.locked),
-      paid: amount(paid),
-      refund: amount(refund),
-      payments: row.payments.map((p) => ({
-        purpose: p.purpose,
-        recipient: p.recipient,
-        value: amount(p.value),
-        message: p.message?.[0] ?? null,
-        sentAt: p.message?.[1] ?? null,
-        credit: p.credit,
-      })),
-    }
+    return orderResult(reg, at, row)
   }
-  // Verify inclusion separately from business settlement. Never trust cached receipt labels.
+  const inclusion = readInclusion(reg)
+  return {
+    snapshot,
+    land,
+    order,
+    inclusion,
+    change: governance.change,
+    motion: governance.motion,
+    transfers: (at: string, end: number) => transfers(reg, pin, at, end),
+  }
+}
+
+export function landResult(
+  center: Point,
+  plot: number,
+  cx: number,
+  cz: number,
+  rows: (string | number)[],
+  journal: [number, number, number, [number, string, string][], [string, number] | null] | null,
+): Land {
+  if (rows.length !== 64) throw Error('CHUNK')
+  const cells: Point[] = []
+  rows.forEach((bits, dz) => {
+    const row = BigInt(bits)
+    for (let dx = 0; dx < 64; dx++)
+      if (row & (1n << BigInt(dx))) cells.push({ x: cx * 64 + dx, z: cz * 64 + dz })
+  })
+  return {
+    center,
+    plot,
+    cells,
+    revealed: cells.some((p) => p.x === center.x && p.z === center.z),
+    round: journal && {
+      deadline: journal[0],
+      closed: journal[1],
+      version: journal[2],
+      draw: journal[4]?.[0] ?? null,
+      entrants: journal[3].map(([resident, wallet, n]) => ({
+        resident,
+        wallet,
+        nonce: BigInt(n).toString(),
+      })),
+    },
+  }
+}
+export async function orderResult(
+  reg: Registry,
+  at: string,
+  row: NonNullable<Awaited<ReturnType<typeof paymentOrder>>>,
+): Promise<Order> {
+  const { api } = reg
+  const { action, state, round, paid, refund } = row.business
+  const block = (await api.rpc.chain.getHeader(at)).number.toNumber()
+  if (row.payments.some((p) => p.credit && p.credit.block > block)) throw Error('ORDER_BLOCK')
+  return {
+    source: row.source,
+    action,
+    state,
+    round,
+    opened: row.opened,
+    attached: amount(row.attached),
+    locked: amount(row.locked),
+    paid: amount(paid),
+    refund: amount(refund),
+    payments: row.payments.map((p) => ({
+      purpose: p.purpose,
+      recipient: p.recipient,
+      value: amount(p.value),
+      message: p.message?.[0] ?? null,
+      sentAt: p.message?.[1] ?? null,
+      credit: p.credit,
+    })),
+  }
+}
+// Verify inclusion separately from business settlement. Never trust cached receipt labels.
+export function readInclusion(reg: Registry) {
+  const { api } = reg
   async function inclusion(at: string, block: string, tx: string) {
     if (![block, tx].every((h) => /^0x[a-f0-9]{64}$/.test(h))) throw Error('RECEIPT')
     const [anchor, head, pinned] = await Promise.all([
@@ -278,13 +311,5 @@ export function councilRead(reg: Registry, pin: Pin) {
       events,
     }
   }
-  return {
-    snapshot,
-    land,
-    order,
-    inclusion,
-    change: governance.change,
-    motion: governance.motion,
-    transfers: (at: string, end: number) => transfers(reg, pin, at, end),
-  }
+  return inclusion
 }

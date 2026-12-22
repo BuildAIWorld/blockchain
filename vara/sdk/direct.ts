@@ -48,6 +48,13 @@ export function verifyTarget() {
 
 // Finality drives refresh. No session, cookies or presence broadcasts.
 export function watchNetwork(show: (status: NetworkStatus | null) => void) {
+  return watchFinality(show, program)
+}
+export function watchFinality(
+  show: (status: NetworkStatus | null) => void,
+  address: string,
+  first?: string,
+) {
   let active = true,
     generation = 0,
     close: (() => void) | undefined,
@@ -70,12 +77,12 @@ export function watchNetwork(show: (status: NetworkStatus | null) => void) {
     }
     arm()
     try {
-      verifyTarget()
+      if (!first) verifyTarget()
       const { connectReader } = await import('./transactions.js')
       if (!active || id !== generation) return
       const reader = await connectReader(
         { network: 'vara', genesis: network.genesis },
-        program,
+        address,
         true,
       )
       if (!active || id !== generation) return reader.close()
@@ -86,6 +93,7 @@ export function watchNetwork(show: (status: NetworkStatus | null) => void) {
         reader.close()
       }
       api.once('disconnected', lost)
+      if (first && (await api.rpc.chain.getBlockHash(1)).toHex() !== first) throw Error('DEV_CHAIN')
       const name = (await api.rpc.system.chain()).toString()
       let height = -1
       stop = await api.rpc.chain.subscribeFinalizedHeads((header) => {

@@ -106,3 +106,12 @@ export { amount as formatVara } from './registry.js'
 export { actions as serviceActions, type ServiceAction, type Services } from './services.js'
 
 export type { Neighbor, PublicLine } from './neighborhood.js'
+
+export async function openFoundationGame(
+  pin: import('./foundation.js').FoundationPin & { first: string },
+  genesis: string,
+  player?: import('@myaiworld/protocol').PlayerSession,
+) {
+  const { connectGame } = await import('./foundationGame.js')
+  return connectGame(pin, genesis, player, signers)
+}

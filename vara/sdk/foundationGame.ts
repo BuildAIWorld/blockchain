@@ -1,0 +1,389 @@
+import { foundationServices } from './foundationServices.js'
+// DEV browser entry. Keep the game-facing data model independent of call routing.
+import type { WalletConnection, PlayerSession } from '@myaiworld/protocol'
+import type { Signer } from '@polkadot/types/types'
+import { decodeAddress } from '@polkadot/util-crypto'
+import { u8aToHex } from '@polkadot/util'
+import {
+  openFoundation,
+  type FoundationPin,
+  type Connection,
+  type Foundation,
+} from './foundation.js'
+import { connectReader } from './transactions.js'
+import { checkout } from './foundationPay.js'
+import { frames, publicViews } from './foundationViews.js'
+import { mapReader, paymentAt, protectionAt } from './foundationMap.js'
+import { orderAt } from './foundationReceipt.js'
+import { residentAt } from './foundationRead.js'
+import { gameQuote } from './foundationActions.js'
+import { amount, unit } from './registry.js'
+import { varaAddress } from './identity.js'
+import { VARA_LOCAL } from './config.js'
+import type {
+  GenesisClient,
+  GenesisSnapshot,
+  Handover,
+  ProtectionRequest,
+  Action,
+} from './genesis.js'
+import type { Appearance } from './birth.js'
+
+const zero = '0x' + '00'.repeat(32)
+const nonce = () => BigInt(u8aToHex(crypto.getRandomValues(new Uint8Array(16))))
+const handovers = { offer: 7, accept: 8, cancel: 9, decline: 10 } as const
+const guardActions = { propose: 11, confirm: 12, cancel: 13, veto: 14, cleanup: 15 } as const
+type WalletMap = WeakMap<WalletConnection, Signer>
+function requireCurrent(value: unknown): asserts value {
+  if (!value) throw Error('QUOTE_CHANGED')
+}
+export async function connectGame(
+  pin: FoundationPin & { first: string },
+  genesis: string,
+  player: PlayerSession | undefined,
+  signers: WalletMap,
+) {
+  requireCurrent(genesis === VARA_LOCAL && (!player || player.genesis === genesis))
+  const reader = await connectReader(player ?? { network: 'vara', genesis }, pin.registry)
+  try {
+    if ((await reader.registry.api.rpc.chain.getBlockHash(1)).toHex() !== pin.first)
+      throw Error('DEV_CHAIN')
+    const client = await openFoundation(reader.registry, pin)
+    if (client.peers.some((address) => address === zero)) throw Error('WORLD_BINDING')
+    return { ...gameClient(client, reader.registry, player, signers), close: reader.close }
+  } catch (error) {
+    reader.close()
+    throw error
+  }
+}
+
+export function gameClient(
+  client: Foundation,
+  connection: Connection,
+  player: PlayerSession | undefined,
+  signers: WalletMap,
+) {
+  const { owner } = connection
+  if (player && (!player.address || u8aToHex(decodeAddress(player.address)) !== owner))
+    throw Error('WALLET_MISMATCH')
+  requireCurrent(owner === client.owner)
+  const read = mapReader(client)
+  const { get, next } = frames(client)
+  const { payment, estimate, recent } = checkout(client, connection, player, signers)
+  const snapshot = async () => read(await next(), recent())
+  const views = publicViews(client, get)
+  async function receipt(n: string, at?: string) {
+    const snap = at ? get(at) : await next()
+    const key = recent()
+    if (key?.nonce === BigInt(n)) return paymentAt(snap, key)
+    const rows = (
+      await Promise.all(
+        ([3, 4, 5] as const).map((role) => paymentAt(snap, { role, nonce: BigInt(n) })),
+      )
+    ).filter(Boolean)
+    if (rows.length > 1) throw Error('AMBIGUOUS_LEDGER')
+    return rows[0]
+  }
+  async function quoteTravel(
+    displayed: Parameters<GenesisClient['quoteTravel']>[0],
+    route: readonly number[],
+    fare: bigint,
+    selection: readonly number[] = [],
+  ) {
+    const now = await snapshot()
+    const { person, position } = now
+    requireCurrent(
+      person &&
+        position &&
+        !now.transfers.outgoing &&
+        displayed.person?.serial === person.serial &&
+        displayed.person.controllerVersion === person.controllerVersion &&
+        position.id === displayed.position?.id &&
+        position.revision === displayed.position.revision &&
+        route[0] === position.id &&
+        displayed.protocol?.world === now.protocol.world,
+    )
+    const path = [...route],
+      targets = [...selection],
+      validBefore = now.block + 120
+    if (targets.length)
+      requireCurrent(
+        !now.pending.length &&
+          now.round === displayed.round &&
+          (!now.deadline || now.block < now.deadline),
+      )
+    const tx = await payment({
+      kind: 'travel',
+      nonce: nonce(),
+      until: validBefore,
+      token: person.serial,
+      epoch: person.controllerVersion,
+      path,
+      revision: BigInt(position.revision),
+      targets,
+      round: now.round,
+      fare,
+    })
+    return {
+      ...tx,
+      path,
+      targets,
+      origin: position,
+      fare: amount(fare),
+      deposit: amount(BigInt(targets.length) * now.protocol.rules.explore),
+      validBefore,
+    }
+  }
+  async function quote(
+    action: Action,
+    ids: number[],
+    round: number,
+    profile?: Appearance,
+    displayed?: Parameters<GenesisClient['quote']>[4],
+  ) {
+    const now = await snapshot()
+    if (displayed)
+      requireCurrent(
+        displayed.protocol?.world === now.protocol.world &&
+          displayed.protocol.rules.version === now.protocol.rules.version,
+      )
+    const n = nonce(),
+      until = now.block + 120
+    if (action === 'expire') return payment({ kind: 'expire', nonce: n, round })
+    const tile = now.plots.find((p) => p.id === ids[0])
+    if (action === 'birth') {
+      requireCurrent(!now.person && !now.transfers.minted && tile && ids.length === 1 && profile)
+      return payment({
+        kind: 'birth',
+        nonce: n,
+        tile: tile.id,
+        name: profile.name,
+        model: profile.model,
+        gender: profile.gender,
+        until,
+        edition: profile.edition ? [profile.edition.revision, profile.edition.digest] : undefined,
+      })
+    }
+    const person = now.person
+    requireCurrent(person && now.position && !now.transfers.outgoing)
+    if (action === 'explore') return quoteTravel({ ...now, round }, [now.position.id], 0n, ids)
+    const common = { nonce: n, token: person.serial, epoch: person.controllerVersion, until }
+    if (action === 'buy') {
+      const priority = ids.reduce((mask, id, i) => {
+        const p = now.plots.find((row) => row.id === id)
+        requireCurrent(p?.sale && !p.owner && (now.block >= p.until || p.discoverer === owner))
+        if (displayed) requireCurrent(displayed.block < p.until === now.block < p.until)
+        return mask | ((now.block < p.until ? 1 : 0) << i)
+      }, 0)
+      return payment({ ...common, kind: 'buy', ids, priority })
+    }
+    requireCurrent(tile && ids.length === 1)
+    const revision = BigInt(tile.revision)
+    if (action === 'prepare') return payment({ ...common, kind: 'prepare', id: tile.id, revision })
+    return payment({
+      ...common,
+      kind: 'harvest',
+      id: tile.id,
+      resource: action === 'wood' ? 0 : 1,
+      remaining: tile[action],
+      count: 1,
+      revision,
+    })
+  }
+  async function quoteHandover(req: Handover, displayedVersion?: number) {
+    const now = await snapshot()
+    if (displayedVersion !== undefined)
+      requireCurrent(displayedVersion === now.protocol.rules.version)
+    const { serial, action } = req,
+      target = u8aToHex(decodeAddress(req.target))
+    const subject = await residentAt(get(now.at), serial)
+    requireCurrent(subject && target !== zero)
+    const from = subject.controller[0]
+    if (action === 'offer') {
+      requireCurrent(
+        from === owner &&
+          from !== target &&
+          !now.transfers.outgoing &&
+          !now.pending.length &&
+          !now.protection?.change,
+      )
+      requireCurrent(
+        !Number(await get(now.at).read(3, 'Residents.TokenOf', 'u64', target.slice(2))),
+      )
+    } else {
+      const offer =
+        action === 'cancel'
+          ? now.transfers.outgoing
+          : now.transfers.incoming.find((o) => o.serial === serial)
+      requireCurrent(
+        offer?.serial === serial &&
+          offer.ticket === req.ticket &&
+          offer.target === varaAddress(target),
+      )
+      if (action === 'accept') requireCurrent(!now.person)
+    }
+    const ticket = action === 'offer' ? 0 : req.ticket
+    const tx = await payment({
+      kind: 'handover',
+      nonce: nonce(),
+      token: serial,
+      epoch: BigInt(subject.controller[1]),
+      action: handovers[action],
+      ticket: BigInt(ticket),
+      target,
+      until: now.block + 120,
+    })
+    const bundle = {
+      name: subject.birth[3][5],
+      wood: Number(subject.inventory[1]),
+      ore: Number(subject.inventory[2]),
+      land: now.plots.filter((p) => p.ownerSerial === serial).length,
+      priority: now.plots.filter(
+        (p) => p.sale && !p.owner && p.discovererSerial === serial && p.until > now.block,
+      ).length,
+    }
+    return {
+      ...tx,
+      action,
+      serial,
+      ticket,
+      bundle,
+      escrow: amount(unit),
+      share: amount(unit / 2n),
+      target: varaAddress(target),
+      from: varaAddress(from),
+    }
+  }
+  async function readProtection(serial: number, at?: string) {
+    const snap = at ? get(at) : await next()
+    const subject = await residentAt(snap, serial)
+    if (!subject) throw Error('NOT_BORN')
+    const info = await protectionAt(snap, serial)
+    const who = subject.controller[0]
+    const [, , row] = (await snap.read(
+      3,
+      'Residents.Handovers',
+      '(u64,bool,Option<(u64,H256,H256,u64,u32)>,Vec<(u64,H256,H256,u64,u32)>,u32)',
+      who.slice(2),
+    )) as [number, boolean, [number, string, string, number, number] | null, unknown, number]
+    const offer = row
+      ? {
+          serial: row[0],
+          from: varaAddress(row[1]),
+          target: varaAddress(row[2]),
+          ticket: row[3],
+          expires: row[4],
+        }
+      : undefined
+    return { owner: who, version: BigInt(subject.controller[1]), ...info, offer }
+  }
+  async function quoteProtection(request: ProtectionRequest) {
+    const { serial, action } = request
+    const now = await snapshot()
+    const info = await readProtection(serial, now.at)
+    requireCurrent(request.version === info.version && request.revision === info.revision)
+    let target = zero,
+      delay = 0,
+      ticket = 0
+    if (request.action === 'propose') {
+      requireCurrent(owner === info.owner && !info.change && info.ready === null)
+      if (request.guardian !== null) {
+        target = u8aToHex(decodeAddress(request.guardian))
+        delay = request.delay
+        requireCurrent(
+          target !== owner &&
+            target !== zero &&
+            delay > 0 &&
+            delay <= 300 &&
+            !(info.guard?.[0] === target && info.guard[1] === delay),
+        )
+      } else requireCurrent(info.guard && request.delay === 0)
+    } else if (request.action === 'veto') {
+      requireCurrent(
+        owner === info.guard?.[0] && info.ready !== null && info.offer?.ticket === request.ticket,
+      )
+      ticket = request.ticket
+    } else {
+      const change = info.change
+      requireCurrent(change)
+      if (action === 'confirm') {
+        target = change[0]
+        delay = change[1]
+        requireCurrent(
+          (target === zero ? info.owner : target) === owner &&
+            now.block >= change[2] &&
+            now.block < change[3],
+        )
+      } else if (action === 'cancel')
+        requireCurrent(owner === info.owner || owner === info.guard?.[0])
+      else requireCurrent(now.block >= change[3])
+    }
+    const tx = await payment({
+      kind: 'protect',
+      nonce: nonce(),
+      token: serial,
+      action: guardActions[action],
+      epoch: info.version,
+      revision: info.revision,
+      target,
+      delay,
+      ticket: BigInt(ticket),
+    })
+    return { ...tx, serial, action, target, delay, ticket }
+  }
+  async function quoteSpeech(
+    s: Parameters<GenesisClient['quoteSpeech']>[0],
+    plot: number,
+    text: string,
+  ) {
+    requireCurrent(
+      s.person?.controllerVersion &&
+        s.position?.id === plot &&
+        s.owner === owner &&
+        !s.transfers.outgoing,
+    )
+    const { serial, controllerVersion: epoch } = s.person
+    const revision = s.position.revision
+    const [last] = (await get(s.at).read(
+      6,
+      'Conversation.Rate',
+      '(u64,u32)',
+      client.encode('u64', serial),
+    )) as [number, number]
+    const until = s.block + 90
+    const tx = await estimate((snap) =>
+      gameQuote(client, snap, {
+        kind: 'say',
+        token: serial,
+        epoch,
+        id: plot,
+        revision: BigInt(revision),
+        previous: BigInt(last),
+        text,
+        until,
+      }),
+    )
+    return { ...tx, until, plot, text, serial, revision, epoch, last }
+  }
+  return {
+    ...views,
+    ...foundationServices(client, connection, get, read, estimate),
+    snapshot,
+    quote,
+    quoteTravel,
+    quoteHandover,
+    readProtection,
+    quoteProtection,
+    quoteSpeech,
+    receipt,
+    finalizedHash: async () => (await next()).at,
+    orderAt: (at: string, n: string) =>
+      orderAt(
+        connection,
+        get(at),
+        owner,
+        n,
+        recent()?.nonce === BigInt(n) ? recent()?.role : undefined,
+      ),
+  } satisfies Partial<GenesisClient>
+}

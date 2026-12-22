@@ -128,3 +128,14 @@ Run `node scripts/foundation-council.mjs` after the SDK build for a disposable t
 ## Isolated cost comparisons
 
 After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-use authorization. Pass `--metering` for retained locks or `--colocated` for combined exploration and stock. These flags select a disposable seven-program workload, including handovers and release. Each ordinary signed action is compared against the SDK payload, recipient and amount before sending. Extract the JSON following each `M004 ` prefix and pass the resulting JSONL file to `node scripts/trace.mjs`. Unreconciled balances are reported separately. [Budget checks](budget.mjs) require 100 distinct worlds, 100 complete startups and two distinct issues per world for the full workload. A short trace cannot establish the workload budget.
+
+## Foundation clients
+
+[Local deployment](foundation-dev.mjs) checks the first block, world origin, project authority and code set. A private local journal identifies a run. Only the public world pin and Council configuration go into the [browser artifacts](foundation-browser.mjs). The node must match the first block and genesis hash.
+
+1. From vara run `npm run foundation:dev` and then `npm run node`. For already verified pins, rebuild with `npm run foundation:browser`.
+2. From Web run `MAW_FOUNDATION=1 npm run build:static`. From Council run `MAW_FOUNDATION=1 npm run build:council`.
+3. From vara run `node scripts/foundation-clients.mjs`. Chrome and free ports 4177 and 4178 are required. This serves the two build outputs locally, checks the same finalized hash, simulates an RPC interruption and refuses browser transactions. The injected Council signer signs only the test login challenge. Use a fresh candidate with an unregistered DEV founder.
+4. `node scripts/foundation-wallet-check.mjs` runs signed actions on its own temporary node. [The Council session](foundation-session.mjs) uses a test account, checks the proposed destination and reconciles inclusion with the business result. The isolated run never publishes its pins to the browser build.
+
+[Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. These figures exclude installation, connection setup and full browser traffic.

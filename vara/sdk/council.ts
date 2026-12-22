@@ -85,7 +85,7 @@ function send(tx: SubmittableExtrinsic<'promise'>, queued: (hash: string) => voi
 }
 
 async function confirm(
-  client: ReturnType<typeof councilRead>,
+  client: CouncilReader,
   before: World,
   intent: Intent,
   preview: Preview,
@@ -174,7 +174,20 @@ export async function open(source: Pin): Promise<CouncilClient> {
   const site = origin()
   const pin = structuredClone(source)
   const reg = await connectCouncil(pin)
-  const reader = councilRead(reg, pin)
+  return councilSession(site, pin, reg, councilRead(reg, pin), plan)
+}
+type CouncilReader = Pick<
+  CouncilClient,
+  'snapshot' | 'order' | 'land' | 'transfers' | 'motion' | 'change' | 'inclusion'
+>
+export function councilSession(
+  site: string,
+  pin: Pin,
+  reg: Awaited<ReturnType<typeof connectCouncil>>,
+  reader: CouncilReader,
+  plan: typeof import('./councilPlan.js').plan,
+): CouncilClient {
+  if (site !== origin()) throw Error('LOCAL_ONLY')
   let provider: Provider | undefined,
     unsubscribe: (() => void) | undefined,
     session: Login | undefined

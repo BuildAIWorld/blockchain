@@ -1,0 +1,298 @@
+// One finalized state across the geography, title and identity programs.
+import type { Foundation, Snapshot } from './foundation.js'
+import type { GenesisSnapshot } from './genesis.js'
+import { residentAt } from './foundationRead.js'
+import { gameReceipt } from './foundationReceipt.js'
+import { varaAddress } from './identity.js'
+import { amount, unit } from './registry.js'
+import { worldPoint } from './worldGrid.js'
+import { objectKey, worldKey } from './protocol.js'
+import { VARA_LOCAL } from './config.js'
+
+type Offer = [number, string, string, number, number]
+type Cell = [number, number, boolean, number, number, number, [number, number], number]
+type Holding = [number, number, number, number, boolean]
+type Status = [number, number, number, number, string, number[], [number, number[], string] | null]
+export type OrderKey = { role: 3 | 4 | 5; nonce: bigint }
+const zero = '0x' + '00'.repeat(32)
+
+export async function paymentAt(s: Snapshot, key: OrderKey) {
+  const { receipt } = await gameReceipt(s, key.role, key.nonce)
+  if (!receipt) return
+  const [action, state, round, ids, paid, refund, ruleVersion] = receipt
+  return {
+    action,
+    state,
+    round,
+    ids: ids.map(Number),
+    paid: amount(BigInt(paid)),
+    refund: amount(BigInt(refund)),
+    ruleVersion,
+    nonce: String(key.nonce),
+  }
+}
+export async function protectionAt(s: Snapshot, id: number) {
+  const [revision, guard, change, ready] = (await s.read(
+    3,
+    'Residents.Protection',
+    '(u64,Option<(H256,u32)>,Option<(H256,u32,u32,u32)>,Option<u32>)',
+    s.encode('u64', id),
+  )) as [number, [string, number] | null, [string, number, number, number] | null, number | null]
+  return { revision: BigInt(revision), guard, change, ready }
+}
+export async function mapPage(s: Snapshot, start: number) {
+  const rows = (await s.read(
+    4,
+    'GeographyView.Page',
+    'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>',
+    s.encode('u64', start),
+  )) as Cell[]
+  if (
+    rows.length > 256 ||
+    rows.some(
+      ([id], i) => !Number.isSafeInteger(id) || id < start || (i > 0 && id <= rows[i - 1]![0]),
+    )
+  )
+    throw Error('WORLD_PAGE')
+  if (!rows.length) return []
+  const holdings = (await s.read(
+    5,
+    'Estate.Page',
+    'Vec<Option<(u64,u64,u32,u32,bool)>>',
+    s.encode(
+      'Vec<u64>',
+      rows.map((r) => r[0]),
+    ),
+  )) as (Holding | null)[]
+  if (holdings.length !== rows.length) throw Error('WORLD_PAGE')
+  const wallet = async (id: number) => {
+    if (!id) return
+    const who = (await s.read(3, 'Residents.Account', 'Option<H256>', s.encode('u64', id))) as
+      string | null
+    if (!who || who === zero) throw Error('WORLD_HOLDER')
+    return who
+  }
+  return Promise.all(
+    rows.map(async ([id, found, sale, elevation, until, round, initial, mask], i) => {
+      const title = holdings[i]
+      if (!title) throw Error('WORLD_STOCK_PENDING')
+      const [holder, revision, wood, ore, prepared] = title
+      if (wood > initial[0] || ore > initial[1]) throw Error('WORLD_STOCK')
+      const [owner, discoverer] = await Promise.all([wallet(holder), wallet(found)])
+      return {
+        id,
+        ...worldPoint(id),
+        owner,
+        ownerSerial: holder || undefined,
+        discoverer,
+        discovererSerial: found || undefined,
+        sale,
+        elevation,
+        until,
+        round,
+        initial,
+        mask,
+        revision,
+        wood,
+        ore,
+        prepared,
+      }
+    }),
+  )
+}
+async function plotsAt(s: Snapshot, count: number) {
+  const plots: Awaited<ReturnType<typeof mapPage>> = []
+  while (plots.length < count) {
+    const page = await mapPage(s, (plots.at(-1)?.id ?? -1) + 1)
+    if (!page.length || plots.length + page.length > count) throw Error('WORLD_PAGE')
+    plots.push(...page)
+  }
+  return plots
+}
+function offer([serial, from, to, ticket, expires]: Offer) {
+  return { serial, from: varaAddress(from), target: varaAddress(to), ticket, expires }
+}
+export function mapReader(client: Foundation) {
+  let cached: { version: string; plots: Awaited<ReturnType<typeof plotsAt>> } | undefined
+  return async function readMap(s: Snapshot, recent?: OrderKey) {
+    if (client.world !== s.world) throw Error('WORLD_BINDING')
+    const holder = s.owner.slice(2)
+    const token = s.owner === zero ? 0 : Number(await s.read(3, 'Residents.TokenOf', 'u64', holder))
+    if (!Number.isSafeInteger(token) || token < 0) throw Error('WORLD_ID')
+    const [
+      territory,
+      totals,
+      population,
+      birthRules,
+      handovers,
+      terms,
+      status,
+      record,
+      protection,
+      latest,
+      counts,
+    ] = await Promise.all([
+      s.read(4, 'GeographyView.Territory', '(u32,u64,u32,u64,u64,Vec<u64>)') as Promise<
+        [number, number, number, number, number, number[]]
+      >,
+      s.read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])') as Promise<
+        [number, number, number, [number, number]]
+      >,
+      s.read(3, 'Residents.Census', 'u64') as Promise<number>,
+      s.read(3, 'Residents.BirthRules', '(u128,Vec<u64>)') as Promise<[string, number[]]>,
+      s.read(
+        3,
+        'Residents.Handovers',
+        '(u64,bool,Option<(u64,H256,H256,u64,u32)>,Vec<(u64,H256,H256,u64,u32)>,u32)',
+        holder,
+      ) as Promise<[number, boolean, Offer | null, Offer[], number]>,
+      s.read(4, 'Rounds.RoundTerms', '(u32,u32,Option<u32>)') as Promise<
+        [number, number, number | null]
+      >,
+      s.read(
+        4,
+        'Rounds.Status',
+        '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
+        s.encode('u64', token),
+      ) as Promise<Status>,
+      token ? residentAt(s, token) : null,
+      token ? protectionAt(s, token) : undefined,
+      recent ? paymentAt(s, recent) : undefined,
+      s.read(5, 'Estate.Inventory', '(u64,u64,u64)', s.encode('u64', token)) as Promise<
+        [number, number, number]
+      >,
+    ])
+    const [side, active, seed, count, habitable, centers] = territory
+    const [delivered, sales, prepared] = totals
+    const [fee, originPopulation] = birthRules
+    const [revision, minted, current, inbox, ttl] = handovers
+    const [version, window, nextRuleBlock] = terms
+    const [block, round, deadline, revealed, revenue, pending, last] = status
+    const [harvests, wood, ore] = counts
+    if (count !== delivered || revealed !== count) throw Error('WORLD_STOCK_PENDING')
+    if (
+      centers.length !== 12 ||
+      originPopulation.length !== 12 ||
+      originPopulation.reduce((n, m) => n + m, 0) !== population ||
+      version !== 1 ||
+      nextRuleBlock !== null ||
+      window !== 8 ||
+      BigInt(fee) !== unit ||
+      ttl !== 600
+    )
+      throw Error('WORLD_RULES')
+    if (token && (!record || record.controller[0] !== s.owner || record.birth[3][0] !== token))
+      throw Error('WORLD_RESIDENT')
+    const world = worldKey(VARA_LOCAL, client.registry)
+    const rules = {
+      version,
+      explore: unit / 100n,
+      buy: unit,
+      birth: unit,
+      transfer: unit,
+      priority: 200,
+      window,
+      ttl,
+      batch: 4,
+      players: 8,
+    } as const
+    const cap = 39765626880
+    const protocol = {
+      world,
+      schema: 1,
+      metres: 16,
+      initialSide: 256,
+      cap,
+      grid: 1,
+      terrain: 3,
+      wood: cap * 16,
+      ore: cap * 8,
+      catalog: 2,
+      models: 24,
+      rules,
+    } as const
+    function profile(r: NonNullable<typeof record>) {
+      const [signer, program, birthProgram, [, tile, height, time, message, name, model, gender]] =
+        r.birth
+      return {
+        serial: token,
+        tile: Number(tile),
+        height,
+        time: Number(time),
+        message,
+        name,
+        model,
+        gender,
+        birthAddress: varaAddress(signer),
+        birthSigner: signer,
+        program,
+        birthProgram,
+        owner: s.owner,
+        genesis: VARA_LOCAL,
+        collection: birthProgram,
+        residentId: objectKey(world, 'resident', token),
+        controllerVersion: BigInt(r.controller[1]),
+      }
+    }
+    const key = [count, sales, prepared, harvests, revision].join('/')
+    if (cached?.version !== key) cached = { version: key, plots: await plotsAt(s, count) }
+    const prices = (value: bigint, n: number) =>
+      Array.from({ length: n + 1 }, (_, i) => amount(BigInt(i) * value))
+    return {
+      at: s.at,
+      program: client.registry,
+      deployment: 27,
+      schema: protocol.schema,
+      protocol,
+      block,
+      round,
+      deadline,
+      pending,
+      last,
+      sales,
+      burn: amount(BigInt(revenue) + (BigInt(sales) * rules.buy) / 2n),
+      owner: s.owner === zero ? undefined : s.owner,
+      transfers: {
+        revision,
+        minted,
+        ttl,
+        outgoing: current ? offer(current) : undefined,
+        incoming: inbox.map(offer),
+      },
+      person: record ? profile(record) : undefined,
+      position: record
+        ? {
+            id: Number(record.position[0]),
+            revision: Number(record.position[1]),
+            updated: record.position[2],
+          }
+        : undefined,
+      protection,
+      latest,
+      lifecycle: undefined,
+      population,
+      originPopulation,
+      habitable,
+      centers,
+      side,
+      active,
+      seed,
+      cap,
+      plots: cached.plots,
+      wood,
+      ore,
+      developer: client.project,
+      window,
+      nextRuleBlock,
+      batch: rules.batch,
+      priority: rules.priority,
+      surveyLimit: 10,
+      buyTotals: prices(unit, 4),
+      exploreTotals: prices(rules.explore, 10),
+      birthFee: amount(rules.birth),
+      birthShare: amount(rules.birth / 2n),
+      handoverFee: amount(rules.transfer),
+      handoverShare: amount(rules.transfer / 2n),
+    } satisfies GenesisSnapshot
+  }
+}

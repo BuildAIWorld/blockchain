@@ -45,3 +45,9 @@ Apply the [change policy](../README.md#rule-change-policy) to each [enforced rul
 ## Optional neighborhood ledger
 
 The standalone client connects to Gear through [the SDK](sdk/README.md#direct-game). The optional social profile supplies district and presence reads for a new world. [Message](contracts/message/README.md) is an independently deployed conversation program with a separate code ID and state. The standard release and the v26 ABI remain independent. See [build and deployment checks](scripts/README.md#static-game).
+
+## Local foundation clients
+
+With the offline Rust toolchain and Gear installed, run `npm run foundation:dev` on a stopped local node. This command can create a project proxy and send development transactions. It builds ordinary programs, verifies ten code IDs and headers, deploys or reuses the same commitment, and emits local browser bundles. For existing public pins, `npm run foundation:browser` rebuilds only the SDK. Start the persistent local node with `npm run node`.
+
+The [browser verification](scripts/README.md#foundation-clients) uses explicitly selected builds of Web and Council. Neither public deployment nor historical state import is supported.

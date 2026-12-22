@@ -33,3 +33,5 @@ The static game tests also replay finalized head notifications. They cover skipp
 [foundation.test.ts](foundation.test.ts) checks manifest derivation, altered peers and epochs, selector routing, hidden plots and independent payment reconciliation. Run `npm test` at the repository root.
 
 [Foundation tests](foundation.test.ts) also cover payer and epoch mismatches, literal text, harvest limits and pending order keys. [Budget tests](budget.test.mjs) check workload cardinality and duplicate issuance using synthetic input. Use [isolated cost comparisons](../scripts/README.md#isolated-cost-comparisons) for actual chain evidence.
+
+The same suite rejects standalone builds without a pin, mismatched wallet sessions, expired block frames and ambiguous payer orders. Browser checks use [the foundation runner](../scripts/README.md#foundation-clients).

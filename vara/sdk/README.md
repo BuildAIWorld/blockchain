@@ -45,3 +45,9 @@ The social build pins one Genesis code ID in [neighborhood.ts](neighborhood.ts).
 ## Foundation queries and actions
 
 [Foundation](foundation.ts) verifies the network, creation commitment, actor set, installed code and peer bindings. Each snapshot reads one canonical finalized block and shares repeated queries. Simulation concurrency is bounded per client. [Queries](foundationRead.ts) reconcile the three ledgers and read resident, environment and governance facts. [Quotes](foundationActions.ts) bind caller, epoch, route and value to the selected program. [Receipts](foundationReceipt.ts) use the program role, original payer and nonce. An ambiguous lookup fails. Always distinguish inclusion, pending work, committed movement, survey outcome and recipient credit.
+
+## Foundation browser adapters
+
+[Game](foundationGame.ts) composes the [map](foundationMap.ts), [districts and weather](foundationViews.ts), [services](foundationServices.ts) and [checkout](foundationPay.ts). A transaction uses one signer, one target, a newly checked controller version and a fresh simulation. Cached reads use at most eight finalized frames. The map still loads every revealed page when its counters change.
+
+[Council](foundationCouncil.ts) verifies the charter, code IDs and native project proxy. It resolves motions, admission status and Land grants separately. Governance, Registry and project finance have distinct transaction targets. Browser entry points require explicit local pins. Missing or inconsistent evidence cannot authorize a signature.

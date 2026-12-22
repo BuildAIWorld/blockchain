@@ -15,6 +15,14 @@
       "types": "./dist/council.d.ts",
       "import": "./dist/council.js"
     },
+    "./foundation-wallet": {
+      "types": "./dist/foundationWallet.d.ts",
+      "import": "./dist/foundationWallet.js"
+    },
+    "./foundation-council": {
+      "types": "./dist/foundationCouncil.d.ts",
+      "import": "./dist/foundationCouncil.js"
+    },
     "./runtime": "./node/runtime.mjs"
   },
   "dependencies": {
@@ -28,6 +36,12 @@
   "scripts": {
     "build": "tsc -b",
     "check:docs": "node scripts/abi-snapshot.mjs --check",
+    "foundation:dev": "npm run build && node scripts/foundation-dev.mjs && node scripts/foundation-browser.mjs",
+    "foundation:browser": "npm run build && node scripts/foundation-browser.mjs",
+    "foundation:clients": "node scripts/foundation-clients.mjs",
+    "foundation:wallet-check": "npm run build && node scripts/foundation-wallet-check.mjs",
+    "foundation:game": "npm run build && node scripts/foundation-game.mjs",
+    "foundation:council": "npm run build && node scripts/foundation-council.mjs",
     "check:foundations": "node scripts/foundation-abi.mjs",
     "install:node": "node node/gear.mjs",
     "node": "npm run build && node node/runtime.mjs node",

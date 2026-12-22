@@ -71,9 +71,8 @@ export async function finance(view: View, pin: Pin): Promise<Finance> {
   const groups = rows.map((row) => {
     const delegate = row.delegate.toHex()
     const members =
-      delegate === creator
-        ? [creator]
-        : (pin.groups?.find((list) => multi(list) === delegate)?.map(account) ?? [])
+      pin.groups?.find((list) => multi(list) === delegate)?.map(account) ??
+      (delegate === creator && pin.deployment === 23 ? [creator] : [])
     return { delegate, members, proxy: String(row.proxyType), delay: Number(row.delay) }
   })
   const financial = groups.filter((g) => g.proxy === 'Any' && g.delay === 30)

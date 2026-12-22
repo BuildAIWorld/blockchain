@@ -221,3 +221,65 @@ test('pending birth and closed payments are scoped to the exact payer order', as
   rows['Settlement.Order'] = [zero, 1, '10', [zero, 2], '5', [[1, zero, '5', 0, null]]]
   assert.equal((await gameReceipt(snap, 3, 8n)).payments[0]?.value, 5n)
 })
+
+import { frames, publicViews } from '../sdk/foundationViews.js'
+import { orderAt } from '../sdk/foundationReceipt.js'
+import { gameClient } from '../sdk/foundationGame.js'
+import { openWilderness } from '../sdk/foundationWallet.js'
+import type { Connection } from '../sdk/foundation.js'
+
+test('standalone wallet fails closed without bundled pins or with a different account', () => {
+  assert.throws(() => openWilderness(VARA_LOCAL), /WORLD_PIN/)
+  const [, world, peers] = fixture(10)
+  const client = { world, peers, owner: peers[1] } as unknown as Foundation
+  const connection = { owner: client.owner } as Connection
+  assert.throws(
+    () =>
+      gameClient(
+        client,
+        connection,
+        {
+          network: 'vara',
+          genesis: VARA_LOCAL,
+          address: peers[2]!,
+          expiresAt: Date.now() + 10000,
+        },
+        new WeakMap(),
+      ),
+    /WALLET_MISMATCH/,
+  )
+})
+
+test('browser frames expire without substituting a newer finalized block', async () => {
+  const [, world, peers] = fixture(10)
+  let next = 0
+  const client = {
+    world,
+    peers,
+    owner: zero,
+    encode: () => '',
+    snapshot: async () => ({ at: blake2AsHex(String(next++)), read: async () => [] }),
+  } as unknown as Foundation
+  const cache = frames(client)
+  const first = await cache.next()
+  const views = publicViews(client, cache.get)
+  for (let i = 0; i < 7; i++) await cache.next()
+  assert.deepEqual(await views.messages(first.at, 1), [])
+  await cache.next()
+  await assert.rejects(views.messages(first.at, 1), /STALE_FRAME/)
+})
+
+test('a payer and nonce shared by two ledgers cannot select a payment implicitly', async () => {
+  const payer = blake2AsHex('payer')
+  const snap = {
+    encode: () => '',
+    read: async (role: number, key: string) => {
+      if (role === 4) return null
+      if (key === 'Settlement.Order') return [zero, 1, '1', null, '0', []]
+      if (key === 'Settlement.OrderTerms') return [1, 2, 1, 1, [1], 1, 2, zero, 0]
+      return null
+    },
+  } as unknown as Snapshot
+  await assert.rejects(orderAt({} as Connection, snap, payer, '15'), /AMBIGUOUS_LEDGER/)
+  await assert.rejects(orderAt({} as Connection, snap, payer, '015'), /NONCE/)
+})

@@ -16,7 +16,7 @@ function supported(reg: Registry) {
   )
     throw Error('UNSUPPORTED_DEPLOYMENT')
 }
-function decode([temperature, code, cloud, wetSeason, precipitation, wind, flags]: Air) {
+export function decodeAir([temperature, code, cloud, wetSeason, precipitation, wind, flags]: Air) {
   if (
     code > 5 ||
     flags > 7 ||
@@ -82,7 +82,7 @@ export async function regionalWeather(
   )) as [number, number, Air] | null
   if (!row) return null
   if (height !== null && height !== row[0]) throw Error('WORLD_HEIGHT')
-  return { height: row[0], slot: row[1], ...decode(row[2]) }
+  return { height: row[0], slot: row[1], ...decodeAir(row[2]) }
 }
 
 // The block hash pins terrain visibility, remaining wood and Gear time together.
@@ -107,7 +107,7 @@ export async function environmentAt(reg: Registry, at: string, plot: number) {
     slot,
     band,
     meanDeciC,
-    ...decode(air),
+    ...decodeAir(air),
     groundSnow,
     canopySnow,
     moisture,
@@ -129,6 +129,11 @@ export async function skyAt(reg: Registry, at: string, plot: number) {
     2,
   )) as [number, number, [number, number, number], number, number, number, number, boolean] | null
   if (!row) throw Error('WORLD_SKY')
+  return decodeSky(row)
+}
+export function decodeSky(
+  row: [number, number, [number, number, number], number, number, number, number, boolean],
+) {
   const [height, elapsed, [latitude, longitude, hemisphere], phase, index, local, daylight, day] =
     row
   const season = (['spring', 'summer', 'autumn', 'winter'] as const)[index]

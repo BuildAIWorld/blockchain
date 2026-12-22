@@ -5,8 +5,8 @@ import { amount, unit } from './registry.js'
 import { account, multi, records } from './councilFinance.js'
 import { encode, governanceReader } from './councilGovernance.js'
 import {
-  officeHeaders as office,
-  governanceHeaders as gov,
+  officeHeaders as legacyOffice,
+  governanceHeaders as legacyGov,
   admissionHeaders,
 } from './worldRegistryHeaders.js'
 import { workshopHeaders } from './workshopHeaders.js'
@@ -143,7 +143,31 @@ async function nativePlan(reg: Registry, pin: Pin, s: World, signer: string, int
   }
 }
 
-async function gearPlan(reg: Registry, pin: Pin, s: World, signer: string, intent: Intent) {
+export async function gearPlan(
+  reg: Registry,
+  pin: Pin,
+  s: World,
+  signer: string,
+  intent: Intent,
+  foundation?: {
+    client: import('./foundation.js').Foundation
+    reader: Pick<import('./councilTypes.js').CouncilClient, 'change' | 'motion'>
+  },
+) {
+  const client = foundation?.client
+  const office = client
+    ? {
+        Schedule: client.target(7, 'Offices.Schedule').payload,
+        Finish: client.target(7, 'Offices.Finish').payload,
+      }
+    : legacyOffice
+  const gov = client
+    ? {
+        Propose: client.target(7, 'Governance.Propose').payload,
+        Approve: client.target(7, 'Governance.Approve').payload,
+        Execute: client.target(7, 'Governance.Execute').payload,
+      }
+    : legacyGov
   const g = s.governance
   requireThat(g && !g.missing.length && g.stage === 1, 'GOVERNANCE')
   const { action, role, id } = intent
@@ -151,12 +175,12 @@ async function gearPlan(reg: Registry, pin: Pin, s: World, signer: string, inten
   requireThat(tech && lead)
   const technical = tech.holder === signer,
     world = lead.holder === signer
-  let target = pin.root.address
+  let target = client?.peers[7] ?? pin.root.address
   let payload: string
   let effectiveAfter = 0
   let evidence: unknown
   const build = (header: string, type: string, args: unknown) => header + encode(reg, type, args)
-  const reader = governanceReader(reg, pin)
+  const reader = foundation?.reader ?? governanceReader(reg, pin)
   if (action === 'appoint' || action === 'resign') {
     const current = g.offices.find((x) => x.role === role)
     requireThat(current?.holder === signer && !current.pending)
@@ -199,7 +223,16 @@ async function gearPlan(reg: Registry, pin: Pin, s: World, signer: string, inten
     payload = build(gov.Propose, '(u8,H256,u64)', [action === 'grant' ? 1 : 2, pin.manifest, 0])
   } else if (action === 'relay') {
     requireThat(g.revoked ? !g.stopped : !!g.delivery && s.gear < g.delivery && !g.activated)
-    if (!g.bound && !g.revoked) {
+    if (client) {
+      const { registration } = await import('./foundationRead.js').then(
+        async (mod) => (await mod.councilAt(await client.snapshot(s.hash)))!,
+      )
+      const decision = registration[0]
+      if (decision?.[2] === (g.revoked ? 2 : 1) && !registration[1]) {
+        target = pin.root.address
+        payload = client.target(0, 'Admission.Deliver').payload
+      } else payload = client.target(7, 'Governance.RelayDecision').payload
+    } else if (!g.bound && !g.revoked) {
       target = g.workshop
       payload = workshopHeaders.Bind
     } else payload = build(admissionHeaders.RelayIssuer, 'u64', 1)
@@ -236,7 +269,7 @@ async function gearPlan(reg: Registry, pin: Pin, s: World, signer: string, inten
       'WORKSHOP',
     )
   }
-  const gas = 65000000000
+  const gas = client && (action === 'execute' || action === 'relay') ? 80000000000 : 65000000000
   const tx = reg.api.tx.gear!.sendMessage!(target, payload, gas, 0, true)
   return {
     tx,
@@ -263,11 +296,21 @@ async function gearPlan(reg: Registry, pin: Pin, s: World, signer: string, inten
   }
 }
 
-export async function plan(reg: Registry, pin: Pin, s: World, signer: string, intent: Intent) {
+export function plan(reg: Registry, pin: Pin, s: World, signer: string, intent: Intent) {
+  return buildPlan(reg, pin, s, signer, intent, gearPlan)
+}
+export async function buildPlan(
+  reg: Registry,
+  pin: Pin,
+  s: World,
+  signer: string,
+  intent: Intent,
+  contractPlan: typeof gearPlan,
+) {
   const native = ['pay', 'rotate', 'vetoGroup', 'removeVeto', 'reject', 'withdraw'].includes(
     intent.action,
   )
-  const { tx, partial, ...terms } = await (native ? nativePlan : gearPlan)(
+  const { tx, partial, ...terms } = await (native ? nativePlan : contractPlan)(
     reg,
     pin,
     s,

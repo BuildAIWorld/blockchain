@@ -129,3 +129,7 @@ The [lockfile](package-lock.json) pins the bundled Protocol 0.2.0 archive built 
 [GNU GPL v3.0 or later with the Classpath exception 2.0](LICENSE)
 
 `SPDX-License-Identifier: GPL-3.0-or-later WITH Classpath-exception-2.0`
+
+## Local ten-program build
+
+The [Vara DEV client build](vara/README.md#local-foundation-clients) uses a fresh local commitment and its own public pins. It does not migrate balances or select historic addresses. Run `npm run check:foundations` to verify the ten optimized artifacts and generated interfaces.
