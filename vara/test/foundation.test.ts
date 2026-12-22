@@ -283,3 +283,46 @@ test('a payer and nonce shared by two ledgers cannot select a payment implicitly
   await assert.rejects(orderAt({} as Connection, snap, payer, '15'), /AMBIGUOUS_LEDGER/)
   await assert.rejects(orderAt({} as Connection, snap, payer, '015'), /NONCE/)
 })
+
+test('a refused trip has no fare or arrival and refunds its original payer in full', async () => {
+  const [, world, peers] = fixture(10)
+  const payer = peers[1]!
+  const terms = [1, 100, 1, 0, [], 0, 0, peers[0], 0]
+  const calls: string[] = []
+  const rows: Record<string, unknown> = {
+    'Settlement.Order': [world, 7, '20', [world, 11], '0', [[2, payer, '20', 1, null]]],
+    'Settlement.OrderTerms': terms,
+  }
+  const snap = {
+    peers,
+    encode: () => '',
+    read: async (role: number, method: string) => {
+      calls.push(method)
+      return role === 4 ? rows[method] : null
+    },
+  } as unknown as Snapshot
+  const lookup = () => orderAt({} as Connection, snap, payer, '2')
+  for (const action of [23, 24]) {
+    rows['Settlement.Receipt'] = [action, 0, 0, [], 0, 20, 1]
+    calls.length = 0
+    const refused = await lookup()
+    assert.equal(refused?.business.refund, 20n)
+    assert.equal(refused?.business.paid, 0n)
+    assert.equal(refused?.payments[0]?.recipient, payer)
+    assert.equal(calls.length, 7)
+    assert.equal(calls.filter((x) => x === 'Settlement.Receipt').length, 1)
+    for (const change of [{ 3: 1 }, { 4: [14] }, { 5: 7 }, { 1: 7 }]) {
+      rows['Settlement.OrderTerms'] = Object.assign([...terms], change)
+      await assert.rejects(lookup(), /TRAVEL_TERMS/)
+    }
+    rows['Settlement.OrderTerms'] = terms
+    rows['Settlement.Receipt'] = [action, 0, 0, [], 0, 19, 1]
+    await assert.rejects(lookup(), /TRAVEL_TERMS/)
+  }
+  rows['Settlement.OrderTerms'] = [1, 100, 1, 12, [14], 8, 8, peers[0], 0]
+  rows['Settlement.Order'] = [world, 7, '20', [world, 11], '8', [[2, payer, '12', 0, null]]]
+  rows['Settlement.Receipt'] = [24, 0, 2, [], 8, 12, 1]
+  const partial = await lookup()
+  assert.equal(partial?.business.paid, 8n)
+  assert.equal(partial?.business.refund, 12n)
+})

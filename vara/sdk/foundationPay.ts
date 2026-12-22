@@ -115,7 +115,10 @@ export function checkout(
         for (let i = 0; i < 8; i++) {
           const result = await paymentAt(await client.snapshot(), key)
           if (result) {
-            if ((result.state === 0 && result.action !== 24) || result.state === 3)
+            if (
+              (result.state === 0 && (result.action !== 24 || result.paid === '0')) ||
+              result.state === 3
+            )
               throw Error('REJECTED')
             return result
           }

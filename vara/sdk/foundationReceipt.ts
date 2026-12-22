@@ -11,32 +11,12 @@ type Order = [
   [number, string, Id, number, [string, number] | null][],
 ]
 type Terms = [number, number, Id, Id, Id[], number, number, string, number]
-export async function gameReceipt(s: Snapshot, role: 3 | 4 | 5, nonce: bigint, payer = s.owner) {
+function orderKey(s: Snapshot, payer: string, nonce: bigint) {
   if (!/^0x[0-9a-f]{64}$/.test(payer) || nonce <= 0n || nonce >= 2n ** 128n)
     throw Error('WORLD_ORDER_KEY')
-  const key = s.encode('(H256,u128)', [payer, nonce])
-  const receipt = (await s.read(
-    role,
-    'Settlement.Receipt',
-    'Option<(u8,u8,u32,Vec<u64>,u128,u128,u32)>',
-    key,
-  )) as Receipt | null
-  const outstanding =
-    role === 3
-      ? ((await s.read(3, 'Birth.Pending', 'Option<(u128,u8,u64)>', payer.slice(2))) as
-          [Id, number, Id] | null)
-      : await s.read(
-          role,
-          'Recovery.Outstanding',
-          'Option<(H256,(u8,u64,u64,u32,u32,u128),H256)>',
-          key,
-        )
-  const pending =
-    role === 3
-      ? outstanding && BigInt((outstanding as [Id, number, Id])[0]) === nonce
-        ? outstanding
-        : null
-      : outstanding
+  return s.encode('(H256,u128)', [payer, nonce])
+}
+async function ledgerOrder(s: Snapshot, role: 3 | 4 | 5, key: string) {
   const [order, terms] = await Promise.all([
     s.read(
       role,
@@ -56,6 +36,32 @@ export async function gameReceipt(s: Snapshot, role: 3 | 4 | 5, nonce: bigint, p
     const total = order[5].reduce((sum, p) => sum + BigInt(p[2]), BigInt(order[4]))
     if (total !== BigInt(order[2])) throw Error('WORLD_ORDER_AMOUNT')
   }
+  return { role, order, terms }
+}
+async function business(s: Snapshot, role: 3 | 4 | 5, key: string) {
+  const receipt = (await s.read(
+    role,
+    'Settlement.Receipt',
+    'Option<(u8,u8,u32,Vec<u64>,u128,u128,u32)>',
+    key,
+  )) as Receipt | null
+  return receipt
+}
+export async function gameReceipt(s: Snapshot, role: 3 | 4 | 5, nonce: bigint, payer = s.owner) {
+  const key = orderKey(s, payer, nonce)
+  const [{ order, terms }, receipt, outstanding] = await Promise.all([
+    ledgerOrder(s, role, key),
+    business(s, role, key),
+    role === 3
+      ? s.read(3, 'Birth.Pending', 'Option<(u128,u8,u64)>', payer.slice(2))
+      : s.read(role, 'Recovery.Outstanding', 'Option<(H256,(u8,u64,u64,u32,u32,u128),H256)>', key),
+  ])
+  const pending =
+    role === 3
+      ? outstanding && BigInt((outstanding as [Id, number, Id])[0]) === nonce
+        ? outstanding
+        : null
+      : outstanding
   const payments =
     order?.[5].map(([kind, to, value, attempts, sent], index) => ({
       index,
@@ -68,7 +74,7 @@ export async function gameReceipt(s: Snapshot, role: 3 | 4 | 5, nonce: bigint, p
   return { at: s.at, world: s.world, role, payer, nonce, receipt, pending, order, terms, payments }
 }
 
-// Old pages permit lookup by payer + nonce. Never choose the first ledger on collision.
+// A payer and nonce can appear in multiple ledgers. Never choose the first ledger on collision.
 export async function orderAt(
   connection: Connection,
   s: Snapshot,
@@ -77,15 +83,38 @@ export async function orderAt(
   ledger?: 3 | 4 | 5,
 ) {
   if (!/^[1-9][0-9]{0,38}$/.test(nonce) || BigInt(nonce) >= 2n ** 128n) throw Error('NONCE')
+  const key = orderKey(s, payer, BigInt(nonce))
   const roles = ledger ? [ledger] : ([3, 4, 5] as const)
-  const records = await Promise.all(roles.map((role) => gameReceipt(s, role, BigInt(nonce), payer)))
+  const records = await Promise.all(roles.map((role) => ledgerOrder(s, role, key)))
   const found = records.filter((x) => x.order)
   if (found.length > 1) throw Error('AMBIGUOUS_LEDGER')
   const row = found[0]
   if (!row?.order || !row.terms) return null
-  if (!row.receipt) throw Error('MISSING_RECEIPT')
+  const receipt = await business(s, row.role, key)
+  if (!receipt) throw Error('MISSING_RECEIPT')
   const [version, validBefore, token, unit, targets, ready, end, project, priorityMask] = row.terms
-  const [action, state, round, ids, charged, returned, rules] = row.receipt
+  const [action, state, round, ids, charged, returned, rules] = receipt
+  // A rejected authorization never opens a trip. Only this exact full refund
+  // can omit the journey terms. A failed survey after arrival still owes the fare.
+  const refused = (action === 23 || action === 24) && state === 0 && BigInt(charged) === 0n
+  if (
+    refused &&
+    (row.role !== 4 ||
+      !row.order[3] ||
+      BigInt(row.order[2]) === 0n ||
+      BigInt(returned) !== BigInt(row.order[2]) ||
+      round !== 0 ||
+      ids.length ||
+      version !== rules ||
+      validBefore <= row.order[1] ||
+      !BigInt(token) ||
+      BigInt(unit) !== 0n ||
+      targets.length ||
+      ready ||
+      end ||
+      priorityMask)
+  )
+    throw Error('TRAVEL_TERMS')
   return reconcilePayment(
     { ...connection, program: s.peers[row.role]! },
     payer,
@@ -103,6 +132,6 @@ export async function orderAt(
       project,
       priorityMask,
     },
-    true,
+    !refused,
   )
 }

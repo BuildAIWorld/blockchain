@@ -139,3 +139,9 @@ After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-us
 4. `node scripts/foundation-wallet-check.mjs` runs signed actions on its own temporary node. [The Council session](foundation-session.mjs) uses a test account, checks the proposed destination and reconciles inclusion with the business result. The isolated run never publishes its pins to the browser build.
 
 [Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. These figures exclude installation, connection setup and full browser traffic.
+
+### Fault recovery
+
+Run `npm run build` then `node scripts/foundation-restart.mjs` from vara with the local Rust and Gear tools and Node 24.4 or later. The script uses the seven game programs, two loopback processes in sequence and one temporary database. It does not connect to the persistent world. [The node helper](project-node.mjs) waits for process exit before reopening or disposing of the database.
+
+The check deliberately limits Gas for one purchase on this runtime. It requires the authorization lock and the matching outstanding request before shutdown. An immediate rejection or a successful purchase fails the fixture. After restart it checks the same first block, resolves the request after expiry and verifies recipient credits. Further batches compete for a title and finite stock, repeat stock delivery and submit an outdated movement revision. The output includes the injected failure. Exclude it from normal latency samples.

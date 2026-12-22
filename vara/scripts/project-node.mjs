@@ -1,6 +1,8 @@
 // Only a temporary, loopback-only Development node. Never accept an external endpoint.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ApiPromise, Keyring, WsProvider } from '@polkadot/api'
 import { VARA_LOCAL } from '@myaiworld/vara'
@@ -8,6 +10,23 @@ import { installGear } from '../node/gear.mjs'
 import { finalized } from './project-control.mjs'
 
 export async function withProjectNode(run, rpc = 0) {
+  return nodeSession(run, rpc, ['--tmp'])
+}
+
+// Both processes share only a disposable database. No caller-supplied path or port.
+export async function withRestart(before, after) {
+  const { mkdtempDisposableSync } = await import('node:fs')
+  const directory = mkdtempDisposableSync(join(tmpdir(), 'maw-restart-'))
+  try {
+    const db = ['--base-path', directory.path]
+    const checkpoint = await nodeSession(before, 0, db)
+    return await nodeSession((ctx) => after(ctx, checkpoint), 0, db)
+  } finally {
+    directory.remove()
+  }
+}
+
+async function nodeSession(run, rpc, storage) {
   assert(
     rpc === 0 || rpc === 9944 || rpc === 19945 || rpc === 19946,
     'Only the isolated preview port is supported',
@@ -16,7 +35,7 @@ export async function withProjectNode(run, rpc = 0) {
     installGear(),
     [
       '--dev',
-      '--tmp',
+      ...storage,
       '--reserved-only',
       '--no-mdns',
       '--no-prometheus',
@@ -32,6 +51,7 @@ export async function withProjectNode(run, rpc = 0) {
     { stdio: ['ignore', 'ignore', 'pipe'] },
   )
   let api
+  const closed = new Promise((resolve) => child.once('close', resolve))
   const stop = () => child.kill('SIGINT')
   process.once('exit', stop)
   try {
@@ -67,10 +87,11 @@ export async function withProjectNode(run, rpc = 0) {
     const [aurora, solara, operator] = ['Bob', 'Charlie', 'Dave'].map((name) =>
       keyring.addFromUri('//' + name),
     )
-    await run({ api, ws, keyring, alice, aurora, solara, operator }, child)
+    return await run({ api, ws, keyring, alice, aurora, solara, operator }, child)
   } finally {
     stop()
     process.off('exit', stop)
     await api?.disconnect()
+    await closed
   }
 }
