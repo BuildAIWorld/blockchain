@@ -28,7 +28,7 @@
   "scripts": {
     "build": "tsc -b",
     "check:docs": "node scripts/abi-snapshot.mjs --check",
-    "check:foundations": "node scripts/contract.mjs --genesis --check && node scripts/check-foundations.mjs",
+    "check:foundations": "node scripts/foundation-abi.mjs",
     "install:node": "node node/gear.mjs",
     "node": "npm run build && node node/runtime.mjs node",
     "smoke": "npm run build && node node/runtime.mjs smoke",

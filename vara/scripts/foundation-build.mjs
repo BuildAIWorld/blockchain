@@ -14,8 +14,8 @@ export const programs = [
   ['world', 'map', 'map'],
   ['land', 'land'],
   ['message', 'message'],
-  null,
-  null,
+  ['governance', 'governance'],
+  ['voting-bond', 'voting_bond'],
   ['workshop', 'workshop'],
 ]
 export function buildPrograms(target = resolve('contracts/target')) {
@@ -83,6 +83,18 @@ export function buildPrograms(target = resolve('contracts/target')) {
     builds.set(role, { role, pkg, code, headers, codeId: blake2AsHex(code), bytes: code.length })
   }
   for (const [role, name, path, constant] of [
+    [0, 'Admission.Decision', 'governance/src/charter', 'DECISION'],
+    [0, 'Admission.Plan', 'governance/src/charter', 'PLAN'],
+    [0, 'Admission.RecordSeal', 'workshop/src/succession', 'RECORD_SEAL'],
+    [0, 'Admission.RecordAbort', 'workshop/src/succession', 'RECORD_ABORT'],
+    [3, 'Residents.Controller', 'governance/src/charter', 'CONTROLLER'],
+    [8, 'Stake.Position', 'governance/src/charter', 'POSITION'],
+    [2, 'WorldCatalog.Publish', 'world-registry/src/permissions', 'PUBLISH'],
+    [5, 'Trade.InstallIssuer', 'world-registry/src/permissions', 'INSTALL'],
+    [7, 'Governance.RecordSeal', 'world-registry/src/permissions', 'SEAL'],
+    [7, 'Governance.RecordAbort', 'world-registry/src/permissions', 'ABORT'],
+    [9, 'Succession.Schedule', 'world-registry/src/permissions', 'SCHEDULE'],
+    [9, 'Succession.Activate', 'world-registry/src/permissions', 'ACTIVATE'],
     [5, 'Trade.Settle', 'workshop/src/lib', 'SETTLE'],
     [5, 'Trade.Issuer', 'workshop/src/succession', 'ISSUER'],
     [3, 'Residents.Controller', 'workshop/src/succession', 'CONTROLLER'],

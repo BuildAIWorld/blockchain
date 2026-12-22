@@ -17,7 +17,7 @@ npm run check:docs
 CARGO_NET_OFFLINE=true npm run check:foundations
 ```
 
-The first check compares against the sibling docs repository. To specify another checkout, run `npm run check:docs -- /path/to/docs/development/blockchain/vara`. The second runs Rust regressions, builds five programs, and verifies SDK headers and [candidate digests](scripts/foundations.json) using only this repository and the toolchain. Neither command rewrites the SDK, starts a node, signs, or deploys. See [candidate review](scripts/README.md#interface-and-build-verification).
+The first check compares against the sibling docs repository. To specify another checkout, run `npm run check:docs -- /path/to/docs/development/blockchain/vara`. The second runs Rust regressions, builds ten programs, and verifies [SDK selectors, routes and candidate digests](sdk/foundationHeaders.ts) using only this repository and the toolchain. Neither command rewrites the SDK, starts a node, signs, or deploys. See [candidate review](scripts/README.md#interface-and-build-verification).
 
 ## World versions
 

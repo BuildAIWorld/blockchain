@@ -29,3 +29,5 @@ Run `npm run check:docs` separately. [Build verification](../README.md#build-and
 [neighborhood.test.ts](neighborhood.test.ts) covers deployment networks, text limits, district pagination, cache invalidation and plot-local message decoding, proof timestamps, controller epochs and refusal of the wrong Message code or world. [static-game.test.mjs](static-game.test.mjs) checks deployment data and rejects additional fields, DEV or mainnet. Run the blockchain workspace tests with `npm test`.
 
 The static game tests also replay finalized head notifications. They cover skipped, duplicate and older heights, disconnection, mixed networks, repeated hashes and subscription cleanup. The separate build check uses a real WebSocket and a read-only game client.
+
+[foundation.test.ts](foundation.test.ts) checks manifest derivation, altered peers and epochs, selector routing, hidden plots and independent payment reconciliation. Run `npm test` at the repository root.

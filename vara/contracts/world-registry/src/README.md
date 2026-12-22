@@ -13,3 +13,5 @@
 [Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)
 
 [entry.rs](entry.rs) builds the independent foundation [directory](directory.rs). A registration is accepted only from the derived program for the specified role and commitment. Activation verifies the directory address and the complete mask. Retries can resend the original height and timestamp only to the fixed role. Signed account calls cannot substitute for program attestations.
+
+[permissions.rs](permissions.rs) authenticates a fixed grant, terminal revocation and successor proofs. Status distinguishes the accepted directive from the Land acknowledgment. A failed dispatch can be retried without extending deadlines. No financial account can send governance decisions.

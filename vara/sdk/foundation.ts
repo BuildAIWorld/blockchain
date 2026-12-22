@@ -1,0 +1,170 @@
+// Only an explicitly pinned DEV directory may introduce a world. Never fall
+// back to a default address, an unverified release, or an earlier deployment.
+import type { ApiPromise, WsProvider } from '@polkadot/api'
+import { hexToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util'
+import { blake2AsHex } from '@polkadot/util-crypto'
+import { VARA_LOCAL } from './config.js'
+import { deployedCode } from './foundationHeaders.js'
+import { query } from './registry.js'
+
+export const specType = '(H256,H256,[H256;10],H256,Option<(H256,[H256;2])>,H256,H128,H128)'
+export type Spec = [
+  string,
+  string,
+  string[],
+  string,
+  [string, [string, string]] | null,
+  string,
+  string,
+  string,
+]
+export type Descriptor = [Spec, string, string[], number, number, [number, number]]
+export type FoundationPin = { registry: string; world: string }
+export type Connection = { api: ApiPromise; ws: WsProvider; owner: string }
+export type Role = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+type Method<R extends Role> = keyof (typeof deployedCode)[R]['headers'] & string
+const zero = '0x' + '00'.repeat(32)
+const digest = /^0x[0-9a-f]{64}$/
+function requireWorld(value: unknown): asserts value {
+  if (!value) throw Error('WORLD_BINDING')
+}
+export function selector<R extends Role>(role: R, key: Method<R>) {
+  const { headers, services } = deployedCode[role]
+  requireWorld(Object.hasOwn(headers, key))
+  const service = (services as readonly string[]).indexOf(key.split('.')[0]!)
+  requireWorld(service > 0 && service <= 13)
+  return { header: (headers as Record<string, string>)[key]!, service: service as Route }
+}
+type Route = NonNullable<Parameters<typeof query>[5]>
+export function foundationAbi(codes: readonly string[]) {
+  requireWorld(codes.length === deployedCode.length)
+  const rows = deployedCode.flatMap(({ codeId, headers }, role) => {
+    if (role > 5 && codes[role] === zero) return []
+    requireWorld(codes[role] === codeId)
+    return [[role, headers]]
+  })
+  return blake2AsHex(JSON.stringify(rows))
+}
+export function validateFoundation(api: ApiPromise, pin: FoundationPin, descriptor: Descriptor) {
+  const [spec, world, peers, mask, seen, clock] = descriptor
+  const [network, nonce, codes, project, charter, abi, attest, grant] = spec
+  requireWorld(network === VARA_LOCAL && network === api.genesisHash.toHex())
+  requireWorld(
+    world === pin.world &&
+      pin.registry === peers[0] &&
+      digest.test(world) &&
+      digest.test(pin.registry),
+  )
+  requireWorld(nonce !== zero && project !== zero && clock[0] > 0 && clock[1] > 0 && seen === mask)
+  requireWorld(peers.length === 10 && abi === foundationAbi(codes))
+  requireWorld(
+    attest === selector(0, 'Directory.Attest').header &&
+      grant === selector(1, 'Registration.Grant').header,
+  )
+  const salt = blake2AsHex(
+    u8aConcat(stringToU8a('MAW/World/v3'), api.createType(specType, spec).toU8a()),
+  )
+  requireWorld(
+    world === salt && !!charter === (codes[7] !== zero) && (charter || codes[8] === zero),
+  )
+  let required = 0
+  for (const [role, code] of codes.entries()) {
+    if (code === zero) {
+      requireWorld(peers[role] === zero)
+      continue
+    }
+    required |= 1 << role
+    const expected = blake2AsHex(
+      u8aConcat(stringToU8a('program_from_user'), hexToU8a(code), hexToU8a(salt)),
+    )
+    requireWorld(peers[role] === expected && expected !== project)
+  }
+  requireWorld(required === mask)
+}
+
+export async function openFoundation(connection: Connection, pin: FoundationPin) {
+  const { api, ws, owner } = connection
+  const { registry, world } = pin
+  requireWorld(
+    digest.test(registry) && registry !== zero && digest.test(world) && digest.test(owner),
+  )
+  requireWorld(
+    api.genesisHash.toHex() === VARA_LOCAL &&
+      (await api.rpc.system.chainType()).toString() === 'Development',
+  )
+  const finalized = async () => (await api.rpc.chain.getFinalizedHead()).toHex()
+  const at = await finalized()
+  const directory = selector(0, 'Directory.Descriptor')
+  const data = (await query(
+    { api, ws, owner, program: registry },
+    directory.header,
+    at,
+    '(' + specType + ',H256,[H256;10],u16,u16,(u32,u64))',
+    0,
+    directory.service,
+  )) as Descriptor
+  validateFoundation(api, { registry, world }, data)
+  const [spec, , actors, , , [start, timestamp]] = data
+  const peers = Object.freeze([...actors])
+  const view = await api.at(at)
+  await Promise.all(
+    peers.map(async (program, i) => {
+      if (program === zero) return
+      const storage = await view.query.gearProgram!.programStorage!(program)
+      const result = storage.toJSON() as {
+        active?: { codeId: string; state?: { initialized: null } }
+      } | null
+      requireWorld(
+        result?.active?.codeId === spec[2][i] && result?.active?.state?.initialized === null,
+      )
+      if (!i) return
+      const desc = selector(1, 'Registration.Descriptor')
+      const binding = (await query(
+        { api, ws, owner, program },
+        desc.header,
+        at,
+        '(H256,u8,H256,(u32,u64))',
+        0,
+        desc.service,
+      )) as [string, number, string, [number, number]]
+      requireWorld(
+        binding[0] === world &&
+          binding[1] === i &&
+          binding[2] === registry &&
+          binding[3][0] === start &&
+          binding[3][1] === timestamp,
+      )
+    }),
+  )
+  function target<R extends Role>(role: R, key: Method<R>, args = '') {
+    const program = peers[role]
+    requireWorld(program && program !== zero && /^(?:[a-f0-9]{2})*$/.test(args))
+    const { header, service } = selector(role, key)
+    return { program, payload: header + args, service }
+  }
+  const encode = (type: string, input: unknown) =>
+    u8aToHex(api.createType(type, input).toU8a()).slice(2)
+  const snapshot = async () => {
+    const hash = await finalized()
+    const read = <R extends Role>(role: R, key: Method<R>, type: string, args = '') => {
+      const { program, payload, service } = target(role, key, args)
+      return query({ api, ws, owner, program }, payload, hash, type, 0, service)
+    }
+    return { at: hash, read, encode, world, peers, owner }
+  }
+  return {
+    world,
+    registry,
+    peers,
+    start,
+    timestamp,
+    at,
+    project: spec[3],
+    charter: spec[4],
+    target,
+    encode,
+    snapshot,
+  }
+}
+export type Foundation = Awaited<ReturnType<typeof openFoundation>>
+export type Snapshot = Awaited<ReturnType<Foundation['snapshot']>>

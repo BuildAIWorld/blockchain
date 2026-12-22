@@ -7,3 +7,5 @@ Exchange messages with the registry and ledger. Never trust a controller supplie
 [Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)
 
 Registration is the first service. [Craft and Production](lib.rs) use Land Trade on route 7. A successor reads Resident control on route 2. Succession staging uses route 4 and checks the snapshot against both the old program and the installation plan.
+
+The original writer reports cancellation or final sealing only to registry Admission. The successor accepts a matching activation from that registry. Both calls use selectors checked by the foundation build.

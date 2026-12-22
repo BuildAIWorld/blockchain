@@ -1,0 +1,117 @@
+// Opt-in, bounded DEV charter. No generic dispatch, player funds or asset writes.
+use super::*;
+type Proposal = (
+    Hash,
+    Hash,
+    ActorId,
+    (u32, u32, u32),
+    [u64; 2],
+    u64,
+    bool,
+    bool,
+);
+type Hasher = Blake2b<U32>;
+const NOTICE: u32 = 6;
+const WINDOW: u32 = 100;
+const DELIVERY: u32 = 16;
+const TERM: u32 = 60;
+const GRANT: u8 = 1;
+const REVOKE: u8 = 2;
+const REPLACE: u8 = 3;
+const TECH: u8 = 1;
+const WORLD: u8 = 2;
+const CONTROLLER: Header = 0x474d011098e5bb3aefa9846b04000000u128.to_be_bytes();
+const POSITION: Header = 0x474d0110c5a4a886ebb1c17201000000u128.to_be_bytes();
+const DECISION: Header = 0x474d011061671a72810b729400000000u128.to_be_bytes();
+const PLAN: Header = 0x474d011061671a72810b729402000000u128.to_be_bytes();
+
+async fn lookup<T: Decode>(target: ActorId, header: Header, arg: impl Encode) -> Option<T> {
+    calls::ask(target, header, 2, arg).await?
+}
+fn dispatch(to: ActorId, header: Header, arg: impl Encode) -> bool {
+    let mut data = header.to_vec();
+    arg.encode_to(&mut data);
+    msg::send_bytes_with_gas(to, data, 30_000_000_000, 0).is_ok()
+}
+
+#[path = "decisions.rs"]
+mod decisions;
+#[path = "motions.rs"]
+mod motions;
+#[path = "offices.rs"]
+mod offices;
+#[path = "review.rs"]
+mod review;
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
+
+pub use decisions::Governance;
+use motions::{Ballot, Motion};
+use offices::Change;
+pub use offices::Offices;
+pub use review::Review;
+
+pub(super) struct Polity {
+    founder: ActorId,
+    committee: [ActorId; 2],
+    bond: ActorId,
+    tech: ActorId,
+    leader: ActorId,
+    leader_epoch: u32,
+    pending: [Option<u64>; 2],
+    changes: collections::BTreeMap<u64, Change>,
+    epoch: u32,
+    stage: u8,
+    candidate: Proposal,
+    revoked: bool,
+    last: Hash,
+    pub(super) manifest: Hash,
+    pub(super) delivery: u32,
+    archive: collections::BTreeMap<u64, (Hash, Vec<u8>)>,
+    motions: collections::BTreeMap<Hash, Motion>,
+    enrollment: collections::BTreeMap<u64, (ActorId, u64, u32, u32)>,
+    ballots: collections::BTreeMap<(u8, u32), Ballot>,
+    // (motion, successor, stop, exclusive deadline)
+    transition: Option<(Hash, ActorId, u32, u32)>,
+    sealed: Option<(Hash, ActorId, Hash, u32)>,
+}
+impl Polity {
+    pub(super) fn new(
+        founder: ActorId,
+        committee: [ActorId; 2],
+        bond: ActorId,
+        workshop: ActorId,
+        code: Hash,
+        salt: Hash,
+    ) -> Self {
+        assert!(
+            committee == [ActorId::zero(); 2]
+                || (committee[0] != committee[1] && !committee.contains(&ActorId::zero()))
+        );
+        let candidate = (code, salt, workshop, (10, 1, 1), [2, 0], 2, true, false);
+        Self {
+            revoked: false,
+            last: [0; 32],
+            founder,
+            committee,
+            bond,
+            tech: founder,
+            leader: founder,
+            leader_epoch: 1,
+            pending: [None; 2],
+            changes: Default::default(),
+            epoch: 1,
+            stage: 1,
+            candidate,
+            manifest: [0; 32],
+            archive: Default::default(),
+            delivery: 0,
+            motions: Default::default(),
+            enrollment: Default::default(),
+            ballots: Default::default(),
+            transition: None,
+            sealed: None,
+        }
+    }
+}

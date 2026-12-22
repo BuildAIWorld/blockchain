@@ -35,3 +35,9 @@ The separate `@myaiworld/vara/council` export provides `open(pin)` and [public t
 The social build pins one Genesis code ID in [neighborhood.ts](neighborhood.ts). Verify it with [social-build.mjs](../scripts/social-build.mjs) before creating a fresh DEV world. A different code ID changes the bound addresses.
 
 [neighborhood.ts](neighborhood.ts) exposes social, people, messages and quoteSpeech on the client. Cache membership by district and activity version. Older mobile worlds sample serials incrementally without speech. The separate Message target must have the reviewed code ID, initialized state and an immutable binding to this world. A speech quote reads its Rate, checks Genesis Presence at the same finalized hash, estimates gas for the cross-program call and checks available funds. The adapter checks the binding, rate, location and authorization again before signing. Only Message receives the transaction. The signed value is zero. Queueing alone never proves delivery. Read the matching plot record at a finalized block.
+
+## Foundation DEV client
+
+[openFoundation](foundation.ts) takes an explicit registry and world commitment, verifies all selected code, program addresses, reverse bindings and activation, then creates finalized snapshots. Use [conditionsAt, residentAt, councilAt, accountsAt and motionAt](foundationRead.ts) with one snapshot per view. Missing delivery, no charter and an invalid reply have different outcomes. Order credits still require transfer evidence. The typed target builder only encodes messages. Caller signing and settlement checks remain separate.
+
+[Reviewed selectors](foundationHeaders.ts) include reply routes, code IDs and raw sizes. Regenerate only after independent release review with `node scripts/foundation-abi.mjs --generate` from vara. The read-only comparison uses `npm run check:foundations`.

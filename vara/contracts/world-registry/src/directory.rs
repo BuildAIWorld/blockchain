@@ -30,6 +30,7 @@ impl Activation {
 
 pub struct WorldRegistry {
     manifest: Manifest,
+    register: cell::RefCell<permissions::Register>,
     activation: cell::RefCell<Activation>,
 }
 #[program]
@@ -38,11 +39,15 @@ impl WorldRegistry {
         assert_eq!(msg::value(), 0);
         Self {
             manifest: Manifest::derive(spec),
+            register: Default::default(),
             activation: Default::default(),
         }
     }
     pub fn directory(&self) -> Directory<'_> {
         Directory(self)
+    }
+    pub fn admission(&self) -> Admission<'_> {
+        Admission(self)
     }
 }
 

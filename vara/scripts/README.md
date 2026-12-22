@@ -120,3 +120,7 @@ From `vara/`, run `node scripts/foundation-build.mjs` to build the separate regi
 The foundation build also compiles Resident, World movement and Message, validates their peer requests against generated Sails headers, and checks the deployment byte limit after Binaryen optimization. The negative activation test deliberately omits Resident, Land and optional roles. Use the pinned baseline checkout for the historical social workload.
 
 [foundation-deploy.mjs](foundation-deploy.mjs) preflights all selected constructors, checks the network, validates acknowledgments and reconciles 108 starting parcels. [foundation-game.mjs](foundation-game.mjs) exercises the seven game programs on a temporary Development node. Run from vara after the SDK build. The pre-split ABI tests use the local Git object 6852d7b as an immutable comparison input. Only that historical checkout supports the five-program and social reference build commands.
+
+[foundation-abi.mjs](foundation-abi.mjs) locks optimized binaries and generated Sails headers to the SDK. Run `npm run check:foundations` to compare all ten. The earlier five-program reference requires the archived revision.
+
+Run `node scripts/foundation-council.mjs` after the SDK build for a disposable ten-program charter, notice, decision delivery, duplicate manufacturing and revocation. [Succession checks](foundation-succession.mjs) exercise resident voting, the finite production book and withdrawal after maturity. The test waits for actual Gear blocks. It never writes a default deployment.
