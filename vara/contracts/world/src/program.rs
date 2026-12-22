@@ -28,6 +28,8 @@ use action::Recovery;
 use funds::{Key, Receipt, Settlement};
 use sails_rs::meta::{ProgramMeta, SailsMessageHeader, ServiceMeta};
 use store::Store;
+mod delivery_stock;
+pub use delivery_stock::Distribution;
 mod exploration;
 mod frontier;
 mod rounds;
@@ -121,7 +123,9 @@ impl World {
     pub fn recovery(&self) -> Recovery<'_> {
         Recovery(self)
     }
+    pub fn distribution(&self) -> Distribution<'_> {
+        Distribution(self)
+    }
 }
-
 #[cfg(test)]
 mod travel_tests;

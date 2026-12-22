@@ -12,7 +12,7 @@ sails-rs = "=2.0.2"
 blake2 = { version = "=0.10.6", default-features = false }
 
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = true
 panic = "abort"
 codegen-units = 1

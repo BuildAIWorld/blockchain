@@ -115,6 +115,16 @@ impl Binding {
             clock: Default::default(),
         }
     }
+    #[cfg(test)]
+    pub fn test_binding(role: usize) -> Self {
+        let mut spec = fixture();
+        spec.2[role] = [role as u8 + 1; 32];
+        Self {
+            manifest: Manifest::derive(spec),
+            role: role as u8,
+            clock: Default::default(),
+        }
+    }
     pub fn clock(&self) -> (u32, u64) {
         self.clock.get()
     }

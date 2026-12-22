@@ -12,8 +12,11 @@ export const programs = [
   ['catalog', 'catalog'],
   ['resident', 'resident', 'people'],
   ['world', 'map', 'map'],
-  null,
+  ['land', 'land'],
   ['message', 'message'],
+  null,
+  null,
+  ['workshop', 'workshop'],
 ]
 export function buildPrograms(target = resolve('contracts/target')) {
   const env = {
@@ -80,6 +83,12 @@ export function buildPrograms(target = resolve('contracts/target')) {
     builds.set(role, { role, pkg, code, headers, codeId: blake2AsHex(code), bytes: code.length })
   }
   for (const [role, name, path, constant] of [
+    [5, 'Trade.Settle', 'workshop/src/lib', 'SETTLE'],
+    [5, 'Trade.Issuer', 'workshop/src/succession', 'ISSUER'],
+    [3, 'Residents.Controller', 'workshop/src/succession', 'CONTROLLER'],
+    [2, 'WorldCatalog.EditionOf', 'land/src/trade', 'EDITION'],
+    [3, 'ResidentIdentity.ControlOf', 'land/src/trade', 'CONTROL'],
+    [5, 'Delivery.Accept', 'world/src/delivery_stock', 'ACCEPT'],
     [2, 'WorldCatalog.TypeAt', 'resident/src/birth', 'TYPE_AT'],
     [4, 'Placement.Prepare', 'resident/src/birth', 'PREPARE'],
     [4, 'Placement.Decide', 'resident/src/birth', 'DECIDE'],

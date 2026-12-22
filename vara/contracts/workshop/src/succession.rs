@@ -16,12 +16,8 @@ const RECORD_ABORT: [u8; 16] = [
 const STAGE: [u8; 16] = [
     0x47, 0x4d, 0x01, 0x10, 0xe1, 0xb5, 0x64, 0x28, 0x67, 0x6d, 0x4d, 0x25, 0x05, 0x00, 0x00, 0x00,
 ];
-const ISSUER: [u8; 16] = [
-    0x47, 0x4d, 0x01, 0x10, 0xde, 0xcd, 0x38, 0xbd, 0xc9, 0x1c, 0x83, 0x66, 0x01, 0x00, 0x00, 0x00,
-];
-const CONTROLLER: [u8; 16] = [
-    0x47, 0x4d, 0x01, 0x10, 0x96, 0xe7, 0x21, 0x56, 0xd3, 0xaf, 0x4b, 0x8d, 0x0a, 0x00, 0x00, 0x00,
-];
+const ISSUER: [u8; 16] = 0x474d01100a992c2f43b25e6c01000000u128.to_be_bytes();
+const CONTROLLER: [u8; 16] = 0x474d011098e5bb3aefa9846b04000000u128.to_be_bytes();
 
 #[derive(Encode, Decode, Clone)]
 #[codec(crate=scale_codec)]
@@ -142,7 +138,13 @@ fn notify(root: ActorId, h: Header, args: impl Encode) -> bool {
 impl Workshop {
     pub(super) async fn current(&self, token: u64, epoch: u64) -> bool {
         let actor = msg::source();
-        read::<Option<(ActorId, u64)>>(self.ledger, CONTROLLER, 1, token).await
+        read::<Option<(ActorId, u64)>>(
+            self.binding.manifest.peers[manifest::RESIDENT],
+            CONTROLLER,
+            2,
+            token,
+        )
+        .await
             == Some(Some((actor, epoch)))
     }
     fn snapshot(&self) -> Snapshot {
@@ -243,7 +245,7 @@ impl Succession<'_> {
             u32,
         );
         let Some(Some(((actor, _, _, cap), held, issued, _, revoked))) =
-            read::<Option<Grant>>(self.0.ledger, ISSUER, 5, self.0.issuer).await
+            read::<Option<Grant>>(self.0.ledger, ISSUER, 7, self.0.issuer).await
         else {
             return false;
         };
@@ -260,7 +262,7 @@ impl Succession<'_> {
             return false;
         }
         let hash = self.0.digest(actor, plan, &book);
-        let ready = read::<Option<Hash>>(plan.1, STAGE, 3, (plan, book.encode(), hash)).await;
+        let ready = read::<Option<Hash>>(plan.1, STAGE, 4, (plan, book.encode(), hash)).await;
         if ready != Some(Some(hash))
             || !self
                 .0
@@ -418,6 +420,7 @@ mod tests {
         bad.history.insert(1, vec![2, 3]);
         assert!(bad.valid(41));
         let shop = Workshop {
+            binding: Binding::test_binding(WORKSHOP),
             root: id(1),
             ledger: id(2),
             issuer: 1,

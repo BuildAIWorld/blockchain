@@ -6,13 +6,10 @@ use sails_rs::{
 };
 pub use succession::Succession;
 
-// Checked against Sails metadata in scripts/abi.mjs.
-const ATTEST: [u8; 16] = [
-    0x47, 0x4d, 0x01, 0x10, 0x7b, 0x90, 0x33, 0x7c, 0x6d, 0x2d, 0x77, 0x9f, 0, 0, 0, 0,
-];
-const SETTLE: [u8; 16] = [
-    0x47, 0x4d, 0x01, 0x10, 0xde, 0xcd, 0x38, 0xbd, 0xc9, 0x1c, 0x83, 0x66, 0x05, 0x00, 0x00, 0x00,
-];
+#[path = "../../manifest.rs"]
+pub mod manifest;
+use manifest::{Binding, LAND, ROOT, Registration, Spec, WORKSHOP};
+const SETTLE: [u8; 16] = 0x474d01100a992c2f43b25e6c05000000u128.to_be_bytes();
 // DEV reference recipe. Quantity is in this issuer's namespace, never
 // native timber or ore. Replaying Make cannot change a source's clock.
 const CYCLE: u32 = 10;
@@ -42,6 +39,7 @@ impl Source {
 }
 
 pub struct Workshop {
+    binding: Binding,
     migration: cell::RefCell<succession::State>,
     root: ActorId,
     ledger: ActorId,
@@ -51,22 +49,30 @@ pub struct Workshop {
 }
 #[program]
 impl Workshop {
-    pub fn new(root: ActorId, ledger: ActorId, issuer: u64, predecessor: ActorId) -> Self {
-        assert!(
-            msg::value() == 0
-                && root != ledger
-                && root != ActorId::zero()
-                && ledger != ActorId::zero()
-                && issuer != 0
-        );
+    pub fn new(spec: Spec) -> Self {
+        let binding = Binding::new(spec, WORKSHOP);
+        let peers = &binding.manifest.peers;
+        let root = peers[ROOT];
+        let ledger = peers[LAND];
+        // Only the committed writer can mint. A separate instance remains
+        // read-only until both the original writer and Registry approve transfer.
+        let predecessor = if peers[WORKSHOP] == exec::program_id() {
+            ActorId::zero()
+        } else {
+            peers[WORKSHOP]
+        };
         Self {
-            migration: cell::RefCell::new(succession::State::new(predecessor)),
+            binding,
+            issuer: 1,
             root,
             ledger,
-            issuer,
+            migration: cell::RefCell::new(succession::State::new(predecessor)),
             items: Default::default(),
             balances: Default::default(),
         }
+    }
+    pub fn registration(&self) -> Registration<'_> {
+        Registration(&self.binding)
     }
     pub fn craft(&self) -> Craft<'_> {
         Craft(self)
@@ -93,29 +99,20 @@ impl Workshop {
 pub struct Craft<'a>(&'a Workshop);
 fn receipt(bytes: &[u8]) -> Option<u64> {
     let mut header = SETTLE;
-    header[14] = 5;
+    header[14] = 7;
     let data = bytes.strip_prefix(&header)?;
     let token = u64::from_le_bytes(data.try_into().ok()?);
     (token != 0).then_some(token)
 }
 #[service]
 impl Craft<'_> {
-    #[export]
-    pub fn bind(&mut self) -> bool {
-        assert_eq!(msg::value(), 0);
-        if self.0.migration.borrow().standby() {
-            return false;
-        }
-        let mut payload = ATTEST.to_vec();
-        (self.0.issuer, self.0.ledger).encode_to(&mut payload);
-        msg::send_bytes_with_gas(self.0.root, payload, 30_000_000_000, 0).is_ok()
-    }
     // A local hit never bypasses the current controller check. No mutable
     // borrow across await, and the authoritative serial survives a lost reply.
     #[export]
     pub async fn make(&mut self, serial: u64, version: u64) -> bool {
         assert_eq!(msg::value(), 0);
-        if self.0.migration.borrow().standby()
+        if !self.0.binding.active()
+            || self.0.migration.borrow().standby()
             || !self.0.migration.borrow().writable(exec::block_height())
         {
             return false;
@@ -123,7 +120,8 @@ impl Craft<'_> {
         let Some(token) = self.0.confirm(serial, version).await else {
             return false;
         };
-        if self.0.migration.borrow().standby()
+        if !self.0.binding.active()
+            || self.0.migration.borrow().standby()
             || !self.0.migration.borrow().writable(exec::block_height())
         {
             return false;
@@ -155,7 +153,7 @@ fn exact_receipt() {
     let mut reply = SETTLE.to_vec();
     reply.extend(7u64.to_le_bytes());
     assert_eq!(receipt(&reply), None);
-    reply[14] = 5;
+    reply[14] = 7;
     assert_eq!(receipt(&reply), Some(7));
     reply[16] = 0;
     assert_eq!(receipt(&reply), None);

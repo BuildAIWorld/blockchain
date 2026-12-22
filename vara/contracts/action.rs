@@ -41,7 +41,7 @@ impl Request {
     pub async fn check(self) -> bool {
         calls::ask(self.ticket.1.1, AUTHORIZE, 6, (self.source, self.ticket)).await == Some(true)
     }
-    pub fn take(self, s: &mut State) -> bool {
+    pub(crate) fn take(self, s: &mut State) -> bool {
         let key = self.ticket.0;
         if !s
             .inflight
@@ -51,9 +51,10 @@ impl Request {
             return false;
         }
         s.inflight.remove(&key);
+        s.record_release(self);
         true
     }
-    pub fn reject(self, s: &mut State, project: ActorId) {
+    pub(crate) fn reject(self, s: &mut State, project: ActorId) {
         let (key, _, (action, id, _, rule, end, value), _) = self.ticket;
         s.receipts
             .insert(key, (action, 0, 0, vec![], 0, value, rule));

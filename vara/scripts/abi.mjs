@@ -1,7 +1,23 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
+// Historical v13-v26 reference only. The active selectors are validated by
+// foundation-build against each independently compiled program.
+const archive = new Map()
+function read(file) {
+  if (!file.startsWith('../contracts/')) return readFileSync(new URL(file, import.meta.url), 'utf8')
+  if (!archive.has(file))
+    archive.set(
+      file,
+      execFileSync(
+        'git',
+        ['show', '6852d7b650eb0340dffa4eea5e1b6b6f6217be11:vara/' + file.slice(3)],
+        { cwd: import.meta.dirname, encoding: 'utf8' },
+      ),
+    )
+  return archive.get(file)
+}
 const targets = {
   bondHeaders: ['voting-bond', 'VotingBond', 4],
   workshopHeaders: ['workshop', 'Workshop', 4],
@@ -124,10 +140,30 @@ export function verifyAbi(name, generated) {
       )[1]
       wanted[headers] = expected(23, service, count, body)
     }
-    wanted.atlasHeaders = expected(24, 'WorldAtlas', 3, read('../contracts/genesis/src/world/atlas.rs'))
-    wanted.tradeHeaders = expected(25, 'Trade', 7, read('../contracts/genesis/src/settlement/trade.rs'))
-    wanted.climateHeaders = expected(22, program, 3, read('../contracts/genesis/src/environment/climate.rs'))
-    wanted.surfaceHeaders = expected(19, program, 1, read('../contracts/genesis/src/world/terrain.rs'))
+    wanted.atlasHeaders = expected(
+      24,
+      'WorldAtlas',
+      3,
+      read('../contracts/genesis/src/world/atlas.rs'),
+    )
+    wanted.tradeHeaders = expected(
+      25,
+      'Trade',
+      7,
+      read('../contracts/genesis/src/settlement/trade.rs'),
+    )
+    wanted.climateHeaders = expected(
+      22,
+      program,
+      3,
+      read('../contracts/genesis/src/environment/climate.rs'),
+    )
+    wanted.surfaceHeaders = expected(
+      19,
+      program,
+      1,
+      read('../contracts/genesis/src/world/terrain.rs'),
+    )
     wanted.residentHeaders = expected(15, program, 9, identity)
     const types = signature(identity)
     for (const declaration of [

@@ -1,6 +1,7 @@
 use crate::*;
 use rules::Version;
 impl Geography {
+    pub fn record_release(&mut self, _: action::Request) {}
     pub fn settle_by(&self) -> u32 {
         self.deadline
     }
@@ -46,7 +47,7 @@ pub fn schedule(round: u32, window: u32) {
         .to_vec();
     round.encode_to(&mut data);
     // Reserve for eight settlement callbacks, including conflict releases.
-    msg::send_bytes_with_gas_delayed(exec::program_id(), data, 76_000_000_000, 0, window)
+    msg::send_bytes_with_gas_delayed(exec::program_id(), data, 95_000_000_000, 0, window)
         .expect("schedule");
 }
 pub struct Rounds<'a>(pub &'a World);
@@ -124,6 +125,11 @@ impl Rounds<'_> {
         }
         let keys: Vec<_> = s.registrations.values().copied().collect();
         s.settle(seed, h, now);
+        let won: Vec<_> = keys
+            .iter()
+            .flat_map(|k| s.receipts[k].3.iter().copied())
+            .collect();
+        s.forward(&self.0.binding, &won);
         for key in keys {
             s.disburse(key);
             s.finish_action(&self.0.binding, key);

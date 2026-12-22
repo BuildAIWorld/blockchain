@@ -2,23 +2,17 @@
 
 [Blockchain](../../README.md) · [Contract domains](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md) · [Long-term interfaces](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md)
 
-The current game starts in unclaimed territory. Players register a birth before exploring, buying, gathering, or preparing land. No passport is required. The [Genesis ledger](genesis/README.md) and [birth entry](birth/src/lib.rs) bind to the [registry](world-registry/README.md). The registry handles offices and approvals. Native proxies control project funds. The web interface adds no administrator.
-
-For authorized local deployment only, the original game parent provides `npm run vara:genesis`. In the independent chain checkout, see [Vara tooling](../scripts/README.md) before using deployment scripts.
+The independent game programs use a common creation commitment. No passport is required. Native proxies control project funds. For isolated local checks see [Vara tooling](../scripts/README.md#foundation-checks). The pre-split Genesis and Birth are reference sources only.
 
 ## Isolated protocol tests
 
 [Resident](resident/README.md) and [World](world/README.md) exercise scoped obligations with [shared message types](obligation.rs) and [limited permits](permits.rs). Their rehearsal builds are isolated from the default world. Run the tests described in the respective program guides.
 
-## Optional direct game
-
-[Message](message/README.md) is an independent application with a read-only link to the social profile of [Genesis](genesis/README.md). Each program has its own deployment address and reviewed code ID.
-
 ## Program roles
 
-- WorldRegistry binds the world and handles governance and admission. Birth forwards applications to Genesis, which records residents, control, positions, land, inventory and payments. Both birth routes use the same [registration logic](genesis/src/resident/residents.rs).
-- [Workshop](workshop/README.md) handles manufacturing and output. [VotingBond](voting-bond/README.md) holds voting deposits. Neither is required for basic exploration.
-- [Extension](extension/README.md) is a protocol rehearsal. Passport, Land and Gather support historical country-map regressions only.
+- Registry binds World, Resident, Environment, Catalog and Land. Payment and order receipts remain with the owning program.
+- [Message](message/README.md) consumes presence from World. [Workshop](workshop/README.md) handles manufacturing and output. [VotingBond](voting-bond/README.md) holds voting deposits.
+- [Extension](extension/README.md) is a protocol rehearsal. Passport and Gather support historical country-map regressions only.
 
 ## Interface history
 
@@ -71,7 +65,7 @@ The [v14 catalog](genesis/src/catalog.rs) starts with [24 models](identity_fee.r
 
 ## Legacy country and passport programs
 
-Keep the root passport package, [country land](land/README.md), and [gathering](gather/src/lib.rs) for earlier addresses. The following terms apply **only to the legacy local deployment**.
+The root passport package and [gathering](gather/src/lib.rs) remain for reference. The former country Land source is available in Git. The following terms apply **only to the legacy local deployment**.
 
 [Local guide](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara.md) · [Rust](src/lib.rs) · [SCALE codec](../sdk/registry.ts) · [Chain regression](../scripts/passport.mjs)
 
@@ -92,7 +86,7 @@ From the blockchain root, `npm run contract -w @myaiworld/vara` runs Rust tests,
 
 Only `legacyIssuer` limits avatar codes to 0–3. For a new code or message starting with `@maw/1/`, the SDK writes avatar 3 and prepends the ten characters `@maw/1/xx:`, where xx is two lowercase hex digits. Decode one layer only and preserve pre-activation messages. The UI reserves ten characters. New contracts store full codes and verbatim messages.
 
-No national tokens have been issued. [Legacy land](land/README.md) verifies passports during registration and manages plots, quotas, exploration rights, and settlement.
+No national tokens have been issued. [Land](land/README.md) accepts only the world delivery and permanent resident identities. The archived country-map program is available from Git.
 
 ## Separate foundation programs
 

@@ -5,3 +5,5 @@ Exchange messages with the registry and ledger. Never trust a controller supplie
 [succession.rs](succession.rs) verifies history and per-resident balances and handles write freezes, reconciliation, irreversible sealing, expiry, cancellation, and retries. Scope is limited to the [v25 workshop exercise](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v25-abi.md).
 
 [Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)
+
+Registration is the first service. [Craft and Production](lib.rs) use Land Trade on route 7. A successor reads Resident control on route 2. Succession staging uses route 4 and checks the snapshot against both the old program and the installation plan.

@@ -1,74 +1,16 @@
-import { blake2AsHex } from '@polkadot/util-crypto'
-import { u8aToHex, hexToU8a } from '@polkadot/util'
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { u8aToHex } from '@polkadot/util'
+import { deploy } from './foundation-deploy.mjs'
 import { buildPrograms } from './foundation-build.mjs'
 import { withProjectNode } from './project-node.mjs'
-import { meter, record } from './measure.mjs'
-import { query } from '../dist/registry.js'
-
-const zero = '0x' + '00'.repeat(32)
-const specType = '(H256,H256,[H256;10],H256,Option<(H256,[H256;2])>,H256,H128,H128)'
+import { record } from './measure.mjs'
 const candidates = new Map([...buildPrograms()].filter(([role]) => [0, 1, 2, 4].includes(role)))
 await withProjectNode(async (ctx) => {
-  const { api, ws, alice, aurora } = ctx
-  const costs = await meter(ctx, 'incomplete')
-  const owner = u8aToHex(alice.publicKey)
-  const encode = (type, value) => u8aToHex(api.createType(type, value).toU8a()).slice(2)
-  const at = async () => (await api.rpc.chain.getFinalizedHead()).toHex()
-  const abi = blake2AsHex(JSON.stringify([...candidates.values()].map((p) => [p.role, p.headers])))
-  const codes = Array(10).fill(zero)
-  for (const [role, p] of candidates) codes[role] = p.codeId
-  // Deliberately withhold two mandatory programs. These code commitments have
-  // no corresponding Wasm or signer and must never produce an active manifest.
-  for (const role of [3, 5]) codes[role] = blake2AsHex('missing-' + role)
-  const head = (role, key) => candidates.get(role).headers[key]
-  const spec = [
-    api.genesisHash.toHex(),
-    u8aToHex(randomBytes(32)),
-    codes,
-    u8aToHex(aurora.publicKey),
-    null,
-    abi,
-    head(0, 'Directory.Attest'),
-    head(1, 'Registration.Grant'),
-  ]
-  const bytes = encode(specType, spec)
-  const salt = hexToU8a(
-    blake2AsHex(Buffer.concat([Buffer.from('MAW/World/v3'), Buffer.from(bytes, 'hex')])),
+  const { read, encode, call, batch, root, salt, abi, address, start } = await deploy(
+    ctx,
+    candidates,
+    { partial: true },
   )
-  const address = (role) =>
-    blake2AsHex(Buffer.concat([Buffer.from('program_from_user'), hexToU8a(codes[role]), salt]))
-  const read = async (role, key, type, params = '', service = 1) =>
-    query(
-      { api, ws, owner, program: address(role) },
-      head(role, key) + params,
-      await at(),
-      type,
-      0,
-      service,
-    )
-  const call = (role, key, params = '') =>
-    api.tx.gear.sendMessage(address(role), head(role, key) + params, 15000000000, 0, true)
-  const batch = (label, ...calls) => costs.execute(api.tx.utility.batchAll(calls), alice, label)
-  const uploads = []
-  for (const [role, p] of candidates) {
-    const init = head(role, 'Program.New') + bytes
-    const gas = await ws.send('gear_calculateGasForUpload', [
-      owner,
-      u8aToHex(p.code),
-      init,
-      0,
-      true,
-    ])
-    assert(gas.min_limit > 0 && gas.min_limit <= 50000000000)
-    uploads.push([address(role), p.code, init])
-  }
-  for (const upload of uploads) await costs.upload(upload, alice, salt)
-  const root = () =>
-    read(0, 'Directory.Descriptor', '(' + specType + ',H256,[H256;10],u16,u16,(u32,u64))')
-  const start = await root()
-  assert.equal(start[1], u8aToHex(salt))
   assert.deepEqual(start.slice(3), [63, 1, [0, 0]])
   for (const role of candidates.keys()) assert.equal(start[2][role], address(role))
   await batch('attest', ...[1, 2, 4].map((role) => call(role, 'Registration.Attest')))
