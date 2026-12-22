@@ -115,6 +115,8 @@ Run `node scripts/obligations.mjs` from `vara/` with the local offline toolchain
 
 ## Foundation checks
 
+To reproduce the reviewed binaries in a separate checkout on the same machine, share the original offline Cargo cache and Rust toolchain under `vara/.local/cargo` and `vara/.local/rustup` using directory symlinks. Start with an empty Cargo target directory. Rust embeds some dependency paths in Wasm, so the build resolves the cache symlink before invoking Cargo. Moving the physical cache can still change code IDs. Verify them with `npm run check:foundations` before deployment.
+
 From `vara/`, run `node scripts/foundation-build.mjs` to build the separate registry, environment, catalog and world and inspect the generated method IDs. [foundation-check.mjs](foundation-check.mjs) starts a temporary Development node, checks upload simulation for each program, uploads all four, validates the first geography and catalog reads, then checks that two absent mandatory programs block activation. It never writes an endpoint. It requires the SDK build and local offline Rust and Gear installations.
 
 The foundation build also compiles Resident, World movement and Message, validates their peer requests against generated Sails headers, and checks the deployment byte limit after Binaryen optimization. The negative activation test deliberately omits Resident, Land and optional roles. Use the pinned baseline checkout for the historical social workload.

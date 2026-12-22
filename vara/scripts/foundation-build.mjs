@@ -2,7 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { rawSize } from './budget.mjs'
@@ -28,7 +28,9 @@ export function buildPrograms(
   const env = {
     ...process.env,
     CARGO_TARGET_DIR: target,
-    CARGO_HOME: resolve('.local/cargo'),
+    // Rust embeds dependency paths in Wasm. A checkout-local symlink must
+    // identify the same offline cache as the original release build.
+    CARGO_HOME: realpathSync('.local/cargo'),
     RUSTUP_HOME: resolve('.local/rustup'),
     PATH: resolve('.local/cargo/bin') + ':' + process.env.PATH,
     CARGO_NET_OFFLINE: 'true',
