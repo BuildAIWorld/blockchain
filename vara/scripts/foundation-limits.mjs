@@ -64,7 +64,25 @@ async function inspect(reader, pin) {
   assert.equal((await api.rpc.system.chainType()).toString(), 'Development')
   const world = await openFoundation(reader.registry, pin)
   const view = await api.at(world.at)
-  const limits = view.consts.gear.schedule.toJSON().limits
+  const { limits, dbWeights, instantiationWeights, loadAllocationsWeight } =
+    view.consts.gear.schedule.toJSON()
+  const rate = ({ refTime, proofSize }) => {
+    assert.equal(proofSize, 0)
+    assert(Number.isSafeInteger(refTime) && refTime > 0)
+    return refTime
+  }
+  const rates = {
+    read: rate(dbWeights.read),
+    readPerByte: rate(dbWeights.readPerByte),
+    loadAllocations: rate(loadAllocationsWeight),
+    sections: Object.fromEntries(
+      Object.entries(instantiationWeights).map(([name, weight]) => {
+        assert(name.endsWith('PerByte'))
+        return [name.slice(0, -7), rate(weight)]
+      }),
+    ),
+  }
+  const runtime = (await api.rpc.state.getStorageHash('0x3a636f6465', world.at)).toHex()
   const rows = []
   for (const [role, { pkg, codeId, bytes }] of deployedCode.entries()) {
     const base = (role ? 'world_' : '') + programs[role][1]
@@ -92,9 +110,26 @@ async function inspect(reader, pin) {
       codeLen: code.length,
     }
     checkLimits(actual, limits)
-    rows.push({ pkg, address, codeId, bytes, staticPages: metadata.staticPages, actual })
+    rows.push({
+      pkg,
+      address,
+      codeId,
+      bytes,
+      staticPages: metadata.staticPages,
+      actual,
+      sectionBytes: installed.instantiatedSectionSizes.toJSON(),
+    })
   }
-  return { pin, at: world.at, version: view.runtimeVersion.specVersion.toNumber(), limits, rows }
+  return {
+    pin,
+    chain: api.genesisHash.toHex(),
+    runtime,
+    rates,
+    at: world.at,
+    version: view.runtimeVersion.specVersion.toNumber(),
+    limits,
+    rows,
+  }
 }
 if (import.meta.main) {
   const pin = JSON.parse(readFileSync('dist/foundation.world.json'))

@@ -231,3 +231,14 @@ npm run check:foundations
 ### Pinned DEV deployment limits
 
 After `npm run build` and `npm run check:foundations`, run `node scripts/foundation-limits.mjs` from vara. [This read-only check](foundation-limits.mjs) requires the pinned local DEV instance. It verifies all ten raw artifacts against the SDK and their active code IDs on one finalized head. In Gear 2.2.1 the input data segment count and maximum sum of parameters and results per function type come from the raw module. Type section payload length and program length come from the instrumented module. Compare the four values separately to 75% of their schedule limits. The parser handles the integer signatures used by these programs. Static pages do not measure peak memory, stack usage or call depth.
+
+### Dispatch entry counters
+
+[The DEV limit reader](foundation-limits.mjs) captures the runtime hash, storage weights and instantiated section sizes on one finalized head. Replay [entry counters](entry-report.mjs) after building the ordinary SDK. Provide the short dispatch trace, the ordinary and stack history traces, then the social baseline in that order.
+
+```sh
+node scripts/foundation-limits.mjs > /tmp/limits.json
+node scripts/entry-report.mjs /tmp/limits.json /tmp/dispatch.jsonl /tmp/history.jsonl /tmp/stack.jsonl /tmp/social-moves.jsonl
+```
+
+The diagnostic first checks the action traces, expiry accounting and reference signatures. It compares each observed entry difference against three read weights, the instrumented byte charge and six section charges. In these histories, after the first write outside static memory, an additional read plus allocation weight applies on subsequent entries to that program. This is a fit to the recorded traces. The stack comparison tests the same size model against separate code IDs. Five zero-budget replies per trace fail before entry. Entry and lazy-page charges are already included in the observed payment.

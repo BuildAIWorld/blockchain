@@ -55,3 +55,5 @@ The lazy-page fixture covers relocation to logical page numbers, read-only acces
 The [district index tests](budget.test.mjs) check source accounting and rejection of persistent, partial, mixed and wrong-role deployments. See [isolated district index](../scripts/README.md#isolated-district-index) for host timings and temporary DEV runs.
 
 [Deployment limit checks](../scripts/README.md#pinned-dev-deployment-limits) exercise multibyte section lengths, parameters plus results, malformed modules, unsupported signatures, missing limits and the inclusive 75% boundary.
+
+[Entry counter tests](budget.test.mjs) exercise the installed byte count, the six section sizes, the post-allocation increment and invalid or overflowing weights. The [trace check](../scripts/README.md#dispatch-entry-counters) also requires finalized records from the same runtime.

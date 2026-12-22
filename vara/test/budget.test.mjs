@@ -607,3 +607,51 @@ test('P01 counts unused function signatures including results and section payloa
   assert.throws(() => checkLimits({ parameters: 97 }, { parameters: 128 }))
   assert.throws(() => checkLimits({ parameters: 0 }, {}))
 })
+
+import { entryParts } from '../scripts/entry-report.mjs'
+
+test('entry uses installed bytes, all six instantiated sizes and one allocation read', () => {
+  const sectionBytes = {
+    codeSection: 333713,
+    dataSection: 20480,
+    globalSection: 20,
+    tableSection: 392,
+    elementSection: 388,
+    typeSection: 273,
+  }
+  const rates = {
+    read: 25000000,
+    readPerByte: 501,
+    loadAllocations: 20559,
+    sections: {
+      codeSection: 368,
+      dataSection: 616,
+      globalSection: 1361,
+      tableSection: 574,
+      elementSection: 222,
+      typeSection: 1056,
+    },
+  }
+  const world = { bytes: 213902, actual: { codeLen: 355618, typeSectionLen: 273 }, sectionBytes }
+  const base = entryParts(world, rates, false)
+  assert.deepEqual(base, {
+    fixed: 75000000,
+    readBytes: 178164618,
+    sections: 136048716,
+    allocations: 0,
+    entry: 389213334,
+  })
+  assert.deepEqual(entryParts(world, rates, true), {
+    ...base,
+    allocations: 25020559,
+    entry: 414233893,
+  })
+  assert.throws(() =>
+    entryParts({ ...world, sectionBytes: { ...sectionBytes, typeSection: 274 } }, rates, false),
+  )
+  assert.throws(() =>
+    entryParts({ ...world, sectionBytes: { ...sectionBytes, other: 0 } }, rates, false),
+  )
+  assert.throws(() => entryParts(world, { ...rates, sections: {} }, false))
+  assert.throws(() => entryParts(world, { ...rates, readPerByte: Number.MAX_SAFE_INTEGER }, false))
+})
