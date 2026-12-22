@@ -1,6 +1,16 @@
 # World ledger implementation
 
-[lib.rs](lib.rs) exposes services. [map.rs](map.rs) organizes state. Keep consensus checks and state transitions here. Game Core searches routes offline.
+[lib.rs](lib.rs) registers services. [wilderness.rs](wilderness.rs) keeps the 57 public Wilderness methods in wire order. Keep sender checks, ledger updates and effects together in the corresponding handler. All handlers borrow the same Genesis instance.
+
+| Handler | Responsibility |
+| --- | --- |
+| [resident_actions.rs](resident_actions.rs) | Birth, census, ownership, protection and handovers |
+| [world_actions.rs](world_actions.rs) | Map pages, exploration registration, settlement and expiry |
+| [land_actions.rs](land_actions.rs) | Inventory, resource supply, titles, harvest, preparation and purchase |
+| [payment_actions.rs](payment_actions.rs) | Order terms, balances, receipts and retries |
+| [protocol_actions.rs](protocol_actions.rs) | Binding, lifecycle, authorization, rule versions and configuration |
+
+[map.rs](map.rs) organizes state. Keep consensus checks and state transitions here. Game Core searches routes offline.
 
 | Files | Responsibility |
 | --- | --- |

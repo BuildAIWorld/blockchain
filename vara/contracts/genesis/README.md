@@ -11,7 +11,8 @@ The game at `/vara` uses one program for land, travel, exploration rounds, payme
 | Entry | Responsibility |
 | --- | --- |
 | [Cargo.toml](Cargo.toml), [Cargo.lock](Cargo.lock) | Build, Sails, and hashing dependencies |
-| [lib.rs](src/lib.rs) | Constructor, Wilderness, sender and value handling, timed self-messages, refunds, project payments |
+| [lib.rs](src/lib.rs) | Constructor, service registration, timed self-messages and payment dispatch |
+| [Wilderness](src/wilderness.rs) | Public ABI in deployment order. Each method delegates to one [domain handler](src/README.md) on the same Genesis instance. |
 | [identity](src/identity.rs), [residents](src/residents.rs), [transfers](src/transfers.rs) | Permanent identity, control proofs, birth validation and registration, and handovers |
 | [execution](src/execution.rs) | Shared checks, business callback, receipt and payment accounting for Harvest, PrepareLand, Register, Expire and Buy |
 | [climate](src/climate.rs), [atlas](src/atlas.rs) | WorldClimate route 6 for atmosphere and visible cover. WorldAtlas route 9 for provenance, reveal maps, and original payment indexes for closed rounds |

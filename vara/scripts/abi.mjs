@@ -54,7 +54,9 @@ export function verifyAbi(name, generated) {
   const target = targets[name]
   if (!target) return
   const [dir, program, count, extra, extraCount] = target
-  const source = read('../contracts/' + dir + '/src/lib.rs')
+  const source =
+    read('../contracts/' + dir + '/src/lib.rs') +
+    (dir === 'genesis' ? read('../contracts/genesis/src/wilderness.rs') : '')
   const wanted = {
     [name]: expected(
       ['workshopHeaders', 'bondHeaders'].includes(name) ? 25 : 13,
