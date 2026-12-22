@@ -24,12 +24,17 @@ export async function meter({ api, ws }, profile) {
     blockGas,
     gasPrice,
   })
-  async function execute(tx, pair, action, details = {}) {
+  async function execute(tx, pair, action, details = {}, progress) {
     let hash
     const start = performance.now()
-    const result = await submit(tx, pair, (at) => {
-      hash = at
-    })
+    const result = await submit(
+      tx,
+      pair,
+      (at) => {
+        hash = at
+      },
+      progress?.included,
+    )
     const elapsed = performance.now() - start
     const view = await api.at(hash)
     const [height, events, header, gearHeight] = await Promise.all([
@@ -46,7 +51,7 @@ export async function meter({ api, ws }, profile) {
     const fees = rows.filter((e) => e.method === 'TransactionFeePaid')
     assert.equal(fees.length, 1, 'measurement requires an exclusive block')
     const gear = rows.filter((e) => e.section === 'gear')
-    record({
+    const transaction = {
       kind: 'transaction',
       action,
       ...details,
@@ -62,7 +67,9 @@ export async function meter({ api, ws }, profile) {
         .filter((e) => e.section === 'balances')
         .map((e) => [e.method, e.data.toJSON()]),
       events: gear.map((e) => [e.method, e.data.toJSON()]),
-    })
+    }
+    record(transaction)
+    await progress?.verify(transaction)
     return result
   }
   async function upload([id, code, init], pair, salt, registry) {

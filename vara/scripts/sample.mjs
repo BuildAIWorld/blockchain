@@ -9,6 +9,8 @@ import { query, unit } from '../dist/registry.js'
 import { record } from './measure.mjs'
 
 export async function sample({
+  commuteCosts,
+  centers,
   ctx,
   reg,
   costs,
@@ -29,6 +31,10 @@ export async function sample({
 }) {
   const { alice, ws } = ctx
   const { owner, program } = reg
+  if (commuteCosts) {
+    const { commuteCenter } = await import('./commute.mjs')
+    c = await commuteCenter(centers, travel.quote)
+  }
   const start = c + 1
   const plot = async () => (await plots()).find((p) => p[0] === c)
   const run = async (action, id, payload, value = 0n, cap = 48000000000) => {
@@ -51,6 +57,10 @@ export async function sample({
   )
   assert.equal((await receipt(alice, 1))[1], 2)
   assert.deepEqual((await travel.position(1)).slice(0, 2), [start, 0])
+  if (commuteCosts) {
+    const { commute } = await import('./commute.mjs')
+    return commute(ctx, { costs, program, owner, encode, c, foundation: false })
+  }
   const move = await travel.build(2, 1, 0, [start, c])
   await run('move', program, move.payload, move.value)
   assert.deepEqual((await travel.position(1)).slice(0, 2), [c, 1])

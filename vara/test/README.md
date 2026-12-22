@@ -41,3 +41,5 @@ The foundation tests distinguish refusal before departure from failed registrati
 The weather fixture checks page reuse, caller mutation, frame changes, missing cells and rejected stock. Run the [client checks](../scripts/README.md#foundation-clients) for the real cold and warm request counts.
 
 [Budget tests](budget.test.mjs) cover production line accounting for tests and measurement-only branches. Run the [source inventory](../scripts/README.md#deployment-source-inventory) to check the actual module tree against the Wasm build.
+
+The [commute fixture](../scripts/README.md#single-resident-commute) tests fare matching, warmup boundaries and reversed confirmations. Missing samples, a failed dispatch, an incomplete wakeup, duplicate identifiers, unexpected writers, modified payloads or unbalanced charges invalidate the report.

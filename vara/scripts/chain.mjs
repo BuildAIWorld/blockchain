@@ -25,7 +25,7 @@ export async function onDev(action, port = 9944) {
   }
 }
 
-export async function submit(tx, pair, finalized) {
+export async function submit(tx, pair, finalized, included) {
   let unsubscribe, timer
   try {
     return await new Promise((resolve, reject) => {
@@ -39,6 +39,7 @@ export async function submit(tx, pair, finalized) {
         }
         if (result.isError || result.dispatchError)
           return reject(Error(result.dispatchError?.toString() || result.status.type))
+        if (result.status.isInBlock) included?.(result.status.asInBlock.toHex())
         if (result.status.isFinalized) {
           finalized?.(result.status.asFinalized.toHex())
           resolve(result.events.map((row) => row.event))

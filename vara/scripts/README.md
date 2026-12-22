@@ -129,6 +129,18 @@ Run `node scripts/foundation-council.mjs` after the SDK build for a disposable t
 
 After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-use authorization. Pass `--metering` for retained locks or `--colocated` for combined exploration and stock. These flags select a disposable seven-program workload, including handovers and release. Each ordinary signed action is compared against the SDK payload, recipient and amount before sending. Extract the JSON following each `M004 ` prefix and pass the resulting JSONL file to `node scripts/trace.mjs`. Unreconciled balances are reported separately. [Budget checks](budget.mjs) require 100 distinct worlds, 100 complete startups and two distinct issues per world for the full workload. A short trace cannot establish the workload budget.
 
+### Single-resident commute
+
+Use Node 24.18, the local Gear tools and the four reviewed social artifacts from blockchain commit `6852d7b` in the reference fixture paths. Run the SDK build from vara. Run these commands sequentially on the same machine. The runner uses disposable Development chains and keeps all 105 transactions per chain.
+
+```sh
+node scripts/genesis.mjs --smoke --isolated --measure-move > /tmp/social-move.log
+node scripts/foundation-game.mjs --measure-move > /tmp/world-move.log
+node scripts/commute-report.mjs /tmp/social-move.log /tmp/world-move.log
+```
+
+[The driver](commute.mjs) selects the first origin in manifest order with the same one-step fare in both directions. It submits one signed action per block after the previous inclusion and validates each finalized position, journey and receipt. An unsuccessful action invalidates the run. [The report](commute-report.mjs) accepts raw logs or extracted JSONL, checks code IDs, signers, routing, state changes, fees and replies, and drops only the first five of each 35 for percentiles. A false `withinMoveTail` blocks the release. A true value only covers this route and load. The timing starts at submission, after simulation.
+
 ## Foundation clients
 
 [Local deployment](foundation-dev.mjs) checks the first block, world origin, project authority and code set. A private local journal identifies a run. Only the public world pin and Council configuration go into the [browser artifacts](foundation-browser.mjs). The node must match the first block and genesis hash.

@@ -79,7 +79,8 @@ assert(!(rehearsal || registryTest || identityTest) || smoke)
 const isolated = solo || process.argv.includes('--isolated')
 assert(!isolated || smoke, 'Temporary nodes require --smoke')
 const councilCosts = process.argv.includes('--measure-council')
-const measure = councilCosts || process.argv.includes('--measure')
+const commuteCosts = process.argv.includes('--measure-move')
+const measure = councilCosts || commuteCosts || process.argv.includes('--measure')
 const social = direct || (measure && !councilCosts)
 if (measure) assert(isolated && smoke && !solo && process.argv.length === 5)
 const directPort = process.env.MAW_DIRECT_ALT === '1' ? 19946 : 19945
@@ -497,6 +498,8 @@ export const worldOrigin = '${program}'
     await verifyMessage(reg, await head(), message)
     const { sample } = await import('./sample.mjs')
     return sample({
+      commuteCosts,
+      centers: config[2],
       ctx,
       reg,
       costs,

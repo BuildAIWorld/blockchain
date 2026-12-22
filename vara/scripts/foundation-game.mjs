@@ -17,7 +17,7 @@ import {
 import { unit } from '../dist/registry.js'
 import { u8aToHex } from '@polkadot/util'
 
-export async function game(ctx, session, probe = false) {
+export async function game(ctx, session, probe = false, commuteCosts = false) {
   const { api, alice, costs, owner, read, encode, call, page, at } = session
   const { solara } = ctx
   const land = session.colocated ? 4 : 5
@@ -114,7 +114,20 @@ export async function game(ctx, session, probe = false) {
     '',
     5,
   )
-  const c = territory[5][0]
+  let c = territory[5][0]
+  if (commuteCosts) {
+    assert(!probe)
+    const { commuteCenter } = await import('./commute.mjs')
+    c = await commuteCenter(territory[5], (origin, path) =>
+      read(
+        4,
+        'WorldMobility.QuoteRoute',
+        'Option<(u64,u128)>',
+        encode('(u64,(u16,Vec<u8>))', [origin, path]),
+        8,
+      ),
+    )
+  }
   const start = c + 1
   const stock = page.find((p) => p[0] === c)[6]
   const receipt = (role, n) =>
@@ -147,6 +160,10 @@ export async function game(ctx, session, probe = false) {
   record({ kind: 'birth', birth, pending })
   assert.equal(birth?.[1], 2)
   assert.deepEqual((await pos()).slice(0, 2), [start, 0])
+  if (commuteCosts) {
+    const { commute } = await import('./commute.mjs')
+    return commute(ctx, { costs, program: session.address(4), owner, encode, c, foundation: true })
+  }
   const move = async (nonce, from, rev, dir, combined = false) => {
     const route = [1, [dir]]
     const [to, fare] = await read(
@@ -324,10 +341,12 @@ export async function game(ctx, session, probe = false) {
 if (import.meta.main) {
   const colocated = process.argv.includes('--colocated')
   const metering = colocated || process.argv.includes('--metering')
-  const candidates = new Map(
-    [...buildPrograms(undefined, { metering, colocated })].filter(([i]) => i <= 6),
-  )
+  const commuteCosts = process.argv.includes('--measure-move')
+  if (commuteCosts) assert(!metering && process.argv.length === 3)
+  const builds = buildPrograms(undefined, { metering, colocated })
+  if (commuteCosts) (await import('./foundation-abi.mjs')).checkMetadata(builds)
+  const candidates = new Map([...builds].filter(([i]) => i <= 6))
   await withProjectNode(async (ctx) =>
-    game(ctx, await deploy(ctx, candidates, { metering }), metering),
+    game(ctx, await deploy(ctx, candidates, { metering }), metering, commuteCosts),
   )
 }

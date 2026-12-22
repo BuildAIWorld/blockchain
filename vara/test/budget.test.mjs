@@ -135,3 +135,176 @@ test('production counts include blank lines, omit isolated branches and resume a
   assert.throws(() => splitSource('#[cfg(feature = "other")]\nmod extra;'))
   assert.throws(() => splitSource('#[test]\nfn broken() {'))
 })
+
+import { TypeRegistry } from '@polkadot/types'
+import { u8aToHex } from '@polkadot/util'
+import { deployedCode } from '../sdk/foundationHeaders.js'
+import { series as commutes } from '../scripts/commute-report.mjs'
+import { commuteCenter } from '../scripts/commute.mjs'
+
+test('commute fixture selects the first matched two-way fare in manifest order', async () => {
+  const origins = []
+  const quote = async (origin, [steps, [direction]]) => {
+    assert.equal(steps, 1)
+    origins.push(origin)
+    return [origin + (direction ? 1 : -1), origin === 10 || origin === 21 ? 200000000 : 100000000]
+  }
+  assert.equal(await commuteCenter([10, 20, 30, 40], quote), 30)
+  assert.deepEqual(origins, [11, 10, 21, 20, 31, 30])
+  await assert.rejects(commuteCenter([10, 20], quote), /No matched/)
+  await assert.rejects(commuteCenter([10], async () => [11, 100000000]))
+})
+
+test('move traces join delayed confirmations by nonce, recheck charges and retain all three rounds', () => {
+  const registry = new TypeRegistry()
+  const profile = 'per-action'
+  const owner = '0x' + '22'.repeat(32),
+    program = 'actor4'
+  const move = deployedCode[4].headers['WorldMobility.Move']
+  const rows = [
+    { kind: 'environment', profile: 'world', gasPrice: 100 },
+    ...deployedCode
+      .slice(0, 7)
+      .map(({ codeId }, i) => ({ kind: 'instrumentation', codeId, id: 'actor' + i })),
+    {
+      kind: 'start',
+      profile,
+      owner,
+      program,
+      c: 50,
+      limit: 55000000000,
+      load: 1,
+      scenario: 'origin-neighbours',
+    },
+  ]
+  const transactions = [],
+    checks = []
+  for (let r = 0; r < 105; r++) {
+    const nonce = r + 2,
+      height = r + 1,
+      hash = 'block' + height
+    const direction = r % 2,
+      to = 50 + direction,
+      origin = [51 - direction, r]
+    const stamp = [1, 1, 1, 1, r + 120],
+      message = 'message' + nonce
+    const payload =
+      move +
+      u8aToHex(
+        registry
+          .createType('(u128,u64,(u64,u64),(u16,Vec<u8>),(u64,u32,u16,u8,u32),(u32,u32))', [
+            nonce,
+            1,
+            origin,
+            [1, [direction]],
+            stamp,
+            [0, 1],
+          ])
+          .toU8a(),
+      ).slice(2)
+    const gas = r % 35 < 5 ? 500 : height
+    const tx = {
+      kind: 'transaction',
+      action: 'move',
+      nonce,
+      hash,
+      height,
+      gearHeight: height,
+      id: program,
+      round: 1 + Math.floor(r / 35),
+      index: r % 35,
+      payload,
+      value: '100000000',
+      gas: { min_limit: gas, burned: gas },
+      elapsed: 20,
+      fee: '15',
+      opening: '200000015',
+      closing: String(100000000 - gas * 100),
+      bank: 'bank',
+      balances: [
+        ['Deposit', ['fee', 15]],
+        ['Transfer', ['bank', 'fee', gas * 100]],
+      ],
+      events: [
+        ['MessageQueued', [message, owner, program]],
+        ['MessageWaited', [message]],
+        ['MessageWoken', [message]],
+        [
+          'UserMessageSent',
+          [
+            {
+              source: program,
+              destination: owner,
+              payload: move.slice(0, 30) + '080002',
+              details: { to: message, code: { success: 'Manual' } },
+            },
+          ],
+        ],
+        ['MessagesDispatched', [6, { [message]: 'Success' }, ['actor3', program]]],
+      ],
+    }
+    transactions.push(tx)
+    checks.push({
+      kind: 'verified',
+      profile,
+      hash,
+      nonce,
+      cost: charge(tx, 100),
+      position: [to, r + 1, height, [owner, nonce]],
+      business: [23, 2, 0, [], 100000000, 0, 1],
+      verifiedMs: 21,
+      trip: [
+        [owner, nonce],
+        message,
+        height,
+        origin,
+        to,
+        [1, direction ? '0x01' : '0x00'],
+        stamp,
+        100000000,
+        0,
+      ],
+    })
+  }
+  const load = () =>
+    commutes(
+      [
+        ...rows,
+        ...transactions,
+        ...checks.toReversed(),
+        { kind: 'complete', profile, completed: 105 },
+      ],
+      profile,
+    )
+  const result = load()
+  assert.equal(result.count, 90)
+  assert.deepEqual(result.gas, { p50: 55, p95: 101, max: 105 })
+  const events = transactions[0].events
+  for (const change of [
+    { events: events.filter(([name]) => name !== 'MessageWoken') },
+    {
+      events: [
+        ...events.slice(0, -1),
+        ['MessagesDispatched', [6, { message2: 'Failed' }, ['actor3', program]]],
+      ],
+    },
+    {
+      events: [
+        ...events.slice(0, -1),
+        ['MessagesDispatched', [6, { message2: 'Success' }, [program]]],
+      ],
+    },
+    { nonce: 3 },
+    { hash: 'invalid' },
+    { closing: '0' },
+    { payload: '0x' },
+    { index: 5 },
+  ]) {
+    const original = transactions[0]
+    transactions[0] = { ...original, ...change }
+    assert.throws(load)
+    transactions[0] = original
+  }
+  checks.pop()
+  assert.throws(load)
+})
