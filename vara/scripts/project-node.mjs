@@ -14,13 +14,13 @@ export async function withProjectNode(run, rpc = 0, trace) {
 }
 
 // Both processes share only a disposable database. No caller-supplied path or port.
-export async function withRestart(before, after) {
+export async function withRestart(before, after, trace) {
   const { mkdtempDisposableSync } = await import('node:fs')
   const directory = mkdtempDisposableSync(join(tmpdir(), 'maw-restart-'))
   try {
     const db = ['--base-path', directory.path]
-    const checkpoint = await nodeSession(before, 0, db)
-    return await nodeSession((ctx) => after(ctx, checkpoint), 0, db)
+    const checkpoint = await nodeSession(before, 0, db, trace)
+    return await nodeSession((ctx) => after(ctx, checkpoint), 0, db, trace)
   } finally {
     directory.remove()
   }

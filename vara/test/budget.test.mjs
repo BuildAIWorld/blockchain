@@ -498,3 +498,69 @@ test('history retains every stage and excludes exactly five warmups per round', 
   assert.equal(values[0].pageVisits.p95, 12)
   assert.throws(() => historyRounds(moves.slice(0, -1)))
 })
+
+import {
+  checkLayout,
+  checkStackMetadata,
+  exportStack,
+  trialCode,
+} from '../scripts/stack-boundary.mjs'
+import { deploy } from '../scripts/foundation-deploy.mjs'
+import { VARA_LOCAL } from '@myaiworld/vara'
+
+test('isolated stack export changes only the export section and rejects ambiguous layouts', () => {
+  // Mutable i32 global initialized at 64 KiB. Export under one original name.
+  const original = Buffer.from('0061736d010000000608017f01418080040b07050101670300', 'hex')
+  const before = Buffer.from(original)
+  const code = exportStack(original)
+  assert.deepEqual(original, before)
+  assert.equal(code.length, original.length + 19)
+  const { exports } = new WebAssembly.Instance(new WebAssembly.Module(code))
+  assert.equal(exports.g.value, 65536)
+  exports.g.value = 65520
+  assert.equal(exports.__gear_stack_end.value, 65520)
+  assert.throws(() => exportStack(code))
+  assert.throws(() => exportStack(original.subarray(0, 18)))
+  checkLayout(65536, [{ offset: 65536 }, { offset: 81920 }])
+  for (const pointer of [0, 65535, 65537, 131072])
+    assert.throws(() => checkLayout(pointer, [{ offset: 131072 }]))
+  for (const segments of [
+    [],
+    [{ offset: 65535 }],
+    [{ passive: true, offset: 65536 }],
+    [{ offset: 65536 }, { offset: 0 }],
+  ])
+    assert.throws(() => checkLayout(65536, segments))
+})
+
+test('only the two trial programs may claim one stack page in disposable DEV', async () => {
+  const rows = trialCode.map(({ codeId, bytes }, i) => ({
+    codeId,
+    bytes,
+    limit: 524288,
+    instrumented: bytes,
+    meta: { stackEnd: [3, 4].includes(i) ? 1 : null },
+  }))
+  checkStackMetadata(rows)
+  assert.deepEqual(
+    rows.map((r, i) => r.codeId !== deployedCode[i].codeId),
+    [false, false, false, true, true, false, false, false, false, false],
+  )
+  for (const [role, patch] of [
+    [4, { codeId: deployedCode[4].codeId }],
+    [3, { meta: { stackEnd: 0 } }],
+    [3, { meta: { stackEnd: 2 } }],
+    [5, { meta: { stackEnd: 1 } }],
+    [4, { instrumented: 400000 }],
+  ]) {
+    assert.throws(() => checkStackMetadata(rows.with(role, { ...rows[role], ...patch })))
+  }
+  const api = {
+    genesisHash: { toHex: () => VARA_LOCAL },
+    rpc: { system: { chainType: async () => 'Development' } },
+  }
+  const candidates = new Map(rows.map((row, i) => [i, { ...row, stackProbe: [3, 4].includes(i) }]))
+  await assert.rejects(deploy({ api }, candidates, { charter: [], persistent: {} }), {
+    code: 'ERR_ASSERTION',
+  })
+})

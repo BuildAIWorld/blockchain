@@ -1,4 +1,6 @@
-// Isolated ten-program game with the ordinary code IDs and authorization path.
+// Only the temporary stack run changes code IDs. Authorization is identical.
+import { stackPrograms } from './stack-boundary.mjs'
+import { query } from '../dist/registry.js'
 import { u8aToHex } from '@polkadot/util'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -9,11 +11,13 @@ import { deploy } from './foundation-deploy.mjs'
 import { game } from './foundation-game.mjs'
 import { readPages } from './foundation-pages.mjs'
 import { record } from './measure.mjs'
-import { withProjectNode } from './project-node.mjs'
+import { withProjectNode, withRestart } from './project-node.mjs'
 
-const programs = buildPrograms()
-checkMetadata(programs)
-const history = process.argv[2] === '--through-expiry'
+const stack = process.argv[2] === '--stack-expiry'
+const ordinary = buildPrograms()
+checkMetadata(ordinary)
+const programs = stack ? await stackPrograms(ordinary) : ordinary
+const history = stack || process.argv[2] === '--through-expiry'
 assert.equal(process.argv.length, history ? 3 : 2)
 
 async function expirations(ctx, session, offers, capture) {
@@ -64,6 +68,14 @@ const run = async (ctx) => {
   const session = await deploy(ctx, programs, {
     charter: [id(alice), [id(operator), id(solara)]],
   })
+  if (stack) {
+    session.stackProbe = true
+    for (const i of [3, 4]) {
+      const { codeId } = programs.get(i)
+      const meta = (await api.query.gearProgram.codeMetadataStorage(codeId)).unwrap().toJSON()
+      assert.equal(meta.stackEnd, 1)
+    }
+  }
   const actors = [...programs].map(([role, { pkg, codeId }]) => ({
     pkg,
     codeId,
@@ -101,7 +113,50 @@ const run = async (ctx) => {
       foundation: true,
       afterTransfer: true,
     })
+    if (stack) {
+      const at = await session.at()
+      const snapshot = await readPages(api, at, actors)
+      record({ kind: 'checkpoint', ...snapshot })
+      return { actors, offers, snapshot, owner: session.owner, c }
+    }
     await expirations(ctx, session, offers, capture)
   }
 }
-await withProjectNode(run, 0, (data) => process.stderr.write(data))
+async function restart(ctx, { actors, offers, snapshot, owner, c }) {
+  const { api, ws } = ctx
+  const at = async () => (await api.rpc.chain.getFinalizedHead()).toHex()
+  assert.deepEqual(await readPages(api, snapshot.at, actors), snapshot)
+  const head = await at()
+  const current = await readPages(api, head, actors)
+  assert.deepEqual(current.programs, snapshot.programs)
+  const encode = (type, value) => u8aToHex(api.createType(type, value).toU8a()).slice(2)
+  const read = async (i, key, type, args, service) =>
+    query(
+      { api, ws, owner, program: actors[i].address },
+      programs.get(i).headers[key] + args,
+      await at(),
+      type,
+      0,
+      service,
+    )
+  const position = () =>
+    read(
+      4,
+      'WorldMobility.Position',
+      'Option<(u64,u64,u32,Option<(H256,u128)>)>',
+      encode('u64', 1),
+      8,
+    )
+  const restored = await position()
+  assert.deepEqual(restored.slice(0, 2), [c, 107])
+  assert.deepEqual(restored[3], [owner, 204])
+  record({ kind: 'restored', ...current, position: restored })
+  await expirations(ctx, { at, read, encode, owner }, offers, async (hash, action) => {
+    record({ kind: 'pages', action, ...(await readPages(api, hash, actors)) })
+  })
+  assert.deepEqual(await position(), restored)
+  record({ kind: 'postExpiry', position: restored })
+}
+const trace = (data) => process.stderr.write(data)
+if (stack) await withRestart(run, restart, trace)
+else await withProjectNode(run, 0, trace)

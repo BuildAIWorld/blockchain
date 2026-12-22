@@ -21,6 +21,13 @@ export async function deploy(
     [...candidates.values()].some((p) => p.probe),
     metering,
   )
+  if ([...candidates.values()].some((p) => p.stackProbe)) {
+    assert(!persistent && !metering && !partial && candidates.size === 10 && charter)
+    assert.deepEqual(
+      [...candidates].filter(([, p]) => p.stackProbe).map(([i]) => i),
+      [3, 4],
+    )
+  }
   const colocated = !!candidates.get(4)?.headers['Estate.Totals']
   assert(!colocated || (metering && candidates.get(3).probe))
   if (metering) assert(!charter && !partial && candidates.size === 7)

@@ -27,7 +27,7 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
       { api, ws: ctx.ws, owner: who },
       { registry: session.address(0), world: u8aToHex(session.salt) },
     )
-  const sdk = probe ? null : await open(owner)
+  const sdk = probe || session.stackProbe ? null : await open(owner)
   const owners = new Map([[owner, sdk]])
   const height = async () => Number((await api.query.gear.blockNumber()).toString())
   const expiry = async () => (await height()) + 90

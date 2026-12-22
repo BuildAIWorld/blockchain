@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { hexToU8a, stringToU8a, u8aConcat } from '@polkadot/util'
+import { trialCode, checkStackMetadata } from './stack-boundary.mjs'
 import { deployedCode } from '../dist/foundationHeaders.js'
 import { dispatchReport, matchBlock, comparePages, journals } from './dispatch-report.mjs'
 import { series, stats } from './commute-report.mjs'
@@ -114,7 +115,7 @@ export function rounds(moves) {
   })
 }
 
-export function historyReport(rows) {
+export function historyReport(rows, stack = false) {
   const all = (kind) => rows.filter((r) => r.kind === kind)
   const byHash = (kind, key) => {
     const entries = all(kind)
@@ -124,7 +125,16 @@ export function historyReport(rows) {
   }
   const [env] = all('environment')
   const [ready] = all('ready')
-  const actors = deployedCode.map(({ pkg, codeId }, i) => ({
+  if (stack) {
+    checkStackMetadata(all('instrumentation'))
+    for (const snapshot of all('pages')) {
+      for (const role of [3, 4]) {
+        const ids = snapshot.programs[role].pages.map((p) => p.id)
+        assert(ids.every((p) => p >= 4) && ids.includes(5))
+      }
+    }
+  }
+  const actors = (stack ? trialCode : deployedCode).map(({ pkg, codeId }, i) => ({
     pkg,
     codeId,
     address: ready.programs[i],
@@ -136,10 +146,10 @@ export function historyReport(rows) {
   assert(at > 0)
   const setup = rows.slice(0, at + 1)
   const setupBlocks = new Set(setup.filter((r) => r.kind === 'pages').map((r) => r.at))
-  const initial = dispatchReport([
-    ...setup,
-    ...all('journal').filter((j) => setupBlocks.has(j.hash)),
-  ])
+  const initial = dispatchReport(
+    [...setup, ...all('journal').filter((j) => setupBlocks.has(j.hash))],
+    stack,
+  )
   for (const hash of setupBlocks) {
     pages.delete(hash)
     logs.delete(hash)
@@ -158,6 +168,7 @@ export function historyReport(rows) {
   const summary = series(
     rows.filter((r) => relevant.has(r.kind) || (r.action === 'move' && r.kind === 'transaction')),
     'history',
+    stack,
   )
   let last = setup.filter((r) => r.kind === 'pages').at(-1)
   const delta = (hash, action) => {
@@ -188,6 +199,10 @@ export function historyReport(rows) {
     const signals = calls.map((c, i) => {
       const cost = signalCost(j.calls[i].signals, c.pages)
       assert(c.entry + cost.gas <= c.gas)
+      if (stack) {
+        assert(c.pages.includes(5) && c.pages.every((p) => p >= 4))
+        assert(j.calls[i].signals.reads.every((p) => p >= 4))
+      }
       return cost
     })
     logs.delete(tx.hash)
@@ -195,6 +210,15 @@ export function historyReport(rows) {
     assert(Object.keys(changes).every((k) => k === 'world' || k === 'resident'))
     return { nonce: tx.nonce, round: tx.round, index: tx.index, calls, gas, changes, signals }
   })
+  if (stack) {
+    for (const kind of ['checkpoint', 'restored', 'postExpiry']) assert.equal(all(kind).length, 1)
+    const [checkpoint] = all('checkpoint'),
+      [restored] = all('restored')
+    assert.deepEqual(checkpoint.programs, last.programs)
+    assert.deepEqual(restored.programs, checkpoint.programs)
+    assert.deepEqual(restored.position, all('verified').find((v) => v.nonce === 204).position)
+    assert.deepEqual(all('postExpiry')[0].position, restored.position)
+  }
   const changes = moves.flatMap(({ nonce, changes, calls }) =>
     Object.entries(changes)
       .filter(([, d]) => d.added.length || d.removed.length)
@@ -246,6 +270,7 @@ export function historyReport(rows) {
     delta: totalGas - groups[0].dispatches[i].totalGas,
   }))
   return {
+    ...(stack ? { stack: true, restart: all('restored')[0].position } : {}),
     initialGas: initial.reduce((sum, a) => sum + a.charged, 0),
     summary,
     signals: signalSummary(moves),
@@ -255,12 +280,73 @@ export function historyReport(rows) {
     expiry,
   }
 }
-if (import.meta.main) {
-  const rows = readFileSync(process.argv[2], 'utf8')
+// Both sides independently validate the exact signed request and the six dispatches.
+// World commitments select different origins. Compare the same relative walk and price.
+export function compareStack(original, trial) {
+  const a = historyReport(original)
+  const b = historyReport(trial, true)
+  const get = (rows, kind) => rows.find((r) => r.kind === kind)
+  assert.deepEqual(get(original, 'environment'), get(trial, 'environment'))
+  assert.equal(get(original, 'ready').abi, get(trial, 'ready').abi)
+  const left = get(original, 'start'),
+    right = get(trial, 'start')
+  assert.equal(left.owner, right.owner)
+  assert.notEqual(left.program, right.program)
+  const moves = (rows) =>
+    rows.filter((r) => r.kind === 'verified').toSorted((x, y) => x.nonce - y.nonce)
+  const x = moves(original),
+    y = moves(trial)
+  const savings = []
+  for (const [i, v] of x.entries()) {
+    const w = y[i]
+    assert.deepEqual(v.trip[0], w.trip[0])
+    assert.deepEqual(v.trip[5], w.trip[5])
+    assert.deepEqual(v.business, w.business)
+    assert.equal(v.cost.fee, w.cost.fee)
+    if (i % 35 >= 5) savings.push(v.cost.paidGas - w.cost.paidGas)
+  }
+  const byStage = stages.map((role, i) => {
+    const total = (report) => report.rounds.reduce((sum, r) => sum + r.dispatches[i].totalGas, 0)
+    return { role, saving: total(a) - total(b) }
+  })
+  const total = savings.reduce((sum, v) => sum + v, 0)
+  assert.equal(
+    byStage.reduce((sum, d) => sum + d.saving, 0),
+    total,
+  )
+  return {
+    centers: [left.c, right.c],
+    original: a.summary.gas,
+    trial: b.summary.gas,
+    count: savings.length,
+    total,
+    min: Math.min(...savings),
+    max: Math.max(...savings),
+    byStage,
+    p50Ratio: b.summary.gas.p50 / a.summary.gas.p50,
+    p95Ratio: b.summary.gas.p95 / a.summary.gas.p95,
+    pageSignalSaving: a.signals.samples.pageGas.total - b.signals.samples.pageGas.total,
+    otherSaving: a.signals.samples.remainder.total - b.signals.samples.remainder.total,
+    entrySaving: a.signals.samples.entry.total - b.signals.samples.entry.total,
+  }
+}
+if (import.meta.main && process.argv[2] === '--compare-stack') {
+  assert.equal(process.argv.length, 5)
+  const load = (name) =>
+    readFileSync(name, 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .map((s) => JSON.parse(s))
+  console.log(JSON.stringify(compareStack(load(process.argv[3]), load(process.argv[4])), null, 2))
+} else if (import.meta.main) {
+  const stack = process.argv[2] === '--stack'
+  const inputs = process.argv.slice(stack ? 3 : 2)
+  assert(inputs.length === 1 || inputs.length === 2)
+  const rows = readFileSync(inputs[0], 'utf8')
     .split(/\r?\n/)
     .filter((s) => s.startsWith('M004 ') || s.startsWith('{"kind":'))
     .map((s) => JSON.parse(s.replace(/^M004 /, '')))
-  if (process.argv[3]) {
+  if (inputs[1]) {
     const hashes = new Set(
       rows.filter((r) => r.kind === 'pages' && r.action !== 'ready').map((r) => r.at),
     )
@@ -270,9 +356,9 @@ if (import.meta.main) {
         .map((r) => Number(r.gearHeight)),
     )
     rows.push(
-      ...journals(readFileSync(process.argv[3], 'utf8'), blocks).filter((j) => hashes.has(j.hash)),
+      ...journals(readFileSync(inputs[1], 'utf8'), blocks).filter((j) => hashes.has(j.hash)),
     )
-    historyReport(rows)
+    historyReport(rows, stack)
     for (const r of rows) console.log(JSON.stringify(r))
-  } else console.log(JSON.stringify(historyReport(rows), null, 2))
+  } else console.log(JSON.stringify(historyReport(rows, stack), null, 2))
 }

@@ -49,3 +49,5 @@ The budget tests also exercise page replacement, page allocation, memory identit
 [History and expiry checks](../scripts/README.md#travel-history-and-offer-expiry) cover the per-stage statistics and reserve accounting. The fixtures reject a changed timer, a failed expiry reply or incorrect remaining budget, late settlement, a credit to the other wallet and duplicate or missing amounts.
 
 The lazy-page fixture covers relocation to logical page numbers, read-only access, direct writes and writes after reads. It rejects duplicate or inconsistent pages, changed rates and addresses outside the Wasm memory range.
+
+[Stack boundary checks](../scripts/README.md#isolated-stack-boundary) use a minimal Wasm module and the two diagnostic pins. The tests check the exported global, stack alignment, data overlap, code identity, instrumentation size and rejection of a persistent deployment.

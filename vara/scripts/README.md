@@ -195,3 +195,16 @@ node scripts/history-report.mjs /tmp/history.jsonl
 [The history report](history-report.mjs) joins callbacks by finalized hash and sorts moves by business number before comparing pages. It includes warmups in the page history and excludes them from per-round percentiles. Both expiry tasks must match the original handover message, deadline and payer. Compare each reserve against the final Gear Bank charge and unused value returned to the original signer. The Resident expiry reply must execute within the remaining timer budget. Record zero-budget automatic reply failures separately for the World timer and native transfers. Full local logs stay outside the repository.
 
 The history runner also checks lazy-page signals for each move on DEV runtime 20200. The parser discards machine addresses and retains relative page numbers. The processor's page list must match pages signalled for writing. Count read-only faults separately. Gear's signal write and write-after-read rates already include upload charges. Storage reads, host calls and other costs remain in the residual. The four dispatches for Resident and the two World replies are summed per transaction before ranking.
+
+### Isolated stack boundary
+
+Use [stack-boundary.mjs](stack-boundary.mjs) only through the temporary ten-program diagnostic. The source builds must match the reviewed metadata before this diagnostic can add the Gear stack marker to World and Resident in memory. It checks global zero, all data segments, the two derived code IDs and the node's one-page stack boundary. Each changed artifact gains one global export. The node strips this export during instrumentation. Persistent deployment rejects these candidates. The ordinary SDK pins stay unchanged, so the temporary fixture uses contract headers directly.
+
+```sh
+node scripts/foundation-dispatch.mjs --stack-expiry > /tmp/stack-game.log 2> /tmp/stack-gear.log
+node scripts/history-report.mjs --stack /tmp/stack-game.log /tmp/stack-gear.log > /tmp/stack.jsonl
+node scripts/history-report.mjs --stack /tmp/stack.jsonl
+node scripts/history-report.mjs --compare-stack /tmp/history.jsonl /tmp/stack.jsonl
+```
+
+The temporary node restarts after the 105th commute and retains the pending expiry timers. Verify the same ten memory snapshots on both sides of the restart and compare position after the last move, restart and expiry. The report rejects stack pages persisted by either changed program, a missing page 5, or a mismatch in the loaded program set. Use the ordinary history command separately for comparison. Keep both complete node logs private.

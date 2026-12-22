@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { blake2AsHex, decodeAddress } from '@polkadot/util-crypto'
 import { hexToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util'
+import { trialCode } from './stack-boundary.mjs'
 import { deployedCode } from '../dist/foundationHeaders.js'
 import { report } from './trace.mjs'
 
@@ -235,12 +236,12 @@ export function comparePages(a, b, actors) {
   return changed
 }
 
-export function dispatchReport(rows) {
+export function dispatchReport(rows, stack = false) {
   const base = report(rows.map((x) => JSON.stringify(x)).join('\n'))
   assert.equal(base.env.profile, 'world')
   const all = (kind) => rows.filter((r) => r.kind === kind)
   const ready = all('ready')[0]
-  const actors = deployedCode.map(({ pkg, codeId }, i) => {
+  const actors = (stack ? trialCode : deployedCode).map(({ pkg, codeId }, i) => {
     assert.equal(base.units[i].codeId, codeId)
     return { pkg, codeId, address: ready.programs[i] }
   })

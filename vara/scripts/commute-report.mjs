@@ -5,6 +5,7 @@ import { TypeRegistry } from '@polkadot/types'
 import { u8aToHex } from '@polkadot/util'
 import { decodeAddress } from '@polkadot/util-crypto'
 import { charge } from './trace.mjs'
+import { trialCode } from './stack-boundary.mjs'
 import { deployedCode } from '../dist/foundationHeaders.js'
 
 const reference = [
@@ -19,9 +20,10 @@ export const stats = (numbers) => {
   const rank = (p) => sorted[Math.ceil((p * sorted.length) / 100) - 1]
   return { p50: rank(50), p95: rank(95), max: rank(100) }
 }
-export function series(rows, profile) {
+export function series(rows, profile, stack = false) {
   const old = profile === 'social'
   const history = profile === 'history'
+  assert(!stack || history)
   assert(old || history || profile === 'per-action')
   const select = (k) => rows.filter((x) => x.kind === k)
   for (const kind of ['environment', 'start', 'complete'])
@@ -38,7 +40,9 @@ export function series(rows, profile) {
   const uploads = select('instrumentation')
   assert.deepEqual(
     uploads.map((r) => r.codeId),
-    old ? reference : deployedCode.slice(0, history ? 10 : 7).map((r) => r.codeId),
+    old
+      ? reference
+      : (stack ? trialCode : deployedCode).slice(0, history ? 10 : 7).map((r) => r.codeId),
   )
   assert.equal(uploads[old ? 1 : 4].id, start.program)
   const txs = select('transaction').filter((x) => x.action === 'move')
