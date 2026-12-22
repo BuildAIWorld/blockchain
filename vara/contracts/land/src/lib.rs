@@ -30,6 +30,9 @@ mod operations;
 mod resources;
 #[path = "../../rules.rs"]
 pub mod rules;
+#[cfg(feature = "metering")]
+#[path = "../../sample_lock.rs"]
+mod sample_lock;
 #[path = "../../store.rs"]
 pub mod store;
 #[cfg(test)]
@@ -69,9 +72,16 @@ struct State {
     rules: rules::Ledger,
     lifecycle: lifecycle::Lifecycle,
     funds: funds::Funds,
-    inflight: Store<Key, action::Request>,
+    #[cfg(feature = "metering")]
+    pub probe: sample_lock::SampleLock,
+    pub inflight: Store<Key, action::Request>,
     releases: Store<Key, (MessageId, u64, u32)>,
     receipts: Store<Key, Receipt>,
+}
+impl State {
+    pub fn settle_by(&self) -> u32 {
+        0
+    }
 }
 pub struct Land {
     binding: Binding,

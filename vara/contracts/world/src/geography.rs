@@ -2,6 +2,16 @@ use crate::*;
 #[derive(Clone, Debug, PartialEq, Encode)]
 #[codec(crate=scale_codec)]
 pub struct Plot {
+    #[cfg(feature = "colocated")]
+    pub owner: u64,
+    #[cfg(feature = "colocated")]
+    pub prepared: bool,
+    #[cfg(feature = "colocated")]
+    pub rights: assets::Rights,
+    #[cfg(feature = "colocated")]
+    pub wood: u32,
+    #[cfg(feature = "colocated")]
+    pub ore: u32,
     pub initial: [u32; 2],
     pub until: u32,
     pub discoverer: u64,
@@ -10,6 +20,28 @@ pub struct Plot {
     pub round: u32,
 }
 pub struct Geography {
+    #[cfg(feature = "colocated")]
+    pub inventory: inventory::Balances,
+    #[cfg(feature = "colocated")]
+    pub assets: assets::Assets,
+    #[cfg(feature = "colocated")]
+    pub prepared: u64,
+    #[cfg(feature = "colocated")]
+    pub sales: u64,
+    #[cfg(feature = "colocated")]
+    pub harvests: u64,
+    #[cfg(feature = "colocated")]
+    pub extracted: [u64; 2],
+    #[cfg(feature = "colocated")]
+    pub delivered: [u64; 2],
+    #[cfg(feature = "colocated")]
+    pub conflicts: Store<Id, [u8; 32]>,
+    #[cfg(feature = "colocated")]
+    pub releases: Store<Key, (MessageId, u64, u32)>,
+    #[cfg(feature = "colocated")]
+    pub probe: Scopes,
+    #[cfg(all(feature = "metering", not(feature = "colocated")))]
+    pub probe: sample_lock::SampleLock,
     pub inflight: Store<Key, action::Request>,
     pub funds: funds::Funds,
     pub receipts: Store<Key, Receipt>,
@@ -35,6 +67,27 @@ pub struct Geography {
 impl Default for Geography {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "metering")]
+            probe: Default::default(),
+            #[cfg(feature = "colocated")]
+            inventory: Default::default(),
+            #[cfg(feature = "colocated")]
+            assets: Default::default(),
+            #[cfg(feature = "colocated")]
+            prepared: Default::default(),
+            #[cfg(feature = "colocated")]
+            sales: Default::default(),
+            #[cfg(feature = "colocated")]
+            harvests: Default::default(),
+            #[cfg(feature = "colocated")]
+            extracted: Default::default(),
+            #[cfg(feature = "colocated")]
+            delivered: Default::default(),
+            #[cfg(feature = "colocated")]
+            conflicts: Default::default(),
+            #[cfg(feature = "colocated")]
+            releases: Default::default(),
+
             inflight: Default::default(),
             funds: Default::default(),
             receipts: Default::default(),

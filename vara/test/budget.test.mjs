@@ -55,20 +55,31 @@ test('P02–04 exclude only warmups and catch a single expensive tail, duplicate
   assert.throws(() => compare(old, next))
   assert.throws(() => compare(old, next.slice(1)))
 })
-test('P05 requires actual unique completed operations in the full workload', () => {
-  const rows = Object.entries(mix).flatMap(([action, n]) =>
-    Array.from({ length: n }, (_, i) => ({
-      action,
-      id: action + i,
-      gas: 100,
-      success: true,
-    })),
-  )
-  assert.equal(rows.length, 10000)
-  assert.equal(total(500, rows), 1000500n)
-  assert.throws(() => total(500, rows.slice(1)))
+test('P05 counts 100 starts and two independent primary issues per world', () => {
+  const worlds = Array.from({ length: 100 }, (_, index) => ({
+    world: '0x' + (index + 1).toString(16).padStart(64, '0'),
+    deploymentGas: 500,
+    rows: Object.entries(mix).flatMap(([action, n]) =>
+      Array.from({ length: n / 100 }, (_, i) => ({
+        action,
+        id: action + i,
+        gas: 100,
+        success: true,
+        item: action === 'manufacture' ? i + 1 : undefined,
+      })),
+    ),
+  }))
+  assert.equal(worlds.flatMap((w) => w.rows).length, 10000)
+  assert.equal(total(worlds), 1050000n)
+  assert.throws(() => total(worlds.slice(1)))
+  assert.throws(() => total([...worlds.slice(1), worlds[1]]))
+  const rows = worlds[0].rows
+  const items = rows.filter((x) => x.action === 'manufacture')
+  items[1].item = 1
+  assert.throws(() => total(worlds))
+  items[1].item = 2
   rows[0].id = rows[1].id
-  assert.throws(() => total(500, rows))
+  assert.throws(() => total(worlds))
 })
 
 import { charge } from '../scripts/trace.mjs'

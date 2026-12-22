@@ -95,3 +95,7 @@ No national tokens have been issued. [Land](land/README.md) accepts only the wor
 [Resident](resident/README.md) binds creation, identity and control. [World](world/README.md) verifies and commits locations. [Message](message/README.md) records a conversation after a timed proof. [calls.rs](calls.rs) verifies reply framing, [action.rs](action.rs) handles one-use requests, and [funds.rs](funds.rs) keeps payments local to each owner. [store.rs](store.rs) indexes paged [records](log.rs) by key. [rules.rs](rules.rs) and [lifecycle.rs](lifecycle.rs) apply prices, deadlines and stop conditions. Run the foundation build from vara for optimized Wasm, interface checks and unit tests.
 
 [Governance](governance/README.md) binds the optional charter and originates fixed decisions. [VotingBond](voting-bond/README.md) alone holds deposits. [Registry admission](world-registry/src/permissions.rs) authenticates the governance program and relays a fixed Catalog edition and Land issuer. [Workshop](workshop/README.md) verifies its own production history before sealing.
+
+## Isolated cost measurements
+
+The ordinary build checks every controlled action with Resident. [Sample locks](sample_lock.rs) and the combined World profile exist only for disposable comparisons. The deployment tool refuses measurement binaries for persistent worlds. See [the runner](../scripts/README.md#isolated-cost-comparisons).

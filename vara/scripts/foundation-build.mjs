@@ -18,7 +18,11 @@ export const programs = [
   ['voting-bond', 'voting_bond'],
   ['workshop', 'workshop'],
 ]
-export function buildPrograms(target = resolve('contracts/target')) {
+export function buildPrograms(
+  target = resolve('contracts/target'),
+  { metering = false, colocated = false } = {},
+) {
+  assert(!colocated || metering)
   const env = {
     ...process.env,
     CARGO_TARGET_DIR: target,
@@ -50,12 +54,16 @@ export function buildPrograms(target = resolve('contracts/target')) {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'inherit'],
       })
-    cargo('test', ...(flags.length ? flags : ['--lib']))
+    const linked = colocated && (role === 3 || role === 4)
+    const probe = linked || (metering && (role === 4 || role === 5))
+    const features = probe ? ['--features', linked ? 'colocated' : 'metering'] : []
+    cargo('test', ...features, ...(flags.length ? flags : ['--lib']))
     const base = resolve(target, 'wasm32v1-none/release', flags.length ? file : 'world_' + file)
     const large = [3, 4, 5, 7, 9].includes(role)
     if (large) {
       cargo(
         'rustc',
+        ...features,
         '--release',
         '--lib',
         '--target',
@@ -68,7 +76,7 @@ export function buildPrograms(target = resolve('contracts/target')) {
       optimize(base + '.small.wasm', base + '.opt.wasm', '--flatten', '--rereloop', '-Oz')
     } else cargo('build', ...flags, '--release', '--target', 'wasm32v1-none')
     const code = readFileSync(base + (large ? '.opt.wasm' : '.wasm'))
-    const rows = cargo('run', '--example', example)
+    const rows = cargo('run', ...features, '--example', example)
       .trim()
       .split(/\r?\n/)
       .map((line) => line.split(' '))
@@ -76,11 +84,19 @@ export function buildPrograms(target = resolve('contracts/target')) {
     assert.equal(rows.length, Object.keys(headers).length)
     assert(headers['Program.New'])
     assert(rows.every(([key, value]) => key && /^0x[0-9a-f]{32}$/.test(value)))
-    assert(code.length <= 220000, pkg + ' exceeds raw size budget')
+    if (!probe) assert(code.length <= 220000, pkg + ' exceeds raw size budget')
     if (role !== 0)
       assert.equal(headers['Registration.Grant'], '0x474d01104f9b373dd51692a002000000')
     else assert.equal(headers['Directory.Attest'], '0x474d0110ab994d54a0d5420e01000000')
-    builds.set(role, { role, pkg, code, headers, codeId: blake2AsHex(code), bytes: code.length })
+    builds.set(role, {
+      role,
+      pkg,
+      code,
+      headers,
+      probe,
+      codeId: blake2AsHex(code),
+      bytes: code.length,
+    })
   }
   for (const [role, name, path, constant] of [
     [0, 'Admission.Decision', 'governance/src/charter', 'DECISION'],

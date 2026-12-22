@@ -245,12 +245,25 @@ impl World {
             s.finish_action(&self.binding, key);
             return CommandReply::new(0);
         };
+        #[cfg(feature = "metering")]
+        {
+            if allowed {
+                s.probe.retain(key, terms);
+            }
+            if req.local && status == REGISTERED {
+                s.probe.wait(key);
+            }
+        }
         if status == REGISTERED {
             if first {
                 rounds::schedule(s.round, s.round_rules().window);
             }
         } else {
             s.disburse(key);
+            #[cfg(feature = "metering")]
+            if req.local {
+                return CommandReply::new(status);
+            }
             s.finish_action(&self.binding, key);
         }
         CommandReply::new(status)

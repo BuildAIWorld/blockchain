@@ -80,19 +80,33 @@ export function compare(previous, current) {
   }
 }
 
-export function total(deploymentGas, rows) {
-  assert(Number.isSafeInteger(deploymentGas) && deploymentGas > 0)
-  const left = new Map(Object.entries(mix))
-  const ids = new Set()
-  let sum = BigInt(deploymentGas)
-  for (const { id, action, gas, success } of rows) {
-    assert(id && !ids.has(id) && left.get(action) > 0)
-    assert.equal(success, true)
-    assert(Number.isSafeInteger(gas) && gas > 0)
-    ids.add(id)
-    left.set(action, left.get(action) - 1)
-    sum += BigInt(gas)
+// Each world has its own issuance cap, order numbers and startup costs.
+// The input is the full trace reduced to final business outcomes, not samples.
+export function total(worlds) {
+  assert.equal(worlds.length, 100)
+  const seen = new Set()
+  let cost = 0n
+  for (const { world, deploymentGas, rows } of worlds) {
+    assert(/^0x[0-9a-f]{64}$/.test(world) && BigInt(world) > 0n && !seen.has(world))
+    seen.add(world)
+    assert(Number.isSafeInteger(deploymentGas) && deploymentGas > 0)
+    cost += BigInt(deploymentGas)
+    const left = new Map(Object.entries(mix).map(([name, n]) => [name, n / 100]))
+    const ids = new Set(),
+      items = new Set()
+    for (const { id, action, gas, success, item } of rows) {
+      assert(id && !ids.has(id) && left.get(action) > 0)
+      assert.equal(success, true)
+      assert(Number.isSafeInteger(gas) && gas > 0)
+      if (action === 'manufacture') {
+        assert(Number.isSafeInteger(item) && item > 0 && !items.has(item))
+        items.add(item)
+      }
+      ids.add(id)
+      left.set(action, left.get(action) - 1)
+      cost += BigInt(gas)
+    }
+    assert([...left.values()].every((n) => n === 0))
   }
-  assert([...left.values()].every((n) => n === 0))
-  return sum
+  return cost
 }

@@ -114,3 +114,110 @@ test('payment reconciliation cannot hide a discrepancy by summing across ledgers
   } as unknown as Snapshot
   await assert.rejects(accountsAt(s), /WORLD_MONEY/)
 })
+
+test('concurrent simulation is bounded and a rejection returns its slot', async () => {
+  const { simulationQueue } = await import('../sdk/foundation.js')
+  const run = simulationQueue()
+  let current = 0,
+    peak = 0
+  const jobs = Array.from({ length: 24 }, (_, index) =>
+    run(async () => {
+      peak = Math.max(peak, ++current)
+      await new Promise((resolve) => setTimeout(resolve, 2))
+      current--
+      if (index === 1) throw Error('NODE')
+      return index
+    }),
+  )
+  const values = await Promise.allSettled(jobs)
+  assert.equal(values.filter((x) => x.status === 'fulfilled').length, 23)
+  assert.equal(current, 0)
+  assert.equal(peak, 4)
+})
+
+import { gameQuote } from '../sdk/foundationActions.js'
+import { gameReceipt } from '../sdk/foundationReceipt.js'
+import type { Foundation } from '../sdk/foundation.js'
+import { u8aToHex } from '@polkadot/util'
+test('quotes bind literal text, rule, location, controller and expiry', async () => {
+  const peers = fixture(7)[2],
+    owner = blake2AsHex('payer')
+  const rows: Record<string, unknown> = {
+    'Residents.Controller': [owner, 1],
+    'WorldMobility.Position': [45, 2, 50, null],
+    'Conversation.Rate': [4, 21],
+    'Rounds.Status': [26, 1],
+    'Rounds.RoundTerms': [1, 8, null],
+  }
+  const snap = {
+    owner,
+    world: peers[0],
+    peers,
+    at: zero,
+    read: async (_r: number, k: string) => rows[k],
+    encode: (type: string, input: unknown) =>
+      u8aToHex(codec.createType(type, input).toU8a()).slice(2),
+  } as unknown as Snapshot
+  const c = {
+    owner,
+    world: snap.world,
+    peers,
+    target: (r: number, _k: string, payload: string) => ({ program: peers[r], payload }),
+  } as unknown as Foundation
+  const say = {
+    kind: 'say' as const,
+    token: 1,
+    epoch: 1n,
+    id: 45,
+    revision: 2n,
+    previous: 4n,
+    until: 35,
+    text: '0x6162',
+  }
+  await assert.rejects(gameQuote(c, { ...snap, owner: peers[2]! }, say), /WORLD_QUOTE/)
+  await assert.rejects(
+    gameQuote(c, snap, {
+      kind: 'harvest',
+      token: 1,
+      epoch: 1n,
+      id: 45,
+      revision: 2n,
+      nonce: 1n,
+      until: 35,
+      resource: 0,
+      count: 11,
+      remaining: 12,
+    }),
+    /WORLD_QUOTE/,
+  )
+  const q = await gameQuote(c, snap, say)
+  assert.equal(q.program, peers[6])
+  assert(q.payload.endsWith('18307836313632'))
+  for (const change of [
+    { epoch: 2n },
+    { id: 46 },
+    { revision: 1n },
+    { previous: 3n },
+    { until: 26 },
+    { text: '  ' },
+  ])
+    await assert.rejects(gameQuote(c, snap, { ...say, ...change }), /WORLD_QUOTE/)
+  rows['Rounds.RoundTerms'] = [2, 8, null]
+  await assert.rejects(gameQuote(c, snap, say), /WORLD_QUOTE/)
+})
+test('pending birth and closed payments are scoped to the exact payer order', async () => {
+  const rows: Record<string, unknown> = { 'Birth.Pending': [7, 1, 1] }
+  const snap = {
+    owner: zero,
+    encode: () => '',
+    read: async (_r: number, k: string) => rows[k] ?? null,
+  } as unknown as Snapshot
+  assert.deepEqual((await gameReceipt(snap, 3, 7n)).pending, [7, 1, 1])
+  assert.equal((await gameReceipt(snap, 3, 8n)).pending, null)
+  rows['Settlement.Order'] = [zero, 1, '10', [zero, 2], '4', [[1, zero, '5', 0, null]]]
+  await assert.rejects(gameReceipt(snap, 3, 8n), /WORLD_ORDER/)
+  rows['Settlement.OrderTerms'] = [1, 2, 0, 0, [], 1, 2, zero, 0]
+  await assert.rejects(gameReceipt(snap, 3, 8n), /WORLD_ORDER_AMOUNT/)
+  rows['Settlement.Order'] = [zero, 1, '10', [zero, 2], '5', [[1, zero, '5', 0, null]]]
+  assert.equal((await gameReceipt(snap, 3, 8n)).payments[0]?.value, 5n)
+})

@@ -102,6 +102,15 @@ impl Neighborhood<'_> {
         if !here() {
             return None;
         }
+        #[cfg(feature = "metering")]
+        {
+            let mut s = self.0.state.borrow_mut();
+            let h = exec::block_height();
+            let rule = s.rules.at(h).id;
+            if s.probe.consume(who, 23, token, epoch, rule, h) {
+                return Some((h, exec::block_timestamp()));
+            }
+        }
         let proof: Option<(u32, u64)> = calls::ask(
             b.manifest.peers[manifest::RESIDENT],
             WITNESS,

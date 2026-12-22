@@ -1,0 +1,361 @@
+// A quote is bound to one verified foundation and one finalized snapshot.
+// The caller supplies a complete path. The adapter never searches for one.
+import { encodeRoute } from '@myaiworld/protocol'
+import { compactAddLength, stringToU8a } from '@polkadot/util'
+import type { Foundation, Snapshot } from './foundation.js'
+import { unit } from './registry.js'
+
+import type { GameAction } from './foundationActionTypes.js'
+export type { GameAction } from './foundationActionTypes.js'
+const literal = (s: string) => compactAddLength(stringToU8a(s))
+const scope = [0, 1]
+const u64 = 2n ** 64n
+const valid = (n: number) => Number.isSafeInteger(n) && n >= 0
+const key = /^0x[0-9a-f]{64}$/
+function check(ok: unknown): asserts ok {
+  if (!ok) throw Error('WORLD_QUOTE_CHANGED')
+}
+function number64(n: bigint) {
+  check(typeof n === 'bigint' && n >= 0n && n < u64)
+}
+type Status = [number, number, number, number, string, number[], unknown]
+export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) {
+  check(client.world === s.world && client.owner === s.owner && s.owner !== '0x' + '00'.repeat(32))
+  const { encode } = s
+  const token = 'token' in a ? a.token : 0
+  check(valid(token) && (!('token' in a) || token > 0))
+  if ('nonce' in a) check(typeof a.nonce === 'bigint' && a.nonce > 0n && a.nonce < 2n ** 128n)
+  if ('epoch' in a) number64(a.epoch)
+  if ('revision' in a) number64(a.revision)
+  if ('ticket' in a) number64(a.ticket)
+  const encodedToken = encode('u64', token)
+  const [status, schedule] = await Promise.all([
+    s.read(
+      4,
+      'Rounds.Status',
+      '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
+      encodedToken,
+    ) as Promise<Status>,
+    s.read(4, 'Rounds.RoundTerms', '(u32,u32,Option<u32>)') as Promise<
+      [number, number, number | null]
+    >,
+  ])
+  // The released ten-program profile has the original immutable rule schedule.
+  const version = schedule[0]
+  check(version === 1 && !schedule[2])
+  const [now, round] = status
+  if ('until' in a) check(valid(a.until) && a.until > now && a.until <= 0xffffffff)
+  if ('epoch' in a) {
+    const control = (await s.read(
+      3,
+      'Residents.Controller',
+      'Option<(H256,u64)>',
+      encodedToken,
+    )) as [string, string] | null
+    check(control && BigInt(control[1]) === a.epoch)
+    if (a.kind !== 'protect' && !(a.kind === 'handover' && [8, 10].includes(a.action)))
+      check(control[0] === s.owner)
+  }
+  const expected = 'epoch' in a ? [a.epoch, version] : null
+  function tx(role: 3 | 4 | 5 | 6, call: ReturnType<Foundation['target']>, value = 0n) {
+    return {
+      world: s.world,
+      owner: s.owner,
+      at: s.at,
+      role,
+      program: call.program,
+      payload: call.payload,
+      value,
+      nonce: 'nonce' in a ? a.nonce : null,
+      until: 'until' in a ? a.until : null,
+    }
+  }
+  switch (a.kind) {
+    case 'birth': {
+      const [fee] = (await s.read(3, 'Residents.BirthRules', '(u128,Vec<u64>)')) as [
+        string,
+        number[],
+      ]
+      check(
+        valid(a.tile) &&
+          valid(a.gender) &&
+          a.gender <= 2 &&
+          valid(a.model) &&
+          a.model > 0 &&
+          a.model <= 0xffffffff,
+      )
+      check(
+        a.name.trim() === a.name &&
+          Array.from(a.name).length <= 24 &&
+          /[\p{L}\p{N}]/u.test(a.name) &&
+          !/[\p{Cc}\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u.test(a.name),
+      )
+      const surface = (await s.read(
+        4,
+        'WorldSurface.SurfaceAt',
+        'Option<([i32;4],i32,u16,u8,bool,i8,i16,i16)>',
+        encode('u64', a.tile),
+      )) as unknown[] | null
+      check(surface && (surface[5] === 1 || surface[5] === 2))
+      const edition = (await s.read(
+        2,
+        'WorldCatalog.TypeAt',
+        'Option<(u32,H256)>',
+        encode('(u32,u32)', [1, a.model]),
+      )) as [number, string] | null
+      check(
+        edition &&
+          (a.edition
+            ? edition[0] === a.edition[0] && edition[1] === a.edition[1]
+            : edition[0] === 0),
+      )
+      return tx(
+        3,
+        client.target(
+          3,
+          'Birth.Apply',
+          encode('(u128,u64,Text,u32,u8,u32,u32,(u32,u32),Option<(u32,H256)>)', [
+            a.nonce,
+            a.tile,
+            literal(a.name),
+            a.model,
+            a.gender,
+            version,
+            a.until,
+            scope,
+            a.edition ?? null,
+          ]),
+        ),
+        BigInt(fee),
+      )
+    }
+    case 'handover': {
+      check(key.test(a.target) && [7, 8, 9, 10].includes(a.action))
+      if (a.action === 8 || a.action === 10) check(a.target === s.owner)
+      const fee =
+        a.action === 7 ? BigInt((await s.read(3, 'Residents.HandoverFee', 'u128')) as string) : 0n
+      return tx(
+        3,
+        client.target(
+          3,
+          'Residents.Handover',
+          encode('(u128,u8,u64,H256,u64,(u64,u32),u32,(u32,u32))', [
+            a.nonce,
+            a.action,
+            token,
+            a.target,
+            a.ticket,
+            expected,
+            a.until,
+            scope,
+          ]),
+        ),
+        fee,
+      )
+    }
+    case 'protect':
+      check(
+        key.test(a.target) &&
+          valid(a.delay) &&
+          a.delay <= 0xffffffff &&
+          [11, 12, 13, 14, 15].includes(a.action),
+      )
+      return tx(
+        3,
+        client.target(
+          3,
+          'Residents.Protect',
+          encode('(u128,u8,u64,(u64,u64),H256,u32,u64,(u32,u32))', [
+            a.nonce,
+            a.action,
+            token,
+            [a.epoch, a.revision],
+            a.target,
+            a.delay,
+            a.ticket,
+            scope,
+          ]),
+        ),
+      )
+    case 'expire':
+      check(a.round === round)
+      return tx(4, client.target(4, 'Rounds.Expire', encode('(u128,u32)', [a.nonce, round])))
+    case 'travel':
+    case 'say': {
+      const pos = (await s.read(
+        4,
+        'WorldMobility.Position',
+        'Option<(u64,u64,u32,Option<(H256,u128)>)>',
+        encodedToken,
+      )) as [number, string, number, unknown] | null
+      check(pos && BigInt(pos[1]) === a.revision)
+      if (a.kind === 'say') {
+        const [last, at] = (await s.read(6, 'Conversation.Rate', '(u64,u32)', encodedToken)) as [
+          string,
+          number,
+        ]
+        check(
+          a.id === pos[0] &&
+            BigInt(last) === a.previous &&
+            (!a.previous || now - at >= 5) &&
+            a.until - now <= 120,
+        )
+        check(
+          a.text.trim() &&
+            stringToU8a(a.text).length <= 180 &&
+            !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(a.text),
+        )
+        return tx(
+          6,
+          client.target(
+            6,
+            'Conversation.Say',
+            encode('(u64,u64,u64,u64,u64,u32,Text)', [
+              token,
+              a.epoch,
+              a.id,
+              a.revision,
+              a.previous,
+              a.until,
+              literal(a.text),
+            ]),
+          ),
+        )
+      }
+      const { start, steps, packed } = encodeRoute(a.path)
+      const n = a.targets.length
+      check(
+        pos[0] === start &&
+          steps <= 256 &&
+          (steps || n) &&
+          n <= 10 &&
+          a.targets.every(valid) &&
+          new Set(a.targets).size === n &&
+          (!n || round === a.round),
+      )
+      const route = [steps, Array.from(packed)]
+      const price = steps
+        ? ((await s.read(
+            4,
+            'WorldMobility.QuoteRoute',
+            'Option<(u64,u128)>',
+            encode('(u64,(u16,Vec<u8>))', [start, route]),
+          )) as [number, string] | null)
+        : [start, 0]
+      check(price && price[0] === a.path.at(-1) && BigInt(price[1]!) === a.fare)
+      const params =
+        encode('(u128,u64,(u64,u64))', [a.nonce, token, [start, a.revision]]) +
+        (steps ? encode('(u16,Vec<u8>)', route) : '') +
+        (n ? encode('(u32,Vec<u64>)', [round, a.targets]) : '') +
+        encode('((u64,u32,u16,u8,u32),(u32,u32))', [[a.epoch, version, 1, 1, a.until], scope])
+      return tx(
+        4,
+        client.target(
+          4,
+          steps
+            ? n
+              ? 'WorldExploration.MoveAndRegister'
+              : 'WorldMobility.Move'
+            : 'WorldExploration.Register',
+          params,
+        ),
+        a.fare + BigInt(n) * (unit / 100n),
+      )
+    }
+    case 'buy':
+      check(
+        a.ids.length > 0 &&
+          a.ids.length <= 4 &&
+          a.ids.every(valid) &&
+          new Set(a.ids).size === a.ids.length &&
+          valid(a.priority) &&
+          a.priority < 2 ** a.ids.length,
+      )
+      return tx(
+        5,
+        client.target(
+          5,
+          'Operations.Buy',
+          encode('(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32))', [
+            a.nonce,
+            token,
+            a.ids,
+            expected,
+            a.until,
+            a.priority,
+            scope,
+          ]),
+        ),
+        BigInt(a.ids.length) * unit,
+      )
+    case 'harvest':
+      check(
+        valid(a.id) &&
+          [0, 1].includes(a.resource) &&
+          valid(a.count) &&
+          a.count > 0 &&
+          a.count <= 10 &&
+          valid(a.remaining) &&
+          a.count <= a.remaining &&
+          a.remaining <= 0xffffffff,
+      )
+      return tx(
+        5,
+        client.target(
+          5,
+          'Operations.Harvest',
+          encode('(u128,u64,u64,u8,u32,u32,u64,(u64,u32),u32,(u32,u32))', [
+            a.nonce,
+            token,
+            a.id,
+            a.resource,
+            a.remaining,
+            a.count,
+            a.revision,
+            expected,
+            a.until,
+            scope,
+          ]),
+        ),
+      )
+    case 'prepare':
+      check(valid(a.id))
+      return tx(
+        5,
+        client.target(
+          5,
+          'Operations.PrepareLand',
+          encode('(u128,u64,u64,u64,(u64,u32),u32,(u32,u32))', [
+            a.nonce,
+            token,
+            a.id,
+            a.revision,
+            expected,
+            a.until,
+            scope,
+          ]),
+        ),
+      )
+    case 'reserve':
+      number64(a.last)
+      check(a.until - now <= 120)
+      return tx(
+        5,
+        client.target(
+          5,
+          'Trade.Reserve',
+          encode('(u128,u64,u64,(u64,u32),u64,u32,(u32,u32))', [
+            a.nonce,
+            1,
+            token,
+            expected,
+            a.last,
+            a.until,
+            scope,
+          ]),
+        ),
+      )
+    default:
+      throw Error('WORLD_ACTION')
+  }
+}

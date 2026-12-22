@@ -20,6 +20,8 @@ strip = "symbols"
 
 [features]
 rehearsal = []
+metering = []
+colocated = ["metering"]
 
 [[example]]
 name = "headers"

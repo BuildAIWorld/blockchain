@@ -194,10 +194,24 @@ impl Geography {
         let ore = u64::from(ore).min(self.ore) as u32;
         self.wood -= u64::from(wood);
         self.ore -= u64::from(ore);
+        #[cfg(feature = "colocated")]
+        {
+            self.delivered = [WOOD - self.wood, ORE - self.ore];
+        }
         self.grid.record(id);
         self.atlas.mark(x, z);
         self.habitable += is_plain(elevation) as u64;
         Plot {
+            #[cfg(feature = "colocated")]
+            owner: Default::default(),
+            #[cfg(feature = "colocated")]
+            prepared: Default::default(),
+            #[cfg(feature = "colocated")]
+            rights: Default::default(),
+            #[cfg(feature = "colocated")]
+            wood,
+            #[cfg(feature = "colocated")]
+            ore,
             initial: [wood, ore],
             discoverer: owner,
             until: 0,

@@ -124,3 +124,7 @@ The foundation build also compiles Resident, World movement and Message, validat
 [foundation-abi.mjs](foundation-abi.mjs) locks optimized binaries and generated Sails headers to the SDK. Run `npm run check:foundations` to compare all ten. The earlier five-program reference requires the archived revision.
 
 Run `node scripts/foundation-council.mjs` after the SDK build for a disposable ten-program charter, notice, decision delivery, duplicate manufacturing and revocation. [Succession checks](foundation-succession.mjs) exercise resident voting, the finite production book and withdrawal after maturity. The test waits for actual Gear blocks. It never writes a default deployment.
+
+## Isolated cost comparisons
+
+After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-use authorization. Pass `--metering` for retained locks or `--colocated` for combined exploration and stock. These flags select a disposable seven-program workload, including handovers and release. Each ordinary signed action is compared against the SDK payload, recipient and amount before sending. Extract the JSON following each `M004 ` prefix and pass the resulting JSONL file to `node scripts/trace.mjs`. Unreconciled balances are reported separately. [Budget checks](budget.mjs) require 100 distinct worlds, 100 complete startups and two distinct issues per world for the full workload. A short trace cannot establish the workload budget.

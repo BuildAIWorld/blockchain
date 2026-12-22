@@ -261,7 +261,6 @@ export async function paymentOrder(reg: Registry, at: string, wallet: string, no
     'Option<(H256,u32,u128,Option<(H256,u32)>,u128,Vec<(u8,H256,u128,u32,Option<(H256,u32)>)>)>',
   )) as Order | null
   if (!row) return null
-  const [source, opened, attached, closed, locked, legs] = row
   const result = (await query(
     reg,
     ledger(reg).Receipt + encode(reg, '(H256,u128)', [wallet, nonce]),
@@ -269,10 +268,30 @@ export async function paymentOrder(reg: Registry, at: string, wallet: string, no
     receiptV9,
   )) as [number, number, number, number[], Amount, Amount, number] | null
   if (!result) throw Error('MISSING_RECEIPT')
+  return reconcilePayment(
+    reg,
+    wallet,
+    nonce,
+    row,
+    result,
+    await readTerms(reg, at, wallet, nonce),
+    reg.deployment === 23,
+  )
+}
+export async function reconcilePayment(
+  reg: Registry,
+  wallet: string,
+  nonce: string,
+  row: Order,
+  result: [number, number, number, number[], Amount, Amount, number],
+  terms: Awaited<ReturnType<typeof readTerms>>,
+  mobile: boolean,
+) {
+  const [source, opened, attached, closed, locked, legs] = row
   const [action, state, round, ids, charged, returned, ruleVersion] = result
   const paid = BigInt(charged),
     refund = BigInt(returned)
-  const travel = reg.deployment === 23 && (action === 23 || action === 24)
+  const travel = mobile && (action === 23 || action === 24)
   const project = legs.filter(([kind]) => kind === 1).reduce((n, p) => n + BigInt(p[2]), 0n)
   const refunds = legs.filter(([kind]) => kind === 2).reduce((n, p) => n + BigInt(p[2]), 0n)
   if (
@@ -288,7 +307,6 @@ export async function paymentOrder(reg: Registry, at: string, wallet: string, no
         refund !== 0n)
   )
     throw Error('ORDER_UNBALANCED')
-  const terms = await readTerms(reg, at, wallet, nonce)
   if (terms) {
     const quantity = action === 7 ? 1 : terms.targets.length
     const deposit = terms.unit * BigInt(quantity)

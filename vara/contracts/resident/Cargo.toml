@@ -20,6 +20,7 @@ strip = "symbols"
 
 [features]
 rehearsal = []
+colocated = []
 
 [[example]]
 name = "headers"

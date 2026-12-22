@@ -5,3 +5,5 @@ Land owns title, remaining timber and ore, inventory, prepared plots, manufactur
 Run `cargo test --locked --lib` and `cargo run --locked --example headers`. For an optimized deployment build and peer selector checks run `node scripts/foundation-build.mjs` from vara.
 
 [Services](src/README.md) · [Header generation](examples/README.md) · [Program index](../README.md)
+
+The isolated `metering` feature measures reuse of a retained harvest lock. The combined World comparison keeps this program bound with zero parcels. Never use either profile for live inventory.

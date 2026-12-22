@@ -7,10 +7,19 @@ import { VARA_LOCAL } from './config.js'
 const zero = '0x' + '00'.repeat(32)
 type Id = number | string
 type Weather = [number, number, number, number, number, number, number]
-type Surface = [number[], number, number, number, boolean, number, number, number]
+type Surface = [
+  [number, number, number, number],
+  number,
+  number,
+  number,
+  boolean,
+  number,
+  number,
+  number,
+]
 type Plot = [Id, Id, number, number, boolean]
-type Sky = [number, Id, [number, number, number], Id, number, number, number, boolean]
-type Local = [number, number, number, number, Weather, number[]]
+type Sky = [number, number, [number, number, number], number, number, number, number, boolean]
+type Local = [number, number, number, number, Weather, [number, number, number, number, number]]
 type Birth = [
   string,
   string,

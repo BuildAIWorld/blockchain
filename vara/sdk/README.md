@@ -41,3 +41,7 @@ The social build pins one Genesis code ID in [neighborhood.ts](neighborhood.ts).
 [openFoundation](foundation.ts) takes an explicit registry and world commitment, verifies all selected code, program addresses, reverse bindings and activation, then creates finalized snapshots. Use [conditionsAt, residentAt, councilAt, accountsAt and motionAt](foundationRead.ts) with one snapshot per view. Missing delivery, no charter and an invalid reply have different outcomes. Order credits still require transfer evidence. The typed target builder only encodes messages. Caller signing and settlement checks remain separate.
 
 [Reviewed selectors](foundationHeaders.ts) include reply routes, code IDs and raw sizes. Regenerate only after independent release review with `node scripts/foundation-abi.mjs --generate` from vara. The read-only comparison uses `npm run check:foundations`.
+
+## Foundation queries and actions
+
+[Foundation](foundation.ts) verifies the network, creation commitment, actor set, installed code and peer bindings. Each snapshot reads one canonical finalized block and shares repeated queries. Simulation concurrency is bounded per client. [Queries](foundationRead.ts) reconcile the three ledgers and read resident, environment and governance facts. [Quotes](foundationActions.ts) bind caller, epoch, route and value to the selected program. [Receipts](foundationReceipt.ts) use the program role, original payer and nonce. An ambiguous lookup fails. Always distinguish inclusion, pending work, committed movement, survey outcome and recipient credit.

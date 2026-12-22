@@ -7,10 +7,11 @@ impl State {
             self.releases.insert(key, (req.source, id, until));
         }
     }
-    pub fn settle_by(&self) -> u32 {
-        0
-    }
-    pub fn finish_action(&self, b: &Binding, key: Key) -> bool {
+    pub fn finish_action(&mut self, b: &Binding, key: Key) -> bool {
+        #[cfg(feature = "metering")]
+        if self.probe.retained(key) {
+            return true;
+        }
         let Some(r) = self.receipts.get(&key) else {
             return false;
         };
@@ -110,6 +111,15 @@ impl Operations<'_> {
                 mask,
             );
             s.disburse(key);
+        }
+        #[cfg(feature = "metering")]
+        {
+            if req.local {
+                return CommandReply::new(ok);
+            }
+            if ok {
+                s.probe.retain(key, terms)
+            }
         }
         s.finish_action(b, key);
         CommandReply::new(ok)

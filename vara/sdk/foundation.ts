@@ -82,6 +82,24 @@ export function validateFoundation(api: ApiPromise, pin: FoundationPin, descript
   requireWorld(required === mask)
 }
 
+// Contract simulation consumes one runtime instance per request. Bound all
+// callers sharing this connection, even when they open multiple snapshots.
+export function simulationQueue() {
+  let running = 0
+  const waiting: (() => void)[] = []
+  return async function schedule<T>(job: () => Promise<T>): Promise<T> {
+    if (running === 4) await new Promise<void>((resolve) => waiting.push(resolve))
+    else running++
+    try {
+      return await job()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
+  }
+}
+
 export async function openFoundation(connection: Connection, pin: FoundationPin) {
   const { api, ws, owner } = connection
   const { registry, world } = pin
@@ -106,11 +124,14 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
   validateFoundation(api, { registry, world }, data)
   const [spec, , actors, , , [start, timestamp]] = data
   const peers = Object.freeze([...actors])
+  const simulate = simulationQueue()
   const view = await api.at(at)
+  const slots = peers.flatMap((id, i) => (id === zero ? [] : [i]))
+  const records = await view.query.gearProgram!.programStorage!.multi(slots.map((i) => peers[i]!))
   await Promise.all(
     peers.map(async (program, i) => {
       if (program === zero) return
-      const storage = await view.query.gearProgram!.programStorage!(program)
+      const storage = records[slots.indexOf(i)]!
       const result = storage.toJSON() as {
         active?: { codeId: string; state?: { initialized: null } }
       } | null
@@ -119,13 +140,15 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
       )
       if (!i) return
       const desc = selector(1, 'Registration.Descriptor')
-      const binding = (await query(
-        { api, ws, owner, program },
-        desc.header,
-        at,
-        '(H256,u8,H256,(u32,u64))',
-        0,
-        desc.service,
+      const binding = (await simulate(() =>
+        query(
+          { api, ws, owner, program },
+          desc.header,
+          at,
+          '(H256,u8,H256,(u32,u64))',
+          0,
+          desc.service,
+        ),
       )) as [string, number, string, [number, number]]
       requireWorld(
         binding[0] === world &&
@@ -144,17 +167,40 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
   }
   const encode = (type: string, input: unknown) =>
     u8aToHex(api.createType(type, input).toU8a()).slice(2)
-  const snapshot = async () => {
-    const hash = await finalized()
+  const snapshot = async (pinned?: string) => {
+    const final = await finalized()
+    const hash = (pinned ?? final) as `0x${string}`
+    if (pinned !== undefined && pinned !== final) {
+      requireWorld(digest.test(pinned))
+      const [before, head] = await Promise.all([
+        api.rpc.chain.getHeader(hash),
+        api.rpc.chain.getHeader(final),
+      ])
+      requireWorld(
+        before.number.toNumber() <= head.number.toNumber() &&
+          (await api.rpc.chain.getBlockHash(before.number.toNumber())).toHex() === hash,
+      )
+      const view = await api.at(hash)
+      requireWorld(Number((await view.query.gear!.blockNumber!()).toString()) >= start)
+    }
+    const cache = new Map<string, ReturnType<typeof query>>()
     const read = <R extends Role>(role: R, key: Method<R>, type: string, args = '') => {
       const { program, payload, service } = target(role, key, args)
-      return query({ api, ws, owner, program }, payload, hash, type, 0, service)
+      const id = JSON.stringify([role, key, args, type])
+      let result = cache.get(id)
+      if (!result) {
+        result = simulate(() => query({ api, ws, owner, program }, payload, hash, type, 0, service))
+        cache.set(id, result)
+        result.catch(() => cache.delete(id))
+      }
+      return result.then((value) => structuredClone(value))
     }
     return { at: hash, read, encode, world, peers, owner }
   }
   return {
     world,
     registry,
+    owner,
     peers,
     start,
     timestamp,
