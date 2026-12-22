@@ -6,18 +6,18 @@
   "programs": {
     "world-registry": {
       "file": "world_registry.wasm",
-      "bytes": 239789,
-      "code": "0x0e81df04d1401c9e22e8c72667ea726f007217fa521726e482f55f20f988bcaf"
+      "bytes": 239861,
+      "code": "0x9e26893fc8459ecc4da5a55b04e79bcb3ad6378d8586f627d8331425bf9ac176"
     },
     "genesis": {
       "file": "world_genesis.opt.wasm",
-      "bytes": 303383,
-      "code": "0xfedbceebc3079f95a74cfdbc8cd2cc225995cc00309b9abad3e4a49f0912e717"
+      "bytes": 303604,
+      "code": "0x8b82d211592041286d9e07e3213fec19f797e2e9d377720fbd2b0c2027ada2d0"
     },
     "birth": {
       "file": "world_birth.wasm",
-      "bytes": 70236,
-      "code": "0x240085c7fb2684478b0dce36f13635aee5a2fcf818f7f5bb7ce4d1c4bbb1fd43"
+      "bytes": 70256,
+      "code": "0x5bd530ae210690e865ba9a3e476f13cb237e4fa0d287a85a8f40b0a35875d7f1"
     },
     "workshop": {
       "file": "world_workshop.wasm",

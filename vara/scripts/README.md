@@ -39,7 +39,7 @@ For the world regression, run `node scripts/contract.mjs --genesis --lifecycle`,
 
 1. Run `node scripts/abi-snapshot.mjs --check [directory]` from `vara/`. [abi-snapshot.mjs](abi-snapshot.mjs) extracts tables and vectors from [versioned documents](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/README.md). Missing or different data fails the check. Use `--print` for review. Prose, clock notes, and standalone extension drills are excluded.
 2. [abi.mjs](abi.mjs), Rust, and SDK tests share [abi.lock](abi.lock). [contract.mjs](contract.mjs) with `--genesis --check` compares five SDK headers. Omitting `--check` writes generated files. Relative `CARGO_TARGET_DIR` paths resolve from `vara/`.
-3. Run `npm run check:foundations` for the combined build and [artifact check](check-foundations.mjs). It compares the lock's SHA-256 and each Wasm size and BLAKE2b-256 digest against [foundations.json](foundations.json). Investigate source, compiler, optimizer, and build settings before approving a new snapshot. Review the lock, SDK, and manifest together and retain reproducible inputs.
+3. Run `npm run check:foundations` for the combined build and [artifact check](check-foundations.mjs). It compares the lock's SHA-256 and each Wasm size and BLAKE2b-256 digest against [foundations.json](foundations.json). Investigate source, compiler, optimizer, and build settings before approving a new snapshot. Review the lock, SDK, and manifest together and retain reproducible inputs. For a DEV rebuild, reproduce each changed code ID twice before selecting the build. The manifest pins a single set of programs. Create a fresh DEV world when pins change.
 
 [Vara](../README.md) · [Contributor instructions](../../AGENTS.md)
 

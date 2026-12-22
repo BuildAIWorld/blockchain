@@ -9,7 +9,7 @@ import { amount, query, type Registry } from './registry.js'
 import { finalize, signingAccount } from './transactions.js'
 import { worldPoint } from './worldGrid.js'
 
-export const neighborhoodCode = '0xdadb07bf283010a2bf78a9df781243c93fc3357182457fabf873c617ab64d46a'
+export const neighborhoodCode = '0x175705cfc76ec075e2eec0509981d91978a23817842a2e573f68febe16f71fe3'
 export const messageCode = '0xa94d05647b6d54cb281f58f11608640a2b6b3dac40894ca26343b12976e77960'
 
 export async function verifyMessage(reg: Registry, at: string, message: string) {
