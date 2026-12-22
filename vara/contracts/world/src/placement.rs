@@ -1,0 +1,106 @@
+use crate::*;
+use manifest::RESIDENT;
+pub type Appearance = (String, u32, u8);
+pub enum Stage {
+    Reserved(Id, u8, Appearance),
+    Cancelled,
+    Delivered(u64, u32),
+}
+impl Geography {
+    fn reserve(&mut self, key: Key, plot: Id, appearance: Appearance) -> Option<u8> {
+        if let Some(old) = self.placements.get(&key) {
+            return match old {
+                Stage::Reserved(id, region, a) if *id == plot && *a == appearance => Some(*region),
+                _ => None,
+            };
+        }
+        if !is_plain(self.plots.get(&plot)?.elevation) {
+            return None;
+        }
+        let (x, z) = coords(plot)?;
+        let region = self
+            .centers
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, c)| {
+                let (a, b) = coords(**c).unwrap();
+                x.abs_diff(a) + z.abs_diff(b)
+            })?
+            .0 as u8;
+        self.placements
+            .insert(key, Stage::Reserved(plot, region, appearance));
+        Some(region)
+    }
+    fn deliver(&mut self, key: Key, decision: Option<(u64, u32)>) -> bool {
+        if let Some(Stage::Delivered(id, at)) = self.placements.get(&key) {
+            return decision == Some((*id, *at));
+        }
+        let Some((id, at)) = decision else {
+            self.placements.insert(key, Stage::Cancelled);
+            return true;
+        };
+        if id == 0 || at == 0 || self.travel.position(id).is_some() {
+            return false;
+        }
+        let Some(Stage::Reserved(plot, _, a)) = self.placements.get(&key) else {
+            return false;
+        };
+        self.travel.birth(id, *plot, at);
+        self.travel.appearance.insert(id, a.clone());
+        self.placements.insert(key, Stage::Delivered(id, at));
+        true
+    }
+}
+pub struct Placement<'a>(pub(crate) &'a World);
+impl Placement<'_> {
+    fn resident(&self) -> bool {
+        assert_eq!(msg::value(), 0);
+        self.0.binding.active() && self.0.binding.manifest.matches(RESIDENT, msg::source())
+    }
+}
+#[service]
+impl Placement<'_> {
+    #[export]
+    pub fn prepare(&mut self, key: Key, plot: Id, appearance: Appearance) -> Option<u8> {
+        if !self.resident() {
+            return None;
+        }
+        self.0.state.borrow_mut().reserve(key, plot, appearance)
+    }
+    #[export]
+    pub fn decide(&mut self, key: Key, decision: Option<(u64, u32)>) -> bool {
+        self.resident() && self.0.state.borrow_mut().deliver(key, decision)
+    }
+    #[export]
+    pub fn status(&self, key: Key) -> (u8, u64) {
+        match self.0.state.borrow().placements.get(&key) {
+            None => (0, 0),
+            Some(Stage::Reserved(..)) => (1, 0),
+            Some(Stage::Delivered(id, _)) => (2, *id),
+            Some(Stage::Cancelled) => (3, 0),
+        }
+    }
+}
+#[test]
+fn positions_follow_commit_even_out_of_order() {
+    let mut s = Geography::create([9; 32]);
+    let plot = s.centers[0];
+    let k = |n| (ActorId::new([1; 32]), n);
+    let a = || ("River".into(), 1, 0);
+    assert!(s.deliver(k(1), None));
+    assert_eq!(s.reserve(k(1), plot, a()), None);
+    assert_eq!(s.reserve(k(2), plot + 2, a()), None);
+    for i in 2..=3 {
+        assert_eq!(s.reserve(k(i), plot, a()), Some(0));
+    }
+    assert!(s.travel.position(1).is_none());
+    for i in [2, 1] {
+        let key = k(i as u128 + 1);
+        for _ in 0..2 {
+            assert!(s.deliver(key, Some((i, 4))))
+        }
+        assert!(!s.deliver(key, None));
+        assert!(!s.deliver(key, Some((i, 5))));
+        assert_eq!(s.travel.position(i), Some((plot, 0, 4, None)));
+    }
+}

@@ -1,4 +1,5 @@
 // Independent builds, a common dependency cache, no deployment side effects.
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -9,8 +10,10 @@ export const programs = [
   ['world-registry', 'examples/foundation', 'directory', ['--example', 'foundation']],
   ['environment', 'environment'],
   ['catalog', 'catalog'],
-  null,
+  ['resident', 'resident', 'people'],
   ['world', 'map', 'map'],
+  null,
+  ['message', 'message'],
 ]
 export function buildPrograms(target = resolve('contracts/target')) {
   const env = {
@@ -22,6 +25,18 @@ export function buildPrograms(target = resolve('contracts/target')) {
     CARGO_NET_OFFLINE: 'true',
   }
   const builds = new Map()
+  const wasmOpt = fileURLToPath(import.meta.resolve('binaryen/bin/wasm-opt'))
+  const optimize = (source, out, ...passes) =>
+    execFileSync(process.execPath, [
+      wasmOpt,
+      ...passes,
+      '--enable-bulk-memory',
+      '--enable-sign-ext',
+      source,
+      '-o',
+      out,
+    ])
+  env.RUSTC_BOOTSTRAP = 'world_resident,world_map,world_land,world_governance,world_workshop'
   for (const [role, program] of programs.entries()) {
     if (!program) continue
     const [pkg, file, example = 'headers', flags = []] = program
@@ -33,10 +48,23 @@ export function buildPrograms(target = resolve('contracts/target')) {
         stdio: ['ignore', 'pipe', 'inherit'],
       })
     cargo('test', ...(flags.length ? flags : ['--lib']))
-    cargo('build', ...flags, '--release', '--target', 'wasm32v1-none')
-    const code = readFileSync(
-      resolve(target, 'wasm32v1-none/release', (flags.length ? file : 'world_' + file) + '.wasm'),
-    )
+    const base = resolve(target, 'wasm32v1-none/release', flags.length ? file : 'world_' + file)
+    const large = [3, 4, 5, 7, 9].includes(role)
+    if (large) {
+      cargo(
+        'rustc',
+        '--release',
+        '--lib',
+        '--target',
+        'wasm32v1-none',
+        '--',
+        '-Zlocation-detail=none',
+        '-Zfmt-debug=none',
+      )
+      optimize(base + '.wasm', base + '.small.wasm', '-Oz', '--converge')
+      optimize(base + '.small.wasm', base + '.opt.wasm', '--flatten', '--rereloop', '-Oz')
+    } else cargo('build', ...flags, '--release', '--target', 'wasm32v1-none')
+    const code = readFileSync(base + (large ? '.opt.wasm' : '.wasm'))
     const rows = cargo('run', '--example', example)
       .trim()
       .split(/\r?\n/)
@@ -50,6 +78,24 @@ export function buildPrograms(target = resolve('contracts/target')) {
       assert.equal(headers['Registration.Grant'], '0x474d01104f9b373dd51692a002000000')
     else assert.equal(headers['Directory.Attest'], '0x474d0110ab994d54a0d5420e01000000')
     builds.set(role, { role, pkg, code, headers, codeId: blake2AsHex(code), bytes: code.length })
+  }
+  for (const [role, name, path, constant] of [
+    [2, 'WorldCatalog.TypeAt', 'resident/src/birth', 'TYPE_AT'],
+    [4, 'Placement.Prepare', 'resident/src/birth', 'PREPARE'],
+    [4, 'Placement.Decide', 'resident/src/birth', 'DECIDE'],
+    [3, 'Access.Authorize', 'action', 'AUTHORIZE'],
+    [3, 'Access.Release', 'action', 'RELEASE'],
+    [3, 'Access.Witness', 'world/src/social', 'WITNESS'],
+    [4, 'Neighborhood.Presence', 'message/src/lib', 'PRESENCE'],
+  ]) {
+    const line = readFileSync('contracts/' + path + '.rs', 'utf8')
+      .split('const ' + constant + ':')[1]
+      ?.split('=')[1]
+    assert.equal(
+      line?.match(/0x[0-9a-f]{32}/)?.[0],
+      builds.get(role).headers[name],
+      path + ' ' + constant,
+    )
   }
   return builds
 }

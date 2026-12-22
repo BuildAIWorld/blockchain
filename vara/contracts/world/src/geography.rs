@@ -1,5 +1,6 @@
 use crate::*;
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Encode)]
+#[codec(crate=scale_codec)]
 pub struct Plot {
     pub initial: [u32; 2],
     pub until: u32,
@@ -9,6 +10,20 @@ pub struct Plot {
     pub round: u32,
 }
 pub struct Geography {
+    pub inflight: Store<Key, action::Request>,
+    pub funds: funds::Funds,
+    pub receipts: Store<Key, Receipt>,
+    pub rules: rules::Ledger,
+    pub lifecycle: lifecycle::Lifecycle,
+    pub round: u32,
+    pub deadline: u32,
+    pub round_version: u32,
+    pub pending: BTreeMap<u64, Vec<Id>>,
+    pub registrations: BTreeMap<u64, Key>,
+    pub last: Store<u64, (u32, Vec<Id>, u128)>,
+    pub burn: u128,
+    pub placements: Store<Key, placement::Stage>,
+    pub travel: mobility::Travel,
     pub atlas: atlas::Atlas,
     pub grid: Grid,
     pub habitable: u64,
@@ -20,6 +35,20 @@ pub struct Geography {
 impl Default for Geography {
     fn default() -> Self {
         Self {
+            inflight: Default::default(),
+            funds: Default::default(),
+            receipts: Default::default(),
+            rules: Default::default(),
+            lifecycle: Default::default(),
+            round: 1,
+            deadline: Default::default(),
+            round_version: 1,
+            pending: Default::default(),
+            registrations: Default::default(),
+            last: Default::default(),
+            burn: Default::default(),
+            placements: Default::default(),
+            travel: Default::default(),
             atlas: Default::default(),
             grid: Grid::new(0),
             habitable: 0,

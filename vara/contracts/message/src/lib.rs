@@ -4,10 +4,10 @@ use sails_rs::{
     prelude::*,
 };
 
-// Cross-checked against the optional ledger header by the build script.
-pub const PRESENCE: [u8; 16] = [
-    0x47, 0x4d, 0x01, 0x10, 0xc3, 0x26, 0x31, 0x8a, 0x59, 0x9a, 0xa3, 0xfb, 0x02, 0x00, 0x00, 0x00,
-];
+#[path = "../../manifest.rs"]
+pub mod manifest;
+use manifest::{Binding, MESSAGE, Registration, Spec, WORLD};
+pub const PRESENCE: [u8; 16] = 0x474d0110ade70ea30b8d04ac02000000u128.to_be_bytes();
 type Speech = (u64, u64, u64, u64, u64, u32, String);
 type Line = (u64, u64, u64, u64, u64, u32, u64, String);
 const LIMIT: u64 = 256;
@@ -73,17 +73,19 @@ impl History {
 }
 
 pub struct WorldMessage {
-    world: ActorId,
+    binding: Binding,
     history: cell::RefCell<History>,
 }
 #[program]
 impl WorldMessage {
-    pub fn new(world: ActorId) -> Self {
-        assert!(world != ActorId::zero() && world != exec::program_id() && msg::value() == 0);
+    pub fn new(spec: Spec) -> Self {
         Self {
-            world,
+            binding: Binding::new(spec, MESSAGE),
             history: Default::default(),
         }
+    }
+    pub fn registration(&self) -> Registration<'_> {
+        Registration(&self.binding)
     }
     pub fn conversation(&self) -> Conversation<'_> {
         Conversation(self)
@@ -91,7 +93,7 @@ impl WorldMessage {
 }
 fn presence(reply: &[u8]) -> Option<(u32, u64)> {
     let mut header = PRESENCE;
-    header[14] = 10;
+    header[14] = 7;
     let mut data = reply.strip_prefix(&header)?;
     let proof = Option::<(u32, u64)>::decode(&mut data).ok()??;
     data.is_empty().then_some(proof)
@@ -102,7 +104,7 @@ pub struct Conversation<'a>(&'a WorldMessage);
 impl Conversation<'_> {
     #[export]
     pub fn binding(&self) -> ActorId {
-        self.0.world
+        self.0.binding.manifest.peers[WORLD]
     }
     #[export]
     pub fn rate(&self, serial: u64) -> (u64, u32) {
@@ -120,12 +122,14 @@ impl Conversation<'_> {
     pub async fn say(&mut self, speech: (u64, u64, u64, u64, u64, u32, String)) -> bool {
         assert_eq!(msg::value(), 0);
         let start = exec::block_height();
-        if !self.0.history.borrow().allows(start, &speech) {
+        if !self.0.binding.active() || !self.0.history.borrow().allows(start, &speech) {
             return false;
         }
         let mut data = PRESENCE.to_vec();
         (msg::source(), speech.0, speech.1, speech.2, speech.3).encode_to(&mut data);
-        let Ok(future) = msg::send_bytes_for_reply(self.0.world, data, 0, 0) else {
+        let Ok(future) =
+            msg::send_bytes_for_reply(self.0.binding.manifest.peers[WORLD], data, 0, 0)
+        else {
             return false;
         };
         let Ok(bytes) = future.await else {
@@ -150,14 +154,14 @@ mod tests {
     #[test]
     fn proof_has_exact_route_payload_and_chain_time() {
         let mut h = PRESENCE;
-        h[14] = 10;
+        h[14] = 7;
         let mut data = h.to_vec();
         let receipt = Some((5u32, 1700000000000u64));
         receipt.encode_to(&mut data);
         assert_eq!(presence(&data), receipt);
         data[14] = 1;
         assert_eq!(presence(&data), None);
-        data[14] = 10;
+        data[14] = 7;
         data.push(9);
         assert_eq!(presence(&data), None);
         assert_eq!(presence(&[&h[..], &[0]].concat()), None);

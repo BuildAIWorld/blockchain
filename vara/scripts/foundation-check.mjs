@@ -9,7 +9,7 @@ import { query } from '../dist/registry.js'
 
 const zero = '0x' + '00'.repeat(32)
 const specType = '(H256,H256,[H256;10],H256,Option<(H256,[H256;2])>,H256,H128,H128)'
-const candidates = buildPrograms()
+const candidates = new Map([...buildPrograms()].filter(([role]) => [0, 1, 2, 4].includes(role)))
 await withProjectNode(async (ctx) => {
   const { api, ws, alice, aurora } = ctx
   const costs = await meter(ctx, 'incomplete')

@@ -1,7 +1,51 @@
 use blake2::{Blake2s256, Digest};
 use collections::BTreeMap;
-use sails_rs::{gstd::exec, prelude::*};
+use sails_rs::{
+    gstd::{exec, msg},
+    prelude::*,
+};
+#[path = "../../action.rs"]
+pub mod action;
 mod atlas;
+#[path = "../../calls.rs"]
+mod calls;
+#[path = "../../funds.rs"]
+pub mod funds;
+#[path = "../../identity_fee.rs"]
+pub mod identity_fee;
+#[path = "../../lifecycle.rs"]
+pub mod lifecycle;
+#[path = "../../log.rs"]
+mod log;
+mod mobility;
+mod placement;
+#[path = "../../rules.rs"]
+pub mod rules;
+mod social;
+#[path = "../../store.rs"]
+pub mod store;
+use action::Recovery;
+use funds::{Key, Receipt, Settlement};
+use sails_rs::meta::{ProgramMeta, SailsMessageHeader, ServiceMeta};
+use store::Store;
+mod exploration;
+mod frontier;
+mod rounds;
+pub use frontier::WorldExploration;
+pub use mobility::WorldMobility;
+pub use rounds::Rounds;
+type Owner = World;
+type State = Geography;
+type TripData = mobility::Trip;
+type TokenId = u64;
+const MAX_PLAYERS: usize = 8;
+const MAX_SURVEY: usize = 10;
+const ROUND_REQUESTS: usize = 32;
+fn require_zero_value() {
+    assert_eq!(msg::value(), 0)
+}
+pub use placement::Placement;
+pub use social::Neighborhood;
 #[path = "../../field.rs"]
 mod field;
 mod geography;
@@ -56,4 +100,28 @@ impl World {
     pub fn geography(&self) -> GeographyView<'_> {
         GeographyView(self)
     }
+    pub fn placement(&self) -> Placement<'_> {
+        Placement(self)
+    }
+    pub fn neighborhood(&self) -> Neighborhood<'_> {
+        Neighborhood(self)
+    }
+    pub fn mobility(&self) -> WorldMobility<'_> {
+        WorldMobility(self)
+    }
+    pub fn exploration(&self) -> WorldExploration<'_> {
+        WorldExploration(self)
+    }
+    pub fn rounds(&self) -> Rounds<'_> {
+        Rounds(self)
+    }
+    pub fn settlement(&self) -> Settlement<'_> {
+        Settlement(self)
+    }
+    pub fn recovery(&self) -> Recovery<'_> {
+        Recovery(self)
+    }
 }
+
+#[cfg(test)]
+mod travel_tests;

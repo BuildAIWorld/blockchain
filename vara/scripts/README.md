@@ -116,3 +116,5 @@ Run `node scripts/obligations.mjs` from `vara/` with the local offline toolchain
 ## Foundation checks
 
 From `vara/`, run `node scripts/foundation-build.mjs` to build the separate registry, environment, catalog and world and inspect the generated method IDs. [foundation-check.mjs](foundation-check.mjs) starts a temporary Development node, checks upload simulation for each program, uploads all four, validates the first geography and catalog reads, then checks that two absent mandatory programs block activation. It never writes an endpoint. It requires the SDK build and local offline Rust and Gear installations.
+
+The foundation build also compiles Resident, World movement and Message, validates their peer requests against generated Sails headers, and checks the deployment byte limit after Binaryen optimization. The negative activation test deliberately omits Resident, Land and optional roles. Use the pinned baseline checkout for the historical social workload.

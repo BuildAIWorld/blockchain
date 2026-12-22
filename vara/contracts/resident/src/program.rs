@@ -1,0 +1,95 @@
+use collections::BTreeMap;
+#[path = "../../store.rs"]
+pub mod store;
+use sails_rs::{
+    gstd::{exec, msg},
+    meta::{ProgramMeta, SailsMessageHeader, ServiceMeta},
+    prelude::*,
+};
+use store::Store;
+mod access;
+pub use access::Access;
+mod birth;
+#[path = "../../calls.rs"]
+mod calls;
+mod census;
+mod controller;
+#[path = "../../funds.rs"]
+pub mod funds;
+mod identity;
+#[path = "../../identity_fee.rs"]
+mod identity_fee;
+#[path = "../../lifecycle.rs"]
+pub mod lifecycle;
+#[path = "../../log.rs"]
+mod log;
+#[path = "../../manifest.rs"]
+pub mod manifest;
+mod payments;
+mod profile;
+#[path = "../../rules.rs"]
+pub mod rules;
+mod security;
+mod transfers;
+mod validation;
+pub use birth::Birth;
+pub use census::Residents;
+use funds::{Key, Receipt, Settlement};
+pub use identity::ResidentIdentity;
+use identity_fee::MODEL_COUNT;
+use manifest::{Binding, RESIDENT, Registration, Spec};
+use payments::schedule;
+type Owner = Resident;
+type TokenId = u64;
+type Id = u64;
+type TripData = ();
+fn require_zero_value() {
+    assert_eq!(msg::value(), 0)
+}
+#[derive(Default)]
+struct State {
+    people: profile::Residents,
+    security: security::Security,
+    pending: Store<ActorId, birth::Application>,
+    busy: access::Locks,
+    funds: funds::Funds,
+    receipts: Store<Key, Receipt>,
+    rules: rules::Ledger,
+    lifecycle: lifecycle::Lifecycle,
+}
+impl State {
+    fn settle_by(&self) -> u32 {
+        0
+    }
+}
+pub struct Resident {
+    binding: Binding,
+    state: cell::RefCell<State>,
+}
+#[program]
+impl Resident {
+    pub fn new(spec: Spec) -> Self {
+        Self {
+            binding: Binding::new(spec, RESIDENT),
+            state: Default::default(),
+        }
+    }
+    pub fn registration(&self) -> Registration<'_> {
+        Registration(&self.binding)
+    }
+    pub fn residents(&self) -> Residents<'_> {
+        Residents(self)
+    }
+    pub fn resident_identity(&self) -> ResidentIdentity<'_> {
+        ResidentIdentity(self)
+    }
+    pub fn birth(&self) -> Birth<'_> {
+        Birth(self)
+    }
+    pub fn settlement(&self) -> Settlement<'_> {
+        Settlement(self)
+    }
+    pub fn access(&self) -> Access<'_> {
+        Access(self)
+    }
+}

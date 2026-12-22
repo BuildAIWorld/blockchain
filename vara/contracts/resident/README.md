@@ -1,7 +1,7 @@
 # Resident
 
-Initiates scoped requests and owns commit decisions and payments. The isolated protocol build is for two-program failure tests only. It is excluded from game deployments.
+[Birth and identity services](src/README.md) accept the original signer and fee, pin one Catalog edition, and request a World position. Only completed deliveries qualify for play. The issuer binds authorizations to the caller, role, resident, epoch and signed action. A transfer cannot pass an outstanding lock.
 
-[Service](src/README.md) · [Headers](examples/README.md) · [Program catalog](../README.md)
+Run `cargo test --locked --lib` and `cargo run --locked --example people`. The separate `--features rehearsal` fixture exercises message failure and repayment. It cannot be used as the game service.
 
-Run `cargo test --locked --features rehearsal` here. The chain fixture uses an isolated Development node.
+[Headers](examples/README.md) · [Program catalog](../README.md)

@@ -5,7 +5,6 @@ pub mod decision;
 #[cfg(test)]
 #[path = "../../world/src/delivery.rs"]
 mod delivery;
-#[cfg(any(test, feature = "rehearsal"))]
 #[path = "../../obligation.rs"]
 pub mod obligation;
 #[cfg(any(test, feature = "rehearsal"))]
@@ -15,3 +14,5 @@ pub mod permits;
 pub mod rehearsal;
 #[cfg(test)]
 mod tests;
+#[cfg(not(feature="rehearsal"))]
+include!("program.rs");
