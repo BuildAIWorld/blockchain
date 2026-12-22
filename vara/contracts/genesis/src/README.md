@@ -16,3 +16,5 @@
 The identity tests load v15 vectors from [abi.lock](../../../scripts/abi.lock) via `include_str!`. Keep the scripts directory when copying the Vara module. Production code never reads the documents. The `atlas_scale_growth_per_chunk_and_closed_round` test measures SCALE growth of reveal maps and round indexes.
 
 [Parent guide](../README.md) · [Contributor instructions](../../../../AGENTS.md)
+
+[social.rs](social.rs) maintains a per-district index and a global activity version. Birth and successful journeys update membership. District pages contain up to 32 residents after a serial. Presence returns the proof height and timestamp only for a matching controller, epoch, playable state, plot and position revision in an active world. [Message](../../message/README.md) consumes the proof. No conversation state or speech writes are kept here.

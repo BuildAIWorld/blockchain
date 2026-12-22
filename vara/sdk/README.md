@@ -5,3 +5,31 @@ Adapt messages, SCALE codecs, wallets, finalized snapshots, and receipts. Use sh
 In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md), [worldRegistryHeaders.ts](worldRegistryHeaders.ts) exports office headers. [worldRegistry.ts](worldRegistry.ts) validates the optional charter. The committee must be empty or have two valid members. Read `Mandate` for historical founding authority and `Current` for the incumbent. Tests must leave the web manifest unchanged.
 
 [Vara](../README.md) · [Contributor instructions](../../AGENTS.md)
+
+## Resident travel
+
+For deployment 23, `openWilderness` verifies registry and survey manifests. A snapshot includes the finalized hash `at`, program, deployment, separate purchase and survey limits, birthplace in `person.tile` and current `position`. Use `surface(at, id)` only on revealed plots. Pass an ordered path, fare in base units and optional targets to `quoteTravel(snapshot, path, fare, targets)`. The SDK compares the contract quote and checks identity, location revision, rules and expiry before submission. The ordinary `quote('explore', …)` remains for legacy deployments.
+
+Use `journey(at, serial, revision)`, `exploration(at, nonce)` and `orderAt(at, nonce)` for replay and payment reconciliation. Combined action 24 with status 0 retains travel and declines registration. Never infer credit from the ledger refund alone or resubmit automatically.
+
+`sky(at, id)` and `weather(at, id)` expose public conditions. `conditions(at, id)` combines local cover with the registry clock for deployments 22 and 23. It returns null on hidden terrain and rejects inconsistent heights or slots. Local time is measured in game milliseconds since local midnight.
+
+Use `finalizedHash()` to pin public sky and regional samples without loading the land or wallet inventory.
+
+## Resident services
+
+For a connected deployment 23 wallet use `services(snapshot, orderNumber?)` for a pinned view of the charter, pending role changes, payer bond and first workshop grant. Only the reviewed issuer 1 code, edition, terms, registry and active writer are accepted. A historical serial must belong to the current resident. During production migration no provisional balance is spendable. `serviceActions(view)` lists candidate actions. `quoteService(view, action)` checks the current ledger and derives one transaction. Call submit once after confirmation and re-read the ledger. Finality only proves queuing. A released bond still requires separate verification of the payer's credit. Handover rejects a pending reservation.
+
+Surface reads on deployment 23 check the corner mean, relief, water class and field bounds before returning public terrain.
+
+## Council browser adapter
+
+The separate `@myaiworld/vara/council` export provides `open(pin)` and [public types](councilTypes.ts). [Council reads](councilRead.ts) pin block 1, check DEV, registration, module hashes and schema, and use a single finalized hash per snapshot. [Governance](councilGovernance.ts) verifies motion bytes, roles and ledger state. [Native evidence](councilFinance.ts) derives Pure and multisig addresses and returns bounded transfer pages with explicit gaps. Order credits require matching delivery events. Transaction inclusion alone cannot establish business settlement.
+
+[Plans](councilPlan.ts) restrict actions to the solo DEV charter and the recognized proxy policy. [Sessions](council.ts) separate login proofs from transactions. Preview validity is 16 native blocks. Signer, authority, terms and fee are rechecked before and after signing. No automatic resubmission. Call `close()` when replacing a connection. Use the [isolated scripts](../scripts/README.md#council-dev) for integration.
+
+## Direct game
+
+[direct.ts](direct.ts) binds the build to one network and watches finalized heads. [gameEndpoint.ts](gameEndpoint.ts) defaults to loopback DEV. The workspace replaces it only in a temporary build alongside the matching genesisDeployment.ts. Public builds require Vara testnet genesis, WSS, TVARA, 12 decimals and the verified registry and module codes. Mainnet is unavailable. The [wallet entry](wallet.ts) exports watchNetwork, gameNetwork, gameConfig, connectWallet and openWilderness. Transaction-only connection can use signPayload without signRaw.
+
+[neighborhood.ts](neighborhood.ts) exposes social, people, messages and quoteSpeech on the client. Cache membership by district and activity version. Older mobile worlds sample serials incrementally without speech. The separate Message target must have the reviewed code ID, initialized state and an immutable binding to this world. A speech quote reads its Rate, checks Genesis Presence at the same finalized hash, estimates gas for the cross-program call and checks available funds. The adapter checks the binding, rate, location and authorization again before signing. Only Message receives the transaction. The signed value is zero. Queueing alone never proves delivery. Read the matching plot record at a finalized block.

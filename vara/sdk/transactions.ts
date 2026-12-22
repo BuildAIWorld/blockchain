@@ -4,6 +4,7 @@ import type { Signer } from '@polkadot/types/types'
 import { decodeAddress } from '@polkadot/util-crypto'
 import { u8aToHex } from '@polkadot/util'
 import type { PlayerSession, WalletConnection } from '@myaiworld/protocol'
+import { network, verifyTarget } from './direct.js'
 import { VARA_LOCAL } from './config.js'
 const key = (address: string) => u8aToHex(decodeAddress(address))
 
@@ -53,18 +54,23 @@ export function connectDev(player: PlayerSession, program: string) {
 export async function connectReader(
   player: Pick<PlayerSession, 'network' | 'genesis'> & { address?: string },
   program: string,
+  game = false,
 ) {
-  if (player.network !== 'vara' || player.genesis !== VARA_LOCAL) throw Error('DEV_ONLY')
+  const expected = game ? network : { rpc: 'ws://127.0.0.1:9944', local: true, genesis: VARA_LOCAL }
+  if (!expected.local) verifyTarget()
+  if (player.network !== 'vara' || player.genesis !== expected.genesis) throw Error('DEV_ONLY')
   if (player.address === '') throw Error('INVALID_ADDRESS')
   // Public reads supply a zero origin to Gear. Never expose it as a player.
   const owner = player.address === undefined ? '0x' + '00'.repeat(32) : key(player.address)
-  const ws = new WsProvider('ws://127.0.0.1:9944', false)
+  const ws = new WsProvider(expected.rpc, false)
   try {
     await ws.connect()
     const api = await ApiPromise.create({ provider: ws, noInitWarn: true, throwOnConnect: true })
     if (
-      api.genesisHash.toHex() !== VARA_LOCAL ||
-      (await api.rpc.system.chainType()).toString() !== 'Development'
+      api.genesisHash.toHex() !== expected.genesis ||
+      (expected.local && (await api.rpc.system.chainType()).toString() !== 'Development') ||
+      (!expected.local &&
+        (api.registry.chainDecimals[0] !== 12 || api.registry.chainTokens[0] !== 'TVARA'))
     )
       throw Error('DEV_ONLY')
     const registry = { api, ws, owner, program }

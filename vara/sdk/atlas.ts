@@ -6,7 +6,7 @@ import { connectReader } from './transactions.js'
 
 // No signer or write client is handed to a visitor, even with a connected account.
 export async function openAtlas(genesis: string, address?: string): Promise<AtlasReader> {
-  const connection = await connectReader({ network: 'vara', genesis, address }, landProgram)
+  const connection = await connectReader({ network: 'vara', genesis, address }, landProgram, true)
   const registry = { ...connection.registry, program }
   const readers = new Map<number, Awaited<ReturnType<typeof landReader>>>()
   async function snapshot(country: string, includeStock = true): Promise<LandSnapshot> {

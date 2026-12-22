@@ -1,3 +1,4 @@
+import { skyHeaders } from './worldRegistryHeaders.js'
 import { u8aToHex } from '@polkadot/util'
 import { climateHeaders as h } from './genesisHeaders.js'
 import { query, type Registry } from './registry.js'
@@ -113,4 +114,40 @@ export async function environmentAt(reg: Registry, at: string, plot: number) {
     frost,
     ice,
   }
+}
+
+export async function skyAt(reg: Registry, at: string, plot: number) {
+  supported(reg)
+  worldPoint(plot)
+  const args = reg.api.createType('(u64,Option<u32>)', [plot, null]).toU8a()
+  const row = (await query(
+    { ...reg, program: reg.root!.address },
+    skyHeaders.SkyAt + u8aToHex(args).slice(2),
+    at,
+    'Option<(u32,u64,(i32,i32,u8),u64,u8,u32,u32,bool)>',
+    0,
+    2,
+  )) as [number, number, [number, number, number], number, number, number, number, boolean] | null
+  if (!row) throw Error('WORLD_SKY')
+  const [height, elapsed, [latitude, longitude, hemisphere], phase, index, local, daylight, day] =
+    row
+  const season = (['spring', 'summer', 'autumn', 'winter'] as const)[index]
+  if (
+    !season ||
+    !Number.isSafeInteger(elapsed) ||
+    local >= 86400000 ||
+    daylight > 86400000 ||
+    phase !== elapsed % 31556926080 ||
+    day !== (local >= (86400000 - daylight) / 2 && local < (86400000 + daylight) / 2)
+  )
+    throw Error('WORLD_SKY')
+  return { height, elapsed, latitude, longitude, hemisphere, phase, season, local, daylight, day }
+}
+
+export async function conditionsAt(reg: Registry, at: string, plot: number) {
+  const [sky, air] = await Promise.all([skyAt(reg, at, plot), environmentAt(reg, at, plot)])
+  if (!air) return null
+  if (sky.height !== air.height || air.slot !== Math.floor(sky.elapsed / 7200000))
+    throw Error('WORLD_CLIMATE')
+  return { sky, air }
 }

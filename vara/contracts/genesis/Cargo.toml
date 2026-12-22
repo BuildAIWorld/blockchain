@@ -20,6 +20,7 @@ strip = "symbols"
 
 # Isolated lifecycle tests only. Normal builds reject all authority bindings.
 [features]
+social = []
 rehearsal = []
 workshop = ["rehearsal"]
 
@@ -27,4 +28,7 @@ workshop = ["rehearsal"]
 inherits = "release"
 
 [profile.rehearsal]
+inherits = "release"
+
+[profile.social]
 inherits = "release"

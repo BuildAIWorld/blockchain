@@ -1,11 +1,12 @@
 import { ApiPromise, Keyring, WsProvider } from '@polkadot/api'
 import { VARA_LOCAL, VaraReader, varaConfig } from '@myaiworld/vara'
 
-export async function onDev(action) {
+export async function onDev(action, port = 9944) {
+  if (![9944, 19945, 19946].includes(port)) throw Error('Unexpected DEV endpoint')
   const config = varaConfig()
   if (config.environment !== 'dev') throw Error('Dev only')
-  await new VaraReader(config).status()
-  const ws = new WsProvider('ws://127.0.0.1:9944', false)
+  if (port === 9944) await new VaraReader(config).status()
+  const ws = new WsProvider('ws://127.0.0.1:' + port, false)
   try {
     await ws.connect()
     const api = await ApiPromise.create({ provider: ws, noInitWarn: true, throwOnConnect: true })

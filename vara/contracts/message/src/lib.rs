@@ -1,0 +1,211 @@
+#![cfg_attr(target_arch = "wasm32", no_std)]
+use sails_rs::{
+    gstd::{exec, msg},
+    prelude::*,
+};
+
+// Cross-checked against the optional ledger header by the build script.
+pub const PRESENCE: [u8; 16] = [
+    0x47, 0x4d, 0x01, 0x10, 0xc3, 0x26, 0x31, 0x8a, 0x59, 0x9a, 0xa3, 0xfb, 0x02, 0x00, 0x00, 0x00,
+];
+type Speech = (u64, u64, u64, u64, u64, u32, String);
+type Line = (u64, u64, u64, u64, u64, u32, u64, String);
+const LIMIT: u64 = 256;
+
+#[derive(Default)]
+struct History {
+    last: collections::BTreeMap<u64, (u64, u32)>,
+    sequence: u64,
+    lines: Vec<Line>,
+}
+impl History {
+    fn rate(&self, serial: u64) -> (u64, u32) {
+        self.last.get(&serial).copied().unwrap_or_default()
+    }
+    fn allows(&self, at: u32, s: &Speech) -> bool {
+        let (serial, epoch, _, _, previous, until, text) = s;
+        let last = self.rate(*serial);
+        *serial != 0
+            && *epoch != 0
+            && *until > at
+            && *until - at <= 120
+            && *previous == last.0
+            && (*previous == 0 || at.saturating_sub(last.1) >= 5)
+            && self.sequence < u64::MAX - 1
+            && text.len() <= 180
+            && !text.trim().is_empty()
+            && !text.chars().any(|c| {
+                c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
+            })
+    }
+    fn commit(&mut self, start: u32, now: u32, proof: (u32, u64), s: Speech) -> bool {
+        let (at, time) = proof;
+        // The await can interleave two submissions. Recheck the cursor at commit.
+        if at < start || at > now || now >= s.5 || !self.allows(at, &s) {
+            return false;
+        }
+        let (serial, epoch, plot, revision, _, _, text) = s;
+        self.sequence += 1;
+        let seq = self.sequence;
+        self.last.insert(serial, (seq, at));
+        let line = (seq, plot, serial, epoch, revision, at, time, text);
+        if seq > LIMIT {
+            self.lines[((seq - 1) % LIMIT) as usize] = line
+        } else {
+            self.lines.push(line)
+        }
+        true
+    }
+    fn page(&self, plot: u64, before: u64) -> Vec<Line> {
+        let end = if before == 0 {
+            self.sequence
+        } else {
+            self.sequence.min(before - 1)
+        };
+        (self.sequence.saturating_sub(LIMIT) + 1..=end)
+            .rev()
+            .map(|seq| &self.lines[((seq - 1) % LIMIT) as usize])
+            .filter(|row| row.1 == plot)
+            .take(8)
+            .cloned()
+            .collect()
+    }
+}
+
+pub struct WorldMessage {
+    world: ActorId,
+    history: cell::RefCell<History>,
+}
+#[program]
+impl WorldMessage {
+    pub fn new(world: ActorId) -> Self {
+        assert!(world != ActorId::zero() && world != exec::program_id() && msg::value() == 0);
+        Self {
+            world,
+            history: Default::default(),
+        }
+    }
+    pub fn conversation(&self) -> Conversation<'_> {
+        Conversation(self)
+    }
+}
+fn presence(reply: &[u8]) -> Option<(u32, u64)> {
+    let mut header = PRESENCE;
+    header[14] = 10;
+    let mut data = reply.strip_prefix(&header)?;
+    let proof = Option::<(u32, u64)>::decode(&mut data).ok()??;
+    data.is_empty().then_some(proof)
+}
+
+pub struct Conversation<'a>(&'a WorldMessage);
+#[service]
+impl Conversation<'_> {
+    #[export]
+    pub fn binding(&self) -> ActorId {
+        self.0.world
+    }
+    #[export]
+    pub fn rate(&self, serial: u64) -> (u64, u32) {
+        self.0.history.borrow().rate(serial)
+    }
+    #[export]
+    pub fn messages(
+        &self,
+        plot: u64,
+        before: u64,
+    ) -> Vec<(u64, u64, u64, u64, u64, u32, u64, String)> {
+        self.0.history.borrow().page(plot, before)
+    }
+    #[export]
+    pub async fn say(&mut self, speech: (u64, u64, u64, u64, u64, u32, String)) -> bool {
+        assert_eq!(msg::value(), 0);
+        let start = exec::block_height();
+        if !self.0.history.borrow().allows(start, &speech) {
+            return false;
+        }
+        let mut data = PRESENCE.to_vec();
+        (msg::source(), speech.0, speech.1, speech.2, speech.3).encode_to(&mut data);
+        let Ok(future) = msg::send_bytes_for_reply(self.0.world, data, 0, 0) else {
+            return false;
+        };
+        let Ok(bytes) = future.await else {
+            return false;
+        };
+        let Some(proof) = presence(&bytes) else {
+            return false;
+        };
+        self.0
+            .history
+            .borrow_mut()
+            .commit(start, exec::block_height(), proof, speech)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn speech(previous: u64) -> Speech {
+        (1, 2, 3, 4, previous, 123, String::from("你好 🌱"))
+    }
+    #[test]
+    fn proof_has_exact_route_payload_and_chain_time() {
+        let mut h = PRESENCE;
+        h[14] = 10;
+        let mut data = h.to_vec();
+        let receipt = Some((5u32, 1700000000000u64));
+        receipt.encode_to(&mut data);
+        assert_eq!(presence(&data), receipt);
+        data[14] = 1;
+        assert_eq!(presence(&data), None);
+        data[14] = 10;
+        data.push(9);
+        assert_eq!(presence(&data), None);
+        assert_eq!(presence(&[&h[..], &[0]].concat()), None);
+    }
+    #[test]
+    fn interleaved_replies_expiry_and_cooldown() {
+        let mut h = History::default();
+        assert!(!h.allows(1, &speech(0)));
+        assert!(!h.commit(5, 9, (4, 1), speech(0)));
+        assert!(!h.commit(5, 9, (10, 1), speech(0)));
+        assert!(!h.commit(5, 123, (6, 1), speech(0)));
+        assert!(h.allows(5, &speech(0)));
+        assert!(h.allows(6, &speech(0)));
+        assert!(h.commit(5, 7, (6, 1700000000000), speech(0)));
+        assert!(!h.commit(6, 15, (11, 2), speech(0)));
+        assert!(!h.commit(10, 11, (10, 2), speech(1)));
+        assert!(h.commit(11, 14, (11, 2), speech(1)));
+        assert_eq!(h.rate(1), (2, 11));
+        assert_eq!(
+            h.page(3, 2)[0],
+            (1, 3, 1, 2, 4, 6, 1700000000000, String::from("你好 🌱"))
+        );
+    }
+    #[test]
+    fn text_limit_and_bounded_history() {
+        let mut h = History::default();
+        let mut s = speech(0);
+        for invalid in [
+            "树".repeat(61),
+            String::from("  "),
+            String::from("A\nB"),
+            String::from("A\u{202e}"),
+        ] {
+            s.6 = invalid;
+            assert!(!h.allows(5, &s));
+        }
+        for i in 0..260u32 {
+            let at = 5 + i * 5;
+            let mut row = speech(i as u64);
+            row.5 = at + 5;
+            row.6 = "树".repeat(60);
+            assert!(h.commit(at, at, (at, at as u64), row));
+        }
+        assert_eq!(h.page(3, 0).len(), 8);
+        assert_eq!(h.page(3, 0)[0].0, 260);
+        assert_eq!(h.page(3, 253)[0].0, 252);
+        assert!(h.page(3, 5).is_empty());
+        assert_eq!(h.lines.len(), 256);
+        assert!(h.page(4, 0).is_empty());
+    }
+}

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TypeRegistry } from '@polkadot/types'
 import { u8aToHex } from '@polkadot/util'
+import { travelCalls } from '../sdk/travel.js'
 import { paymentOrder } from '../sdk/assets.js'
 import { genesisHeaders as h, mobilityHeaders, explorationHeaders } from '../sdk/genesisHeaders.js'
 import { query, type Registry } from '../sdk/registry.js'
@@ -107,4 +108,66 @@ test('failed, lost, won and expired exploration legs preserve the paid journey',
       due ? ['due'] : [],
     )
   }
+})
+
+test('travel binds the route, position, epoch, scope and final hash', async () => {
+  const api = new TypeRegistry()
+  const reg = {
+    api,
+    deployment: 23,
+    root: {},
+    ws: {
+      send: async (_: string, args: unknown[]) => {
+        assert.equal(args[5], 'finalized')
+        const payload = String(args[2])
+        assert.ok(payload.startsWith(mobilityHeaders.QuoteRoute))
+        const bytes = api.createType('Option<(u64,u128)>', [1, 100]).toU8a()
+        return {
+          code: { Success: 'Manual' },
+          payload: payload.slice(0, 30) + '0700' + u8aToHex(bytes).slice(2),
+        }
+      },
+    },
+  } as unknown as Registry
+  const build = (path: number[], ids: number[], fare = 100n) =>
+    travelCalls(reg).payload(
+      'finalized',
+      '99',
+      1,
+      { id: 0, revision: 5, updated: 20 },
+      path,
+      fare,
+      ids,
+      2,
+      6n,
+      1,
+      300,
+    )
+  const both = await build([0, 1], [2, 3])
+  assert.ok(both.startsWith(explorationHeaders.MoveAndRegister))
+  const type = '(u128,u64,(u64,u64),(u16,Vec<u8>),(u32,Vec<u64>),(u64,u32,u16,u8,u32),(u32,u32))'
+  assert.equal(
+    both.slice(34),
+    u8aToHex(
+      api
+        .createType(type, [99, 1, [0, 5], [1, [1]], [2, [2, 3]], [6, 1, 1, 1, 300], [0, 1]])
+        .toU8a(),
+    ).slice(2),
+  )
+  assert.ok((await build([0, 1], [])).startsWith(mobilityHeaders.Move))
+  assert.ok((await build([0], [1], 0n)).startsWith(explorationHeaders.Register))
+  await assert.rejects(build([0, 1], [], 101n), /QUOTE_CHANGED/)
+  await assert.rejects(build([0, 1], [2, 2]), /SELECTION/)
+  await assert.rejects(
+    build(
+      [0, 1],
+      Array.from({ length: 11 }, (_, i) => i),
+    ),
+    /SELECTION/,
+  )
+  await assert.rejects(build([1, 0], []), /SELECTION/)
+  await assert.rejects(
+    travelCalls({ ...reg, deployment: 8 }).position('finalized', 1),
+    /UNSUPPORTED/,
+  )
 })

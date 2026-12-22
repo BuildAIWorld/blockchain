@@ -13,5 +13,9 @@
   "dependencies": {
     "@myaiworld/protocol": "file:./myaiworld-protocol-0.2.0.tgz"
   },
-  "devDependencies": { "tsx": "^4.23.0" }
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "tsx": "^4.23.0"
+  }
 }

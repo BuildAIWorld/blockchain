@@ -8,6 +8,8 @@ The programs own authoritative state. The SDK submits transactions and reads fin
 
 ## Build and interface checks
 
+The separate [Council SDK](sdk/README.md#council-browser-adapter) and [Council DEV tools](scripts/README.md#council-dev) serve a pinned local governance client. They use an independent loopback node and manifests.
+
 From `vara/`, with dependencies installed, use Node.js 24.18.0, Rust 1.100.1, target `wasm32v1-none`, and Binaryen 132.0.0. Offline builds require a populated Cargo cache.
 
 ```sh
@@ -39,3 +41,7 @@ Run these npm scripts from the **blockchain root**, using a local DEV node where
 | `npm run governance:test -w @myaiworld/vara` | Isolated charter and succession tests |
 
 Apply the [change policy](../README.md#rule-change-policy) to each [enforced rule](contracts/README.md#genesis-rule-levels). SDKs, scripts, tests, and node tools have no on-chain change level.
+
+## Optional neighborhood ledger
+
+The standalone client connects to Gear through [the SDK](sdk/README.md#direct-game). The optional social profile supplies district and presence reads for a new world. [Message](contracts/message/README.md) is an independently deployed conversation program with a separate code ID and state. The standard release and the v26 ABI remain independent. See [build and deployment checks](scripts/README.md#static-game).

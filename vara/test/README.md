@@ -16,3 +16,15 @@ node --import tsx --test test/*.test.ts test/*.test.mjs
 Run `npm run check:docs` separately. [Build verification](../README.md#build-and-interface-checks) checks the actual Wasm artifacts.
 
 [Vara](../README.md) · [Contributor instructions](../../AGENTS.md)
+
+[Travel](travel.test.ts) checks the deployment guard, origin and authority encoding, all three travel headers, quote drift, target bounds, service routes and payment accounting.
+
+[Climate](climate.test.ts) checks registry and ledger service routes at one hash, local visibility, weather decoding, time and mismatched slots.
+
+[services.test.ts](services.test.ts) checks workshop eligibility, encoding, receipt replay, closed grants, migration freezes, bond maturity and handover preconditions. It uses no live addresses or signing keys.
+
+[Council tests](council.test.ts) cover exact payment values, group membership, preview invalidation and deployment guards without a node. See [Council DEV](../scripts/README.md#council-dev) for opt-in local browser and transaction checks.
+
+[neighborhood.test.ts](neighborhood.test.ts) covers deployment networks, text limits, district pagination, cache invalidation and plot-local message decoding, proof timestamps, controller epochs and refusal of the wrong Message code or world. [static-game.test.mjs](static-game.test.mjs) checks deployment data and rejects additional fields, DEV or mainnet. Run the blockchain workspace tests with `npm test`.
+
+The static game tests also replay finalized head notifications. They cover skipped, duplicate and older heights, disconnection, mixed networks, repeated hashes and subscription cleanup. The separate build check uses a real WebSocket and a read-only game client.

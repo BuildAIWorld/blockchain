@@ -70,3 +70,54 @@ test('route six decodes snow, negative temperatures and flags at one pinned hash
   air[2] = 10001
   await assert.rejects(regionalWeather(reg, 'pin', 0), /WORLD_CLIMATE/)
 })
+
+test('sky and local cover must use the same height and weather slot', async () => {
+  const codec = new TypeRegistry()
+  let height = 569,
+    slot = 12
+  const reg = {
+    deployment: 23,
+    program: 'ledger',
+    root: { origin: 'ledger', address: 'sky' },
+    api: codec,
+    ws: {
+      async send(_: string, params: unknown[]) {
+        assert.equal(params.at(-1), 'pin')
+        const sky = params[1] === 'sky'
+        const bytes = sky
+          ? codec.createType('Option<(u32,u64,(i32,i32,u8),u64,u8,u32,u32,bool)>', [
+              569,
+              86400000,
+              [40000000, 90000000, 5],
+              86400000,
+              0,
+              21600000,
+              43200000,
+              true,
+            ])
+          : codec.createType('Option<(u32,u32,u8,i16,(i16,u8,u16,u16,u16,i16,u8),[u16;5])>', [
+              height,
+              slot,
+              1,
+              0,
+              [1, 0, 0, 0, 0, 0, 0],
+              [0, 0, 0, 0, 0],
+            ])
+        return {
+          code: { Success: 'Manual' },
+          payload:
+            String(params[2]).slice(0, 30) +
+            (sky ? '0200' : '0600') +
+            u8aToHex(bytes.toU8a()).slice(2),
+        }
+      },
+    },
+  } as unknown as Registry
+  const { conditionsAt } = await import('../sdk/climate.js')
+  assert.equal((await conditionsAt(reg, 'pin', 0))?.sky.season, 'spring')
+  height++
+  await assert.rejects(conditionsAt(reg, 'pin', 0), /WORLD_CLIMATE/)
+  height--
+  slot++
+  await assert.rejects(conditionsAt(reg, 'pin', 0), /WORLD_CLIMATE/)
+})

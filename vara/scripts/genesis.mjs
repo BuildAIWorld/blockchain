@@ -1,3 +1,5 @@
+import { messageHeaders as conversation } from '../dist/messageHeaders.js'
+import { messageCode, verifyMessage, neighborhoodCode } from '../dist/neighborhood.js'
 import { bondHeaders } from '../dist/bondHeaders.js'
 import { issuedAsset } from '../dist/business.js'
 import {
@@ -52,13 +54,17 @@ if (process.argv.some((arg) => arg.startsWith('--migrate') || arg === '--legacy'
     'DEV snapshots are no longer imported. Run the ordinary genesis command for a fresh world.',
   )
 }
+const direct = process.argv.includes('--direct')
+if (direct) assert(process.argv.length === 3 && process.env.MAW_DISPOSABLE === process.cwd())
 const identityTest = process.argv.includes('--identity')
 const registryTest = process.argv.includes('--registry')
-const smoke = process.argv.includes('--smoke')
+const council = process.argv.includes('--council') || process.argv.includes('--council-extra')
+if (council) assert.equal(process.argv.length, 3)
+const smoke = council || process.argv.includes('--smoke')
 const workshop = process.argv.includes('--workshop')
 const surveyTest = process.argv.includes('--survey')
-const solo = process.argv.includes('--solo')
-assert(!solo || (smoke && process.argv.length === 4), 'Use --smoke --solo only')
+const solo = council || process.argv.includes('--solo')
+assert(council || !solo || (smoke && process.argv.length === 4), 'Use --smoke --solo only')
 const governed = solo || process.argv.includes('--governance')
 const integrated = governed || process.argv.includes('--integrated')
 const assets = process.argv.includes('--assets')
@@ -72,7 +78,14 @@ assert(!identityTest || (!rehearsal && !registryTest))
 assert(!(rehearsal || registryTest || identityTest) || smoke)
 const isolated = solo || process.argv.includes('--isolated')
 assert(!isolated || smoke, 'Temporary nodes require --smoke')
-const run = isolated ? (await import('./project-node.mjs')).withProjectNode : onDev
+const directPort = process.env.MAW_DIRECT_ALT === '1' ? 19946 : 19945
+const run = direct
+  ? (fn) => onDev(fn, directPort)
+  : council
+    ? (await import('./council-node.mjs')).councilNode
+    : isolated
+      ? (await import('./project-node.mjs')).withProjectNode
+      : onDev
 await run(async (ctx) => {
   const { api, ws, alice, operator, aurora, solara } = ctx
   // Fresh --dev --tmp chains can start with just Alice and Bob funded.
@@ -86,14 +99,15 @@ await run(async (ctx) => {
     }
     if (topUps.length) await submit(api.tx.utility.batchAll(topUps), alice)
   }
-  const profile = workshop ? 'workshop' : rehearsal ? 'rehearsal' : 'release'
-  const deployment = profile === 'release' ? 23 : 20
+  const profile = direct ? 'social' : workshop ? 'workshop' : rehearsal ? 'rehearsal' : 'release'
+  const deployment = direct || profile === 'release' ? 23 : 20
   const wasm = readFileSync(
     (process.env.CARGO_TARGET_DIR || 'contracts/genesis/target') +
       '/wasm32v1-none/' +
       profile +
       '/world_genesis.opt.wasm',
   )
+  if (direct) assert.equal(blake2AsHex(wasm), neighborhoodCode)
   const rootWasm = readFileSync(
     (process.env.CARGO_TARGET_DIR || 'contracts/world-registry/target') +
       '/wasm32v1-none/release/world_registry.wasm',
@@ -109,6 +123,7 @@ await run(async (ctx) => {
   // Old DEV programs stay untouched and cannot supply the new world's state.
   const active =
     !smoke &&
+    !direct &&
     deploymentVersion === deployment &&
     registryPin?.origin === previous &&
     registryPin.code === blake2AsHex(rootWasm) &&
@@ -219,6 +234,13 @@ await run(async (ctx) => {
         rh.AttestBirth.slice(2),
     ],
   ]
+  let message
+  if (direct) {
+    const code = readFileSync('contracts/message/target/wasm32v1-none/release/world_message.wasm')
+    assert.equal(blake2AsHex(code), messageCode)
+    message = address(code)
+    deployments.push([message, code, conversation.New + program.slice(2)])
+  }
   if (governed) deployments.push([address(bondCode), bondCode, bondHeaders.New])
   // Reject oversized ledgers before registering a world that cannot start.
   if ((await api.query.gearProgram.programStorage(program)).isNone) {
@@ -290,10 +312,31 @@ await run(async (ctx) => {
     [program, h.Enroll, 24],
   )
   console.log('DEV · Birth', birth)
+  if (direct) {
+    await verifyMessage(reg, await head(), message)
+    console.log('DEV · Message', message)
+    const pin = { environment: 'dev', rpc: 'ws://127.0.0.1:' + directPort, social: true, message }
+    writeFileSync(
+      'sdk/gameEndpoint.ts',
+      "export const gameEndpoint: {environment:'dev'|'test';rpc:string;social:boolean;message?:string}=" +
+        JSON.stringify(pin) +
+        '\n',
+    )
+  }
   const [fee, origins] = await read(h.BirthRules, '(u128,Vec<u64>)')
   assert.equal(BigInt(fee), unit)
   assert.equal(BigInt(await read(h.HandoverFee, 'u128')), unit)
   assert.equal(origins.length, 12)
+  if (council) {
+    const { manifestPath } = await import('./council-node.mjs')
+    const pin = {
+      abi: 26, network, deployment, root, codes, birth, control, manifest,
+      workshopCode: blake2AsHex(workshopCode),
+      block: (await api.rpc.chain.getBlockHash(1)).toHex(),
+    }
+    writeFileSync(manifestPath, JSON.stringify(pin, null, 2) + '\n', { flag: 'wx' })
+    return
+  }
   if (solo) {
     const { checkSolo } = await import('./governance-check.mjs')
     await checkSolo({

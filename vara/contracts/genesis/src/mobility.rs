@@ -2,14 +2,12 @@
 // for a path. Each step consumes a signed direction and one immutable surface.
 use super::*;
 use identity::Log;
-
 pub const MOVE: u8 = 23;
 pub const MAX_STEPS: u16 = 256;
 pub const FARE_VERSION: u16 = 1;
 pub const FOOT: u8 = 1;
 pub const BASE: u128 = 100_000_000;
 pub const WEIGHTS: [u8; 9] = [10, 15, 30, 50, 30, 50, 80, 5, 15];
-
 pub type Route = (u16, Vec<u8>);
 pub type Origin = (u64, u64); // plot and position revision
 pub type Quote = (u64, u32, u16, u8, u32); // controller epoch, rules, fare, mode, expiry
@@ -26,7 +24,6 @@ pub struct Trip {
     pub tariff: u16,
     pub mode: u8,
 }
-
 #[derive(Encode)]
 #[codec(crate = scale_codec)]
 struct Location {
@@ -34,12 +31,13 @@ struct Location {
     updated: u32,
     journeys: Log<Key>,
 }
-
 #[derive(Default, Encode)]
 #[codec(crate = scale_codec)]
 pub struct Travel {
     residents: Log<Location>,
     pub fares: u128,
+    #[cfg(feature = "social")]
+    pub neighborhood: social::Districts,
 }
 
 impl Travel {
@@ -49,6 +47,8 @@ impl Travel {
             updated: now,
             journeys: Log::default(),
         });
+        #[cfg(feature = "social")]
+        self.neighborhood.place(token, None, plot);
         assert_eq!(id, token);
     }
     pub fn position(&self, token: u64) -> Option<(u64, u64, u32, Option<Key>)> {

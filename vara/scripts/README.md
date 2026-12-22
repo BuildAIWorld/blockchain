@@ -40,3 +40,53 @@ For the world regression, run `node scripts/contract.mjs --genesis --lifecycle`,
 3. Run `npm run check:foundations` for the combined build and [artifact check](check-foundations.mjs). It compares the lock's SHA-256 and each Wasm size and BLAKE2b-256 digest against [foundations.json](foundations.json). Investigate source, compiler, optimizer, and build settings before approving a new snapshot. Review the lock, SDK, and manifest together and retain reproducible inputs.
 
 [Vara](../README.md) · [Contributor instructions](../../AGENTS.md)
+
+`withProjectNode(run, rpc)` accepts zero for a random temporary port or 9944 for the hub's isolated Web preview. It requires the child to own the requested port, checks Development and the genesis hash, and stops only its own process. The callback also receives the node child handle to abort the preview on an unexpected exit.
+
+## Council DEV
+
+Use Node 24, installed workspace dependencies, the pinned Gear binary and all five verified Wasm outputs from the [foundation build](../README.md#build-and-interface-checks). From `vara/`, run `npm run build` and `node scripts/genesis.mjs --council`. Leave this process running. [Council node](council-node.mjs) starts Gear on loopback port 19944 with `.local/council-chain` and reopens `.local/council.json` on restart. A different first block or mismatched program stops startup. The game deployment stays separate.
+
+In a second terminal in `vara/`, prepare a fresh rehearsal once. The fixture funds public DEV groups and installs the workshop. The survey also creates a resident and closes a round. The extra world is optional for a single-world build.
+
+```sh
+node scripts/council-fixture.mjs --survey
+node scripts/genesis.mjs --council-extra
+node scripts/council-fixture.mjs --council-extra
+node scripts/council-browser.mjs
+```
+
+[Browser packaging](council-browser.mjs) checks candidate code IDs before emitting `dist/council.browser.mjs` and `dist/council.worlds.json`. Provide only these two files to Council. Do not distribute the chain directory, tools or identities. Use Council's local preview on port 4178 for `node scripts/council-chrome.mjs`. The browser rehearsal uses a restricted test login and rejects transaction signing.
+
+[Council checks](council-check.mjs) without flags exercise the test extension and reject submission. The following explicit flags change the first world's state. Run each once, in order, on the fresh fixture. Use only the isolated public development identities.
+
+```sh
+node scripts/council-check.mjs --actions
+node scripts/council-check.mjs --rotation
+node scripts/council-check.mjs --offices
+node scripts/council-check.mjs --veto
+node scripts/council-check.mjs --revoke
+node scripts/council-check.mjs --withdraw
+node scripts/council-check.mjs --settle
+```
+
+Each announcement requires 30 native blocks. These scripts never accept a remote endpoint or a wallet seed. Old native state may be pruned. Keep the two public manifests paired with their original database.
+
+## Static game
+
+After `npm run build` in vara, run `node scripts/social-build.mjs`. The script tests the feature and compares the existing and additional service headers, then builds the isolated social profile. For this crate only it uses RUSTC_BOOTSTRAP with location and Debug details disabled to fit the DEV upload limit. Binaryen compresses the artifact. A byte-code ID mismatch stops the build. The resulting world_genesis.opt.wasm stays in the social target. Ordinary release artifacts remain under the release target. The script also builds the separate Message release, checks its code ID and compares its Presence request to the Genesis interface.
+
+The workspace's `preview:direct` uses [project-node.mjs](project-node.mjs) on 127.0.0.1:19945 and runs [genesis.mjs](genesis.mjs) with `--direct` inside its temporary copy. Set MAW_DIRECT_ALT=1 for the isolated 19946 port. Deployment adds Message after the registry, world and birth programs and verifies its code and world binding before writing its address to the temporary game endpoint. The developer keys and temporary deployment path are local only.
+
+The workspace's `build:direct` accepts one trusted JSON file for an existing testnet world. [static-game.mjs](static-game.mjs) accepts exactly these public fields.
+
+| Field | Required value |
+| --- | --- |
+| genesis | Vara testnet genesis from [config.ts](../sdk/config.ts) |
+| rpc | Public WSS URL without credentials, query or fragment |
+| registry, world, message, project | Distinct nonzero lower-case 32-byte hex IDs with 0x prefix for the world registry, ledger, Message program and project account |
+| block, index | Positive creation block and nonnegative extrinsic index for the project account |
+
+Use only a reviewed deployment with the same registry and birth code as foundations.json, the pinned social ledger and Message program and no optional charter. The script generates a typed pin set inside a disposable copy. Before building, it uses the browser SDK to observe two increasing finalized heights with distinct hashes. The game reader must advance and return an active world, resident data and a Message page at one snapshot. A disconnected or stalled subscription fails verification. The whole check has a 60-second deadline. Never put keys or tokens in this file. The script cannot deploy or fund a testnet world.
+
+For an explicit two-resident DEV fixture run `MAW_DIRECT_DEMO=1 npm run preview:direct` in the hub. [message-check.mjs](message-check.mjs) runs inside the temporary copy on an empty development world only. It funds two public development accounts with local test tokens, checks the birth and message transaction destinations and verifies signed lines against the block timestamp, plot, serial, epoch and revision. It prints the plot coordinates for a browser check. A normal preview leaves the world empty.

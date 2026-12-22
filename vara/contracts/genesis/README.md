@@ -254,3 +254,7 @@ Use the blockchain root. Run chain exercises serially with local DEV signers and
 | `npm run genesis -w @myaiworld/vara` | Default web instance. Matching code and salt can reuse state. Legacy deployment does not deploy this program. |
 
 The original game parent provides the corresponding `vara:` scripts. From `vara/`, [burn-dev.mjs](../../scripts/burn-dev.mjs) is a separate real DEV transaction test. It funds a temporary account with 3 TVARA, burns 0.01 TVARA via `balances.burn`, verifies `Burned`, and returns the remainder. Do not share Alice with concurrent tests. This test never handles game funds.
+
+## Optional social profile
+
+The `social` feature adds the read-only Neighborhood service at route 10 for new worlds. It keeps the ordinary release layout unchanged when disabled. Use [the isolated build](../../scripts/README.md#static-game) to run the feature tests, check both sets of call headers and produce the pinned artifact. Never substitute this build into an existing ledger.

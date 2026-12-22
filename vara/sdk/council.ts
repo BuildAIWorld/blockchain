@@ -1,0 +1,324 @@
+import { stringToHex, u8aToHex } from '@polkadot/util'
+import { varaIdentity } from './identity.js'
+import { account, multi } from './councilFinance.js'
+import { plan, samePreview, parseValue } from './councilPlan.js'
+import { connectCouncil, councilRead } from './councilRead.js'
+import type { CouncilClient, Intent, Login, Pin, Preview, Receipt, World } from './councilTypes.js'
+import type { SubmittableExtrinsic } from '@polkadot/api/types'
+import type { Signer } from '@polkadot/types/types'
+export type * from './councilTypes.js'
+
+type Account = { address: string; genesisHash?: string | null }
+type Provider = {
+  accounts: { get(): Promise<Account[]>; subscribe?(notify: (list: Account[]) => void): () => void }
+  signer?: Signer
+}
+function extensions() {
+  return (
+    (globalThis as { injectedWeb3?: Record<string, { enable(name: string): Promise<Provider> }> })
+      .injectedWeb3 ?? {}
+  )
+}
+function origin() {
+  const site = globalThis.location.origin
+  if (!['http://127.0.0.1:5178', 'http://127.0.0.1:4178'].includes(site)) throw Error('LOCAL_ONLY')
+  return site
+}
+function send(tx: SubmittableExtrinsic<'promise'>, queued: (hash: string) => void) {
+  return new Promise<Receipt>((resolve, reject) => {
+    let stop: (() => void) | undefined,
+      done = false
+    const end = () => {
+      done = true
+      clearTimeout(timer)
+      stop?.()
+    }
+    const timer = setTimeout(() => {
+      end()
+      reject(Error('UNKNOWN_RESULT'))
+    }, 120000)
+    const hash = tx.hash.toHex()
+    tx.send((result) => {
+      if (done) return
+      if (result.isError) {
+        end()
+        reject(Error('UNKNOWN_RESULT'))
+        return
+      }
+      if (result.status.isReady || result.status.isInBlock) queued(hash)
+      if (!result.status.isFinalized) return
+      end()
+      const events = result.events.map((e) => e.event)
+      const failed =
+        result.dispatchError ||
+        events.some(
+          (e) =>
+            (e.section === 'utility' && e.method === 'BatchInterrupted') ||
+            (e.section === 'multisig' &&
+              e.method === 'MultisigExecuted' &&
+              (e.data.at(-1) as unknown as { isErr: boolean }).isErr) ||
+            (e.section === 'proxy' &&
+              e.method === 'ProxyExecuted' &&
+              (e.data[0] as unknown as { isErr: boolean }).isErr),
+        )
+      const message = events
+        .find((e) => e.section === 'gear' && e.method === 'MessageQueued')
+        ?.data[0]?.toHex()
+      const partial = events.some((e) => e.section === 'multisig' && e.method === 'NewMultisig')
+      resolve({
+        block: result.status.asFinalized.toHex(),
+        tx: hash,
+        message,
+        state: failed ? 'failed' : partial ? 'partial' : 'pending',
+      })
+    }).then(
+      (unsubscribe) => {
+        if (done) unsubscribe()
+        else stop = unsubscribe
+      },
+      () => {
+        end()
+        reject(Error('UNKNOWN_RESULT'))
+      },
+    )
+  })
+}
+
+async function confirm(
+  client: ReturnType<typeof councilRead>,
+  before: World,
+  intent: Intent,
+  preview: Preview,
+  result: Receipt,
+) {
+  if (result.state !== 'pending') return result
+  const after = await client.snapshot()
+  const g = after.governance
+  const { action, id } = intent
+  const receipt = (ok: boolean, seq?: number): Receipt => ({
+    ...result,
+    state: ok ? 'confirmed' : 'pending',
+    id: seq,
+  })
+  if (result.message && g && before.governance) {
+    if (action === 'appoint' || action === 'resign') {
+      const change = g.changes.find(
+        (c) =>
+          c.id > before.governance!.latestChange &&
+          c.role === intent.role &&
+          c.from === preview.signer &&
+          c.to === account(intent.target!) &&
+          c.resign === (action === 'resign'),
+      )
+      return receipt(!!change, change?.id)
+    }
+    if (action === 'finish' || action === 'cancel') {
+      const c = await client.change(after.hash, id!)
+      return receipt(
+        c?.result === (action === 'finish' ? 1 : 2) &&
+          (action !== 'finish' ||
+            g.offices.some(
+              (o) => o.role === c.role && o.holder === c.to && o.epoch === c.epoch + 1,
+            )),
+        id,
+      )
+    }
+    if (action === 'grant' || action === 'revoke') {
+      const m = g.motions.find(
+        (row) =>
+          row.id === before.governance!.latest + 1 &&
+          row.action === (action === 'grant' ? 1 : 2) &&
+          row.manifest === JSON.parse(preview.authorization).manifest &&
+          g.latest === row.id,
+      )
+      return receipt(!!m, m?.id)
+    }
+    if (action === 'relay') return receipt(g.revoked ? !!g.stopped : !!g.activated)
+    const m = await client.motion(after.hash, id!)
+    if (!m) return result
+    if (action === 'execute')
+      return receipt(!!m.executed && (m.action === 1 ? !!g.activated : !!g.stopped), id)
+    return receipt(
+      (action === 'approve' || m.technical === preview.signer) &&
+        (action === 'technical' || m.approvals.includes(preview.signer)),
+      id,
+    )
+  }
+  const f = after.finance
+  if (!f) return result
+  const present = f.announcements.some((a) => a.hash === preview.digest)
+  if (action === 'reject' || action === 'withdraw') return receipt(!present)
+  if (!['pay', 'rotate', 'vetoGroup', 'removeVeto'].includes(action)) return result
+  if (!intent.execute) return receipt(present)
+  if (present) return result
+  if (action === 'pay') {
+    const proof = await client.inclusion(after.hash, result.block, result.tx)
+    if (proof.signer !== preview.signer || proof.call !== preview.call) return result
+    const rows = await client.transfers(result.block, proof.height)
+    return receipt(
+      rows.rows.some(
+        (r) =>
+          r.block === rows.end &&
+          r.extrinsic === proof.index &&
+          r.from === preview.target &&
+          r.to === account(intent.target!) &&
+          parseValue(r.value) === parseValue(intent.value!),
+      ),
+    )
+  }
+  if (action === 'removeVeto') return receipt(!f.groups.some((row) => row.proxy === 'CancelProxy'))
+  return receipt(f.policy && f.groups.some((row) => row.delegate === multi(intent.members!)))
+}
+
+export async function open(source: Pin): Promise<CouncilClient> {
+  const site = origin()
+  const pin = structuredClone(source)
+  const reg = await connectCouncil(pin)
+  const reader = councilRead(reg, pin)
+  let provider: Provider | undefined,
+    unsubscribe: (() => void) | undefined,
+    session: Login | undefined
+  let pending: { intent: Intent; preview: Preview } | undefined
+  let revision = 0,
+    connection = 0,
+    closed = false,
+    busy = false
+  const reset = () => {
+    revision++
+    session = undefined
+    pending = undefined
+  }
+  const stopWatching = reg.ws.on('disconnected', reset)
+  const logout = () => {
+    reset()
+    connection++
+    provider = undefined
+    unsubscribe?.()
+    unsubscribe = undefined
+  }
+  const compatible = (rows: Account[]) =>
+    rows.filter((a) => !a.genesisHash || a.genesisHash === pin.network).map((a) => a.address)
+  const check = async (ticket: number, address: string) => {
+    if (
+      !provider ||
+      !reg.ws.isConnected ||
+      !compatible(await provider.accounts.get()).includes(address) ||
+      site !== origin() ||
+      closed ||
+      ticket !== revision ||
+      !session ||
+      session.expires <= Date.now()
+    )
+      throw Error('SESSION')
+  }
+  return {
+    ...reader,
+    close() {
+      closed = true
+      stopWatching()
+      logout()
+      void reg.api.disconnect()
+    },
+    extensions: () => Object.keys(extensions()),
+    async connect(name, notify) {
+      logout()
+      const version = connection
+      const enabled = await extensions()[name]?.enable('My AI World Council DEV')
+      if (!enabled?.signer?.signRaw || !enabled.signer.signPayload)
+        throw Error('SIGNING_UNAVAILABLE')
+      const update = (list: Account[]) => {
+        if (version !== connection || closed) return
+        reset()
+        notify(compatible(list))
+      }
+      const initial = await enabled.accounts.get()
+      if (version !== connection || closed) return
+      provider = enabled
+      update(initial)
+      unsubscribe = enabled.accounts.subscribe?.(update)
+    },
+    async login(address) {
+      reset()
+      const wallet = provider,
+        ticket = revision
+      if (!wallet?.signer?.signRaw || !compatible(await wallet.accounts.get()).includes(address))
+        throw Error('SESSION')
+      const nonce = u8aToHex(crypto.getRandomValues(new Uint8Array(32)))
+      const expires = Date.now() + 10 * 60 * 1000
+      const message = [
+        'My AI World Council DEV login only',
+        site,
+        pin.network,
+        pin.root.origin,
+        address,
+        nonce,
+        new Date(expires).toISOString(),
+      ].join('\n')
+      const { signature } = await wallet.signer.signRaw({
+        address,
+        type: 'bytes',
+        data: stringToHex(message),
+      })
+      if (
+        !(await varaIdentity(pin.network).verify(address, message, signature)) ||
+        ticket !== revision ||
+        Date.now() >= expires ||
+        !compatible(await wallet.accounts.get()).includes(address)
+      )
+        throw Error('LOGIN')
+      if (ticket !== revision) throw Error('SESSION')
+      session = { address, expires }
+      return { address: account(address), expires }
+    },
+    logout,
+    async preview(input) {
+      pending = undefined
+      const ticket = revision,
+        address = session?.address
+      if (!address || busy) throw Error('SESSION')
+      const intent = structuredClone(input)
+      const { preview } = await plan(reg, pin, await reader.snapshot(), account(address), intent)
+      await check(ticket, address)
+      pending = { intent, preview }
+      return { ...preview }
+    },
+    async submit(input, queued) {
+      const ticket = revision,
+        address = session?.address,
+        wallet = provider
+      if (
+        busy ||
+        !pending ||
+        !address ||
+        !wallet?.signer ||
+        JSON.stringify(input) !== JSON.stringify(pending.preview)
+      )
+        throw Error('STALE')
+      const { intent, preview } = pending
+      pending = undefined
+      busy = true
+      try {
+        const prepare = async () => {
+          const snapshot = await reader.snapshot()
+          const current = await plan(reg, pin, snapshot, account(address), intent)
+          if (!samePreview(preview, current.preview, snapshot.native)) throw Error('STALE')
+          await check(ticket, address)
+          return { snapshot, tx: current.tx }
+        }
+        const { tx } = await prepare()
+        await tx.signAsync(address, { signer: wallet.signer, era: 16 })
+        const { snapshot } = await prepare()
+        if (
+          tx.method.hash.toHex() !== preview.call ||
+          account(tx.signer.toString()) !== preview.signer
+        )
+          throw Error('STALE')
+        if (ticket !== revision || !session || Date.now() >= session.expires) throw Error('SESSION')
+        const result = await send(tx, queued)
+        return await confirm(reader, snapshot, intent, preview, result).catch(() => result)
+      } finally {
+        busy = false
+      }
+    },
+  }
+}

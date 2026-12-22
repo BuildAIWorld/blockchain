@@ -120,12 +120,12 @@ impl Matrix {
         if fare.checked_add(deposit)? != value {
             return None;
         }
-
         if moving {
-            self.travel.arrive(token, key, end, fare, now)
+            self.travel.arrive(token, key, end, fare, now);
+            #[cfg(feature = "social")]
+            self.travel.neighborhood.place(token, Some(start), end);
         }
-        // Business failure here preserves an already valid arrival. There is no
-        // automatic retargeting, round substitution or movement on settlement.
+        // A rejected registration preserves the arrival. Settlement never moves a resident.
         let accepted = action != MOVE && self.register_at(token, key.1, end, round, &ids, now);
         let result = if accepted {
             REGISTERED

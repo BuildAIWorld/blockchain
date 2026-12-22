@@ -11,6 +11,10 @@
       "types": "./dist/wallet.d.ts",
       "import": "./dist/wallet.js"
     },
+    "./council": {
+      "types": "./dist/council.d.ts",
+      "import": "./dist/council.js"
+    },
     "./runtime": "./node/runtime.mjs"
   },
   "dependencies": {

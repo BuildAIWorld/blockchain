@@ -104,5 +104,14 @@ export async function surfaceAt(reg: Registry, at: string, plot: number) {
   )) as SurfaceRow | null
   if (!row) return null
   const [cornersDm, heightDm, reliefDm, water, mixed, terrain, forest, vein] = row
+  if (
+    reg.deployment === 23 &&
+    (heightDm !== Math.floor(cornersDm.reduce((sum, n) => sum + n, 0) / 4) ||
+      reliefDm !== Math.max(...cornersDm) - Math.min(...cornersDm) ||
+      water > 3 ||
+      (water ? terrain !== 1 - water : terrain < 1 || terrain > 4) ||
+      [forest, vein].some((n) => n < -1024 || n > 1023))
+  )
+    throw Error('WORLD_SURFACE')
   return { cornersDm, heightDm, reliefDm, water, mixed, terrain, forest, vein }
 }

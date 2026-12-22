@@ -70,7 +70,7 @@ pub struct Genesis {
 // Select the service list before the attribute expands. The first five
 // routes stay identical in the smaller v20 rehearsal builds.
 macro_rules! genesis_program {
-    ($version:literal $(, $climate:ident)?) => {
+    ($version:literal $(, $climate:ident)? $(; $social:ident)?) => {
         const DEPLOYMENT: u16 = $version;
         #[program]
         impl Genesis {
@@ -139,13 +139,13 @@ macro_rules! genesis_program {
                     WorldExploration(self)
                 }
                 pub fn world_atlas(&self) -> WorldAtlas<'_> { WorldAtlas(self) }
-            )?
+            )? $(pub fn neighborhood(&self) -> $social<'_> { $social(self) })?
         }
     };
 }
 #[cfg(feature = "rehearsal")]
 genesis_program! { 20 }
-#[cfg(not(feature = "rehearsal"))]
+#[cfg(not(any(feature = "rehearsal", feature = "social")))]
 genesis_program! { 23, WorldClimate }
 pub struct Wilderness<'a>(&'a Genesis);
 // Keep all non-payable routes behind the same check, including stale scopes.
@@ -1475,3 +1475,10 @@ impl Genesis {
         enrolled
     }
 }
+
+#[cfg(feature = "social")]
+mod social;
+#[cfg(feature = "social")]
+pub use social::Neighborhood;
+#[cfg(all(feature = "social", not(feature = "rehearsal")))]
+genesis_program! { 23, WorldClimate; Neighborhood }

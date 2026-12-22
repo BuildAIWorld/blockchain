@@ -6,6 +6,10 @@ The current game starts in unclaimed territory. Players register a birth before 
 
 For authorized local deployment only, the original game parent provides `npm run vara:genesis`. In the independent chain checkout, see [Vara tooling](../scripts/README.md) before using deployment scripts.
 
+## Optional direct game
+
+[Message](message/README.md) is an independent application with a read-only link to the social profile of [Genesis](genesis/README.md). Each program has its own deployment address and reviewed code ID.
+
 ## Interface history
 
 | Version | Boundary |

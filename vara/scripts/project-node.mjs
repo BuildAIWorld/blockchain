@@ -7,7 +7,11 @@ import { VARA_LOCAL } from '@myaiworld/vara'
 import { installGear } from '../node/gear.mjs'
 import { finalized } from './project-control.mjs'
 
-export async function withProjectNode(run) {
+export async function withProjectNode(run, rpc = 0) {
+  assert(
+    rpc === 0 || rpc === 9944 || rpc === 19945 || rpc === 19946,
+    'Only the isolated preview port is supported',
+  )
   const child = spawn(
     installGear(),
     [
@@ -22,7 +26,7 @@ export async function withProjectNode(run) {
       '--listen-addr',
       '/ip4/127.0.0.1/tcp/0',
       '--rpc-port',
-      '0',
+      String(rpc),
       '-linfo',
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
@@ -48,6 +52,7 @@ export async function withProjectNode(run) {
         }
       })
     })
+    if (rpc) assert.equal(Number(port), rpc, 'Preview RPC port is busy')
     const ws = new WsProvider('ws://127.0.0.1:' + port)
     api = await ApiPromise.create({
       provider: ws,
@@ -62,7 +67,7 @@ export async function withProjectNode(run) {
     const [aurora, solara, operator] = ['Bob', 'Charlie', 'Dave'].map((name) =>
       keyring.addFromUri('//' + name),
     )
-    await run({ api, ws, keyring, alice, aurora, solara, operator })
+    await run({ api, ws, keyring, alice, aurora, solara, operator }, child)
   } finally {
     stop()
     process.off('exit', stop)
