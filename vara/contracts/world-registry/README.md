@@ -2,6 +2,8 @@
 
 A DEV world binds one global first-generation ledger and birth entry. The registry verifies addresses and binding messages, then issues a fixed grant. It holds no business funds and cannot replace the genesis ledger. See the [rule matrix](../README.md#genesis-rule-levels).
 
+The [source guide](src/README.md) separates directory proofs and admission from charter decisions, technical review and office rotation. These services share the original registry address and constructor.
+
 | Interface | Responsibility |
 | --- | --- |
 | [v16](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v16-abi.md) | Anchor the world clock to initial authorization. |

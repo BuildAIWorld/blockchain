@@ -85,19 +85,19 @@ export function verifyAbi(name, generated) {
       26,
       'Offices',
       4,
-      read('../contracts/world-registry/src/governance.rs'),
+      read('../contracts/world-registry/src/offices.rs'),
     )
     wanted.reviewHeaders = expected(
       25,
       'Review',
       2,
-      read('../contracts/world-registry/src/governance.rs'),
+      read('../contracts/world-registry/src/review.rs'),
     )
     wanted.governanceHeaders = expected(
       25,
       'Governance',
       16,
-      read('../contracts/world-registry/src/governance.rs'),
+      read('../contracts/world-registry/src/decisions.rs'),
     )
     wanted.admissionHeaders = expected(
       20,
