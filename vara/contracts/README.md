@@ -10,6 +10,12 @@ For authorized local deployment only, the original game parent provides `npm run
 
 [Message](message/README.md) is an independent application with a read-only link to the social profile of [Genesis](genesis/README.md). Each program has its own deployment address and reviewed code ID.
 
+## Program roles
+
+- WorldRegistry binds the world and handles governance and admission. Birth forwards applications to Genesis, which records residents, control, positions, land, inventory and payments. Both birth routes use the same [registration logic](genesis/src/residents.rs).
+- [Workshop](workshop/README.md) handles manufacturing and output. [VotingBond](voting-bond/README.md) holds voting deposits. Neither is required for basic exploration.
+- [Extension](extension/README.md) is a protocol rehearsal. Passport, Land and Gather support historical country-map regressions only.
+
 ## Interface history
 
 | Version | Boundary |

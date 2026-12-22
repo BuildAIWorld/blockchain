@@ -15,6 +15,85 @@ pub struct Residents {
     pub origins: [u64; 12],
     pub serials: BTreeMap<u64, ActorId>,
 }
+impl Genesis {
+    pub(super) fn register_birth(
+        &self,
+        who: ActorId,
+        message: MessageId,
+        nonce: u128,
+        tile: Id,
+        name: String,
+        model: u32,
+        gender: u8,
+        quoted: u32,
+        valid_before: u32,
+        scope: (u32, u32),
+        edition: (u32, [u8; 32]),
+    ) -> bool {
+        if !self.binding.active(scope) {
+            assert!(msg::source() == self.birth);
+            pay(who, msg::value());
+            return false;
+        }
+        assert!(msg::source() == self.birth);
+        let value = msg::value();
+        let now = exec::block_height();
+        let mut s = self.state.borrow_mut();
+        if nonce == 0 || s.receipts.contains_key(&(who, nonce)) || s.lifecycle.phase(now) >= 2 {
+            pay(who, value);
+            return false;
+        }
+        let rules = s.rules.at(now);
+        if s.catalog.current((catalog::PERSON, model)) != Some(edition)
+            || !s.lifecycle.permits(6, now)
+            || now >= valid_before
+            || quoted != rules.id
+            || value != rules.birth
+        {
+            let round = s.round;
+            s.receipts
+                .insert((who, nonce), (6, 0, round, vec![tile], 0, value, rules.id));
+            s.account_value(
+                (who, nonce),
+                message,
+                value,
+                self.developer,
+                quoted,
+                valid_before,
+                0,
+                0,
+            );
+            return false;
+        }
+        let enrolled = s.enroll(
+            who,
+            nonce,
+            (
+                0,
+                tile,
+                now,
+                // Archive the chain date of this acceptance for display only.
+                exec::block_timestamp(),
+                message,
+                name,
+                model,
+                gender,
+            ),
+        );
+        s.account_value(
+            (who, nonce),
+            message,
+            value,
+            self.developer,
+            quoted,
+            valid_before,
+            0,
+            0,
+        );
+        enrolled
+    }
+}
+
 impl Matrix {
     pub(super) fn mint(&mut self, who: ActorId, mut record: Record) {
         let tile = record.1;

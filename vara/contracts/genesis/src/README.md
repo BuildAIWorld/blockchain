@@ -4,6 +4,8 @@
 
 | Files | Responsibility |
 | --- | --- |
+| [residents.rs](residents.rs) | Wilderness Enroll and Catalog EnrollEdition call the same Genesis registration method. It checks the bound Birth sender, scope, nonce, lifecycle, model edition and quote before enrollment. Keep immediate returns separate from refunds recorded against an order. |
+| [execution.rs](execution.rs) | Internal `execute` checks the caller's request, applies the action under the same Matrix borrow and records its outcome. Expiry uses the existing action-specific authorization path. No cross-program wait or separate balance. |
 | [mobility.rs](mobility.rs), [frontier.rs](frontier.rs) | Positions, journey references, step pricing, acceptance, arrival checks, and registration snapshots under [v23](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v23-abi.md) |
 | [funds.rs](funds.rs), [receipts.rs](receipts.rs) | Separate immediate fares from prepaid exploration and preserve order references and final outcomes |
 | [grid.rs](grid.rs), [exploration.rs](exploration.rs), [terrain.rs](terrain.rs) | Open area, contests, settlement, genesis sites, surface sampling, finite reserve debits, and visible terrain queries |

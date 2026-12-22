@@ -12,7 +12,8 @@ The game at `/vara` uses one program for land, travel, exploration rounds, payme
 | --- | --- |
 | [Cargo.toml](Cargo.toml), [Cargo.lock](Cargo.lock) | Build, Sails, and hashing dependencies |
 | [lib.rs](src/lib.rs) | Constructor, Wilderness, sender and value handling, timed self-messages, refunds, project payments |
-| [identity](src/identity.rs), [residents](src/residents.rs), [transfers](src/transfers.rs) | Permanent identity, control proofs, birth records, and handovers |
+| [identity](src/identity.rs), [residents](src/residents.rs), [transfers](src/transfers.rs) | Permanent identity, control proofs, birth validation and registration, and handovers |
+| [execution](src/execution.rs) | Shared checks, business callback, receipt and payment accounting for Harvest, PrepareLand, Register, Expire and Buy |
 | [climate](src/climate.rs), [atlas](src/atlas.rs) | WorldClimate route 6 for atmosphere and visible cover. WorldAtlas route 9 for provenance, reveal maps, and original payment indexes for closed rounds |
 | [map](src/map.rs), [grid](src/grid.rs), [exploration](src/exploration.rs) | Matrix, Plot, genesis constants, global IDs, initial boundaries, expansion, competition, and reveal |
 | [mobility](src/mobility.rs), [frontier](src/frontier.rs) | Route validation, fares, positions, and connected survey targets |
