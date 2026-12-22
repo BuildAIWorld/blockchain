@@ -1,0 +1,25 @@
+[package]
+name = "world-resident"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sails-rs = "=2.0.2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = "symbols"
+
+[features]
+rehearsal = []
+
+[[example]]
+name = "headers"
+required-features = ["rehearsal"]
