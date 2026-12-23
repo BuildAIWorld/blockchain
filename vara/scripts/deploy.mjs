@@ -36,7 +36,7 @@ await onDev(async ({ api, ws, alice, aurora, solara, operator }) => {
   const program = existing
     ? legacyIssuer
     : await deploy(
-        'contracts/target/wasm32v1-none/release/world_passport.wasm',
+        'contracts/legacy/passport/target/wasm32v1-none/release/world_passport.wasm',
         Buffer.from('MyAIWorld/Passport/1'),
         u8aToHex(u8aConcat(hexToU8a(headers.New), ...accounts)),
       )
@@ -63,7 +63,7 @@ await onDev(async ({ api, ws, alice, aurora, solara, operator }) => {
   if (config[0] !== program) throw Error('Land references another passport')
   console.log('DEV Land', land, config[1], config[2], config[7].length)
   const gather = await deploy(
-    'contracts/gather/target/wasm32v1-none/release/world_gather.wasm',
+    'contracts/legacy/gather/target/wasm32v1-none/release/world_gather.wasm',
     Buffer.from('MyAIWorld/Gather/1/' + land),
     u8aToHex(u8aConcat(hexToU8a(gatherHeaders.New), hexToU8a(land))),
   )

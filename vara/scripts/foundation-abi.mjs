@@ -1,4 +1,4 @@
-// Metadata is emitted in service order by contracts/headers.rs. Selectors alone
+// Metadata is emitted in service order by contracts/shared/headers.rs. Selectors alone
 // do not identify the numeric reply route. Pin both at build time.
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'

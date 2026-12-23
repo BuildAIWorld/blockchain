@@ -10,7 +10,7 @@ use sails_rs::{
 mod application;
 #[path = "../../binding.rs"]
 mod binding;
-#[path = "../../identity_fee.rs"]
+#[path = "../../../shared/identity_fee.rs"]
 mod identity_fee;
 use identity_fee::{IDENTITY_FEE as FEE, MODEL_COUNT, RULE_VERSION};
 pub struct Birth {

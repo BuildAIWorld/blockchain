@@ -2,10 +2,10 @@
 // Only the isolated test profile exports the protocol exercise.
 #[cfg(feature = "rehearsal")]
 pub mod delivery;
-#[path = "../../obligation.rs"]
+#[path = "../../shared/obligation.rs"]
 pub mod obligation;
 #[cfg(feature = "rehearsal")]
-#[path = "../../permits.rs"]
+#[path = "../../shared/permits.rs"]
 pub mod permits;
 #[cfg(feature = "rehearsal")]
 pub mod rehearsal;

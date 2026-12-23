@@ -35,6 +35,7 @@ This compiles the SDK and runs the [offline tests](vara/test/README.md). For add
 | [Land](vara/contracts/land/README.md) | Titles, resource balances, gathering, development and manufacturing orders |
 | [Message](vara/contracts/message/README.md) and [Workshop](vara/contracts/workshop/README.md) | Local conversation and production in separate programs |
 | [Governance](vara/contracts/governance/README.md) and [VotingBond](vara/contracts/voting-bond/README.md) | Charter decisions and offices in Governance. Deposit custody in VotingBond |
+| [Shared primitives](vara/contracts/shared/README.md) and [Legacy archive](vara/contracts/legacy/README.md) | Source-level shared contract primitives (`shared/`) and archived pre-split contracts (`legacy/`) |
 | [SDK](vara/sdk/README.md) | Wallet integration, SCALE encoding, finalized reads, and receipts |
 | [Node tools](vara/node/README.md) and [scripts](vara/scripts/README.md) | Local networks, program builds, deployment, regression checks, and native treasury operations |
 

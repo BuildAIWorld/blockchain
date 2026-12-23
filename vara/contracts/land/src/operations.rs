@@ -8,10 +8,6 @@ impl State {
         }
     }
     pub fn finish_action(&mut self, b: &Binding, key: Key) -> bool {
-        #[cfg(feature = "metering")]
-        if self.probe.retained(key) {
-            return true;
-        }
         let Some(r) = self.receipts.get(&key) else {
             return false;
         };
@@ -82,15 +78,6 @@ impl Operations<'_> {
                 r.id,
             ),
         );
-        #[cfg(feature = "metering")]
-        {
-            if req.local {
-                return CommandReply::new(ok);
-            }
-            if ok {
-                s.probe.retain(key, terms)
-            }
-        }
         s.finish_action(b, key);
         CommandReply::new(ok)
     }

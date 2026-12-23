@@ -6,7 +6,7 @@ use sails_rs::{
 };
 pub use succession::Succession;
 
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 use manifest::{Binding, LAND, ROOT, Registration, Spec, WORKSHOP};
 const SETTLE: [u8; 16] = 0x474d01100a992c2f43b25e6c05000000u128.to_be_bytes();

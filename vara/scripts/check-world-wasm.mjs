@@ -9,7 +9,8 @@ import { genesisHeaders as ledger } from '../dist/genesisHeaders.js'
 import { worldRegistryHeaders as root } from '../dist/worldRegistryHeaders.js'
 
 function artifact(name, profile, file) {
-  const target = process.env.CARGO_TARGET_DIR || 'contracts/' + name + '/target'
+  const base = ['birth', 'genesis', 'world-registry-v26'].includes(name) ? 'contracts/legacy/' : 'contracts/'
+  const target = process.env.CARGO_TARGET_DIR || base + name + '/target'
   return readFileSync(target + '/wasm32v1-none/' + profile + '/' + file)
 }
 

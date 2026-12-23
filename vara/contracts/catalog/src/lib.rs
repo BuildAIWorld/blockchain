@@ -5,9 +5,9 @@ use sails_rs::{
     gstd::{exec, msg},
     prelude::*,
 };
-#[path = "../../identity_fee.rs"]
+#[path = "../../shared/identity_fee.rs"]
 pub mod identity_fee;
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 use identity_fee::MODEL_COUNT;
 use manifest::{Binding, CATALOG, ROOT, Registration, Spec};

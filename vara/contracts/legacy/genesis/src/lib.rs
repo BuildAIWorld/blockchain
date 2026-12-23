@@ -11,9 +11,9 @@ mod world;
 
 #[path = "../../binding.rs"]
 mod binding;
-#[path = "../../identity_fee.rs"]
+#[path = "../../../shared/identity_fee.rs"]
 mod identity_fee;
-#[path = "../../solar.rs"]
+#[path = "../../../shared/solar.rs"]
 mod solar;
 
 #[cfg(test)]

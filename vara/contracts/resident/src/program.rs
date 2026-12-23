@@ -1,5 +1,5 @@
 use collections::BTreeMap;
-#[path = "../../store.rs"]
+#[path = "../../shared/store.rs"]
 pub mod store;
 use sails_rs::{
     gstd::{exec, msg},
@@ -10,24 +10,24 @@ use store::Store;
 mod access;
 pub use access::Access;
 mod birth;
-#[path = "../../calls.rs"]
+#[path = "../../shared/calls.rs"]
 mod calls;
 mod census;
 mod controller;
-#[path = "../../funds.rs"]
+#[path = "../../shared/funds.rs"]
 pub mod funds;
 mod identity;
-#[path = "../../identity_fee.rs"]
+#[path = "../../shared/identity_fee.rs"]
 mod identity_fee;
-#[path = "../../lifecycle.rs"]
+#[path = "../../shared/lifecycle.rs"]
 pub mod lifecycle;
-#[path = "../../log.rs"]
+#[path = "../../shared/log.rs"]
 mod log;
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 mod payments;
 mod profile;
-#[path = "../../rules.rs"]
+#[path = "../../shared/rules.rs"]
 pub mod rules;
 mod security;
 mod transfers;

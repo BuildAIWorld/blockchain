@@ -51,7 +51,7 @@ For the world regression, run `node scripts/contract.mjs --genesis --lifecycle`,
 
 ## Interface and build verification
 
-[abi.mjs](abi.mjs) reads the Genesis constructor from lib.rs and public Wilderness signatures from wilderness.rs. Registry signatures come from [governance](../contracts/world-registry/src/governance/README.md). Read Genesis service declarations from the [domain modules](../contracts/genesis/src/README.md), including catalog/service.rs for edition requests. Cross-program route constants stay in governance.rs. Internal handlers are outside the wire contract. Preserve argument order and compare generated headers for both builds.
+[abi.mjs](abi.mjs) reads the archived v13–v26 Genesis and combined WorldRegistry signatures from Git history (see [legacy/world-registry-v26](../contracts/legacy/world-registry-v26/README.md) and [legacy/genesis](../contracts/legacy/genesis/README.md)). Internal handlers are outside the wire contract. Preserve argument order and compare generated headers for both builds.
 
 1. Run `node scripts/abi-snapshot.mjs --check [directory]` from `vara/`. [abi-snapshot.mjs](abi-snapshot.mjs) extracts tables and vectors from [versioned documents](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/README.md). Missing or different data fails the check. Use `--print` for review. Prose, clock notes, and standalone extension drills are excluded.
 2. [abi.mjs](abi.mjs), Rust, and SDK tests share [abi.lock](abi.lock). [contract.mjs](contract.mjs) with `--genesis --check` compares five SDK headers. Omitting `--check` writes generated files. Relative `CARGO_TARGET_DIR` paths resolve from `vara/`.
@@ -129,7 +129,7 @@ Run `node scripts/foundation-council.mjs` after the SDK build for a disposable t
 
 ## Isolated cost comparisons
 
-After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-use authorization. Pass `--metering` for retained locks or `--colocated` for combined exploration and stock. These flags select a disposable seven-program workload, including handovers and release. Each ordinary signed action is compared against the SDK payload, recipient and amount before sending. Extract the JSON following each `M004 ` prefix and pass the resulting JSONL file to `node scripts/trace.mjs`. Unreconciled balances are reported separately. [Budget checks](budget.mjs) require 100 distinct worlds, 100 complete startups and two distinct issues per world for the full workload. A short trace cannot establish the workload budget.
+After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-use authorization on a disposable seven-program workload, including handovers and release. Each ordinary signed action is compared against the SDK payload, recipient and amount before sending. Extract the JSON following each `M004 ` prefix and pass the resulting JSONL file to `node scripts/trace.mjs`. Unreconciled balances are reported separately. [Budget checks](budget.mjs) require 100 distinct worlds, 100 complete startups and two distinct issues per world for the full workload. A short trace cannot establish the workload budget.
 
 ### Single-resident commute
 
@@ -210,25 +210,6 @@ node scripts/history-report.mjs --compare-stack /tmp/history.jsonl /tmp/stack.js
 ```
 
 The temporary node restarts after the 105th commute and retains the pending expiry timers. Verify the same ten memory snapshots on both sides of the restart and compare position after the last move, restart and expiry. The report rejects stack pages persisted by either changed program, a missing page 5, or a mismatch in the loaded program set. Use the ordinary history command separately for comparison. Keep both complete node logs private.
-
-### Isolated district index
-
-Run these commands sequentially from vara after `npm run build` with the local toolchain and DEV node binary installed.
-
-```sh
-node scripts/district-cost.mjs
-node scripts/foundation-build.mjs --district-index
-node scripts/district-game.mjs > /tmp/district.log
-sed -n 's/^M004 //p' /tmp/district.log > /tmp/district.jsonl
-node scripts/district-report.mjs /tmp/district.jsonl
-npm run check:foundations
-```
-
-[Host measurements](district-cost.mjs) compile and test both release profiles before six alternating runs. Each sample is the median of five batches of 2,048 operations. Local and cross-district moves include updating position and journey history. The page case reads the last 32 people. The dispersed case empties and reopens the earliest district, then checks every unaffected district. The reported SCALE size covers the district index alone and excludes Gear memory pages. Host nanoseconds exclude signatures, authority checks, RPC and Gear accounting.
-
-[The build](foundation-build.mjs) emits a separate optimized World file, reports raw size against the reference and compares the ordered service headers with the SDK. [The signed fixture](district-game.mjs) runs the ordinary and indexed builds on successive temporary nodes. Each world uses ten programs and one authorization per move. Real DEV signers share one birthplace. Setup can share blocks, while the four measured moves each require an exclusive block. Rows prefixed with `M004 ` include the final hash, district membership, receipt and reconciled charge. These short runs check pagination across the 32-person boundary and do not establish percentiles. [Deployment](foundation-deploy.mjs) rejects persistent, partial and mixed diagnostic deployments of the indexed build. The final check rebuilds all ordinary programs against the original SDK manifest.
-
-[Offline replay](district-report.mjs) checks the ordered program set, byte limits, queued World destination, signed input fields, receipt and charge against the recorded final block. It feeds the recorded rows into the SDK district reader at the same snapshot. The two encoded response bodies can be compared in aggregate since guest signing order can change the split of name lengths between pages. These lengths exclude protocol headers and network traffic.
 
 ### Pinned DEV deployment limits
 

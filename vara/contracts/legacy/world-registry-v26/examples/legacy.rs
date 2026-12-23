@@ -1,7 +1,7 @@
 use sails_rs::meta::{InterfaceId, ProgramMeta, SailsMessageHeader, ServiceMeta};
 // Historical metadata only. The deployed library contains no charter.
 #[allow(dead_code)]
-#[path = "../src/legacy.rs"]
+#[path = "../src/lib.rs"]
 mod legacy;
 use legacy::{
     Admission, Directory, Governance, Offices, Review, WorldGrid, WorldRegistry, WorldSky,

@@ -1,5 +1,5 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 use manifest::{Binding, Registration, Spec};
 use sails_rs::{

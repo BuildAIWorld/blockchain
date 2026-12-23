@@ -11,7 +11,7 @@ test('offline ABI lock matches the approved candidate', () => {
 })
 
 test('Wilderness forwards each named argument to its matching handler in wire order', () => {
-  const file = new URL('../contracts/genesis/src/wilderness.rs', import.meta.url)
+  const file = new URL('../contracts/legacy/genesis/src/wilderness.rs', import.meta.url)
   const source = readFileSync(file, 'utf8')
   // A selector cannot detect swapping two arguments with the same Rust type.
   const routes = source.split('#[export]').slice(1)

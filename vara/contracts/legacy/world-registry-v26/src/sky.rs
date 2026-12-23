@@ -1,7 +1,7 @@
 // Public geography and block time only. No plot state, discovery or weather inputs.
 use super::*;
 
-#[path = "../../solar.rs"]
+#[path = "../../../shared/solar.rs"]
 mod solar;
 use solar::*;
 const NORTH: u8 = 1;

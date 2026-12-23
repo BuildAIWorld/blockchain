@@ -1,8 +1,8 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
-#[path = "../../calls.rs"]
+#[path = "../../shared/calls.rs"]
 mod calls;
 mod charter;
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 use blake2::{Blake2b, Digest, digest::typenum::U32};
 pub use charter::{Governance, Offices, Review};

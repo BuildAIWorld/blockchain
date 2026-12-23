@@ -5,5 +5,3 @@
 Run `cargo test --locked --lib` and `cargo run --locked --example people`. The separate `--features rehearsal` fixture exercises message failure and repayment. It cannot be used as the game service.
 
 [Headers](examples/README.md) · [Program catalog](../README.md)
-
-The isolated `colocated` feature lets World request a land action for the combined cost test. Ordinary deployments keep the two roles distinct.

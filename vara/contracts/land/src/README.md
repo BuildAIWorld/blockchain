@@ -6,6 +6,4 @@
 
 [Parent guide](../README.md)
 
-[Operations](operations.rs) acquires single-action authorization in the default build. The measurement feature shares [the bounded lock](../../sample_lock.rs) with World. A pending action prevents early release.
-
 [Purchase](purchase.rs) holds one advance while World validates the signed journey. Settle each target against the current sale terms. Keep the fare for a valid trip even if every target has sold. A lost reply leaves a pending receipt. ResumePurchase reuses the order without a second payment. Only an unresolved authorization can use the pre-visit expiry path. Run the parent library tests for partial awards, expired quotes and duplicate completion.

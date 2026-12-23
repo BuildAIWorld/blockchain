@@ -4,40 +4,33 @@ use sails_rs::{
     gstd::{exec, msg},
     prelude::*,
 };
-#[path = "../../action.rs"]
+#[path = "../../shared/action.rs"]
 pub mod action;
 mod atlas;
-#[path = "../../calls.rs"]
+#[path = "../../shared/calls.rs"]
 mod calls;
-#[path = "../../funds.rs"]
+#[path = "../../shared/funds.rs"]
 pub mod funds;
-#[path = "../../identity_fee.rs"]
+#[path = "../../shared/identity_fee.rs"]
 pub mod identity_fee;
-#[path = "../../lifecycle.rs"]
+#[path = "../../shared/lifecycle.rs"]
 pub mod lifecycle;
-#[path = "../../log.rs"]
+#[path = "../../shared/log.rs"]
 mod log;
 mod mobility;
 mod placement;
-#[path = "../../rules.rs"]
+#[path = "../../shared/rules.rs"]
 pub mod rules;
-#[cfg(feature = "metering")]
-#[path = "../../sample_lock.rs"]
-mod sample_lock;
 mod social;
-#[path = "../../store.rs"]
+#[path = "../../shared/store.rs"]
 pub mod store;
 mod visit;
 use action::Recovery;
 use funds::{Key, Receipt, Settlement};
 use sails_rs::meta::{ProgramMeta, SailsMessageHeader, ServiceMeta};
 use store::Store;
-#[cfg(not(feature = "colocated"))]
 mod delivery_stock;
-#[cfg(not(feature = "colocated"))]
 pub use delivery_stock::Distribution;
-#[cfg(feature = "colocated")]
-include!("colocated.rs");
 mod exploration;
 mod frontier;
 mod rounds;
@@ -58,12 +51,12 @@ fn require_zero_value() {
 pub use placement::Placement;
 pub use social::Neighborhood;
 #[cfg(test)]
-#[path = "../../field.rs"]
+#[path = "../../shared/field.rs"]
 mod field;
 mod generation;
 mod geography;
 mod grid;
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 mod spatial;
 mod terrain;
@@ -87,63 +80,56 @@ pub struct World {
     origin: (u32, [u8; 32], u32),
     state: cell::RefCell<Geography>,
 }
-// Select the complete service set before Sails derives its dispatch table.
-macro_rules! compose {
-    ($($name:ident => $service:ident),+) => {
-        #[program]
-        impl World {
-            pub fn new(spec: Spec) -> Self {
-                let binding = Binding::new(spec, WORLD);
-                let (seed, source) = exec::random(exec::program_id().into()).expect("genesis seed");
-                Self {
-                    binding,
-                    origin: (exec::block_height(), seed, source),
-                    state: cell::RefCell::new(Geography::create(seed)),
-                }
-            }
-            pub fn registration(&self) -> Registration<'_> {
-                Registration(&self.binding)
-            }
-            pub fn world_grid(&self) -> WorldGrid<'_> {
-                WorldGrid(self)
-            }
-            pub fn world_surface(&self) -> WorldSurface<'_> {
-                WorldSurface(self)
-            }
-            pub fn world_atlas(&self) -> WorldAtlas<'_> {
-                WorldAtlas(self)
-            }
-            pub fn geography(&self) -> GeographyView<'_> {
-                GeographyView(self)
-            }
-            pub fn placement(&self) -> Placement<'_> {
-                Placement(self)
-            }
-            pub fn neighborhood(&self) -> Neighborhood<'_> {
-                Neighborhood(self)
-            }
-            pub fn mobility(&self) -> WorldMobility<'_> {
-                WorldMobility(self)
-            }
-            pub fn exploration(&self) -> WorldExploration<'_> {
-                WorldExploration(self)
-            }
-            pub fn rounds(&self) -> Rounds<'_> {
-                Rounds(self)
-            }
-            pub fn settlement(&self) -> Settlement<'_> {
-                Settlement(self)
-            }
-            pub fn recovery(&self) -> Recovery<'_> {
-                Recovery(self)
-            }
-            $(pub fn $name(&self) -> $service<'_> { $service(self) })+
+#[program]
+impl World {
+    pub fn new(spec: Spec) -> Self {
+        let binding = Binding::new(spec, WORLD);
+        let (seed, source) = exec::random(exec::program_id().into()).expect("genesis seed");
+        Self {
+            binding,
+            origin: (exec::block_height(), seed, source),
+            state: cell::RefCell::new(Geography::create(seed)),
         }
     }
+    pub fn registration(&self) -> Registration<'_> {
+        Registration(&self.binding)
+    }
+    pub fn world_grid(&self) -> WorldGrid<'_> {
+        WorldGrid(self)
+    }
+    pub fn world_surface(&self) -> WorldSurface<'_> {
+        WorldSurface(self)
+    }
+    pub fn world_atlas(&self) -> WorldAtlas<'_> {
+        WorldAtlas(self)
+    }
+    pub fn geography(&self) -> GeographyView<'_> {
+        GeographyView(self)
+    }
+    pub fn placement(&self) -> Placement<'_> {
+        Placement(self)
+    }
+    pub fn neighborhood(&self) -> Neighborhood<'_> {
+        Neighborhood(self)
+    }
+    pub fn mobility(&self) -> WorldMobility<'_> {
+        WorldMobility(self)
+    }
+    pub fn exploration(&self) -> WorldExploration<'_> {
+        WorldExploration(self)
+    }
+    pub fn rounds(&self) -> Rounds<'_> {
+        Rounds(self)
+    }
+    pub fn settlement(&self) -> Settlement<'_> {
+        Settlement(self)
+    }
+    pub fn recovery(&self) -> Recovery<'_> {
+        Recovery(self)
+    }
+    pub fn distribution(&self) -> Distribution<'_> {
+        Distribution(self)
+    }
 }
-#[cfg(feature = "colocated")]
-compose!(estate => Estate, operations => Operations);
-#[cfg(not(feature = "colocated"))]
-compose!(distribution => Distribution);
 #[cfg(test)]
 mod travel_tests;

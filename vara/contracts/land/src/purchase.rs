@@ -152,8 +152,6 @@ mod tests {
             let req = action::Request {
                 source: MessageId::new([n as u8; 32]),
                 opened: 1,
-                #[cfg(feature = "metering")]
-                local: false,
                 ticket: (
                     key,
                     (actor, actor, actor, 1),

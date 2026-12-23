@@ -9,8 +9,6 @@ const RELEASE: [u8; 16] = 0x474d0110b90bf91ba434a1d301000000u128.to_be_bytes();
 
 #[derive(Copy, Clone)]
 pub struct Request {
-    #[cfg(feature = "metering")]
-    pub local: bool,
     pub source: MessageId,
     pub ticket: Ticket,
     pub opened: u32,
@@ -32,36 +30,18 @@ impl Request {
         {
             return None;
         }
-        #[cfg(feature = "metering")]
-        let local = s
-            .probe
-            .consume(key.0, terms.0, terms.1, terms.2, terms.3, now);
         let req = Self {
-            #[cfg(feature = "metering")]
-            local,
             source,
             ticket,
             opened: now,
         };
-        #[cfg(feature = "metering")]
-        if local {
-            return Some(req);
-        }
         s.inflight.insert(key, req);
         Some(req)
     }
     pub async fn check(self) -> bool {
-        #[cfg(feature = "metering")]
-        if self.local {
-            return true;
-        }
         calls::ask(self.ticket.1.1, AUTHORIZE, 6, (self.source, self.ticket)).await == Some(true)
     }
     pub(crate) fn take(self, s: &mut State) -> bool {
-        #[cfg(feature = "metering")]
-        if self.local {
-            return true;
-        }
         let key = self.ticket.0;
         if !s
             .inflight
@@ -112,10 +92,6 @@ impl Recovery<'_> {
             }
             req.reject(&mut s, b.manifest.spec.3);
             return release(b, req.source, action, id, until);
-        }
-        #[cfg(feature = "metering")]
-        if !s.probe.detach(key) {
-            return false;
         }
         s.finish_action(b, key)
     }

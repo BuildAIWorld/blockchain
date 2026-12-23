@@ -2,7 +2,7 @@
 mod admission;
 mod governance;
 pub use governance::{Governance, Offices, Review};
-#[path = "../../coordinates.rs"]
+#[path = "../../../shared/coordinates.rs"]
 mod coordinates;
 pub use admission::Admission;
 mod sky;

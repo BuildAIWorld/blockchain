@@ -13,9 +13,6 @@ impl Locks {
     fn class(role: usize, action: u8) -> Option<u8> {
         match (role, action) {
             (WORLD, 1 | 23 | 24) => Some(identity::EXPLORATION),
-            #[cfg(feature = "colocated")]
-            (WORLD, 2..=4) => Some(identity::ESTATE),
-            #[cfg(not(feature = "colocated"))]
             (LAND, 2..=4) => Some(identity::ESTATE),
             (LAND, 25) => Some(16),
             _ => None,

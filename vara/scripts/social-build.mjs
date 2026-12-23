@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { neighborhoodCode } from '../dist/neighborhood.js'
 
-const cwd = resolve('contracts/genesis')
+const cwd = resolve('contracts/legacy/genesis')
 if (process.env.CARGO_TARGET_DIR)
   throw Error('Use the per-contract target for the isolated social profile')
 const local = resolve('.local/cargo')

@@ -11,7 +11,7 @@ import { u8aToHex } from '@polkadot/util'
 import { onDev, submit } from './chain.mjs'
 import { query } from '../dist/registry.js'
 
-const cwd = resolve('contracts/extension')
+const cwd = resolve('contracts/legacy/extension')
 if (existsSync('.local/cargo/bin/cargo')) {
   process.env.CARGO_HOME = resolve('.local/cargo')
   process.env.RUSTUP_HOME = resolve('.local/rustup')

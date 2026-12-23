@@ -107,18 +107,18 @@ await run(async (ctx) => {
   const profile = social ? 'social' : workshop ? 'workshop' : rehearsal ? 'rehearsal' : 'release'
   const deployment = social || profile === 'release' ? 23 : 20
   const wasm = readFileSync(
-    (process.env.CARGO_TARGET_DIR || 'contracts/genesis/target') +
+    (process.env.CARGO_TARGET_DIR || 'contracts/legacy/genesis/target') +
       '/wasm32v1-none/' +
       profile +
       '/world_genesis.opt.wasm',
   )
   if (social) assert.equal(blake2AsHex(wasm), neighborhoodCode)
   const rootWasm = readFileSync(
-    (process.env.CARGO_TARGET_DIR || 'contracts/world-registry/target') +
+    (process.env.CARGO_TARGET_DIR || 'contracts/legacy/world-registry-v26/target') +
       '/wasm32v1-none/release/world_registry.wasm',
   )
   const birthWasm = readFileSync(
-    (process.env.CARGO_TARGET_DIR || 'contracts/birth/target') +
+    (process.env.CARGO_TARGET_DIR || 'contracts/legacy/birth/target') +
       '/wasm32v1-none/release/world_birth.wasm',
   )
   const owner = u8aToHex(alice.publicKey),
@@ -1077,7 +1077,7 @@ export const worldOrigin = '${program}'
       const pinned = await editionOf(reg, await head(), 10, 1, 1)
       assert.equal(pinned.publisher, world)
       assert.equal(pinned.digest, manifest)
-      const looks = readFileSync('contracts/genesis/src/catalog.rs', 'utf8').matchAll(
+      const looks = readFileSync('contracts/legacy/genesis/src/catalog.rs', 'utf8').matchAll(
         /b"(MAW\/person\/v1\/[^"]+)"/g,
       )
       const hashes = Array.from(

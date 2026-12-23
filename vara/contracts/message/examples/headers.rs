@@ -1,3 +1,3 @@
 use world_message::{Conversation, WorldMessage, manifest::Registration};
-include!("../../headers.rs");
+include!("../../shared/headers.rs");
 headers!(WorldMessage, Registration, Conversation);

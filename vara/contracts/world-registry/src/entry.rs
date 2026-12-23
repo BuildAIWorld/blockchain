@@ -1,7 +1,7 @@
 #![cfg_attr(target_arch = "wasm32", no_std)]
-#[path = "../../calls.rs"]
+#[path = "../../shared/calls.rs"]
 mod calls;
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 #[path = "permissions.rs"]
 mod permissions;

@@ -1,17 +1,11 @@
 use crate::*;
 use rules::Version;
 impl Geography {
-    #[cfg(not(feature = "colocated"))]
     pub fn record_release(&mut self, _: action::Request) {}
     pub fn settle_by(&self) -> u32 {
         self.deadline
     }
-    #[cfg(not(feature = "colocated"))]
     pub fn finish_action(&mut self, b: &Binding, key: Key) -> bool {
-        #[cfg(feature = "metering")]
-        if self.probe.retained(key) {
-            return true;
-        }
         let Some(r) = self.receipts.get(&key) else {
             return false;
         };
@@ -160,12 +154,10 @@ impl Rounds<'_> {
         };
         let keys: Vec<_> = s.registrations.values().copied().collect();
         s.settle(seed, h, now);
-        #[cfg(not(feature = "colocated"))]
         let won: Vec<_> = keys
             .iter()
             .flat_map(|k| s.receipts[k].3.iter().copied())
             .collect();
-        #[cfg(not(feature = "colocated"))]
         s.forward(&self.0.binding, &won);
         for key in keys {
             s.disburse(key);

@@ -2,14 +2,14 @@
 use blake2::{Blake2s256, Digest};
 use sails_rs::{gstd::exec, prelude::*};
 mod climate;
-#[path = "../../coordinates.rs"]
+#[path = "../../shared/coordinates.rs"]
 mod coordinates;
-#[path = "../../field.rs"]
+#[path = "../../shared/field.rs"]
 mod field;
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 mod sky;
-#[path = "../../solar.rs"]
+#[path = "../../shared/solar.rs"]
 mod solar;
 pub use climate::WorldClimate;
 use coordinates::coords;

@@ -25,8 +25,8 @@ export const deployedCode = [
   },
   {
     "pkg": "environment",
-    "codeId": "0x61b5a488ddf4e0b47f969a3409baf2fe246d102b4c19c27b918d30333b09a509",
-    "bytes": 84253,
+    "codeId": "0x3bfa12692650c9f5c6fdaf0f9ec8ab591cf16e619f238a9574161e0c927b4581",
+    "bytes": 84269,
     "services": [
       "Program",
       "Registration",
@@ -47,7 +47,7 @@ export const deployedCode = [
   },
   {
     "pkg": "catalog",
-    "codeId": "0x9e426608ea27e393d9077625a90a2f3cb1261f0ed8437cadfe5d7be2a686fb3b",
+    "codeId": "0xbdab9281501723e053ee687896840155ac64aa85ee0bed3f78001a249b99e6f5",
     "bytes": 88995,
     "services": [
       "Program",
@@ -243,7 +243,7 @@ export const deployedCode = [
   },
   {
     "pkg": "message",
-    "codeId": "0x7a1d524139f5fbdccecd1346594dddc877a4ae3c07470b08c4ab8191187bb1fc",
+    "codeId": "0x09de869125abad056dfb478a470896f96c73522dc3dade3dec88dcb6228f1bfe",
     "bytes": 124298,
     "services": [
       "Program",
@@ -304,8 +304,8 @@ export const deployedCode = [
   },
   {
     "pkg": "voting-bond",
-    "codeId": "0x32e217aa249beda6168ea71b858d85fb5d342f6222d24a4b7ee9900fea46f3fa",
-    "bytes": 79452,
+    "codeId": "0x9babc2f0d817e3eb7bc75f547bfe30a7962f62bb8f7cc52340b281b17965bba2",
+    "bytes": 79468,
     "services": [
       "Program",
       "Registration",

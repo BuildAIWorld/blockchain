@@ -25,7 +25,7 @@ await onDev(async ({ api, ws, alice }) => {
   const plot = plots.find((p) => !p[2] && (p[4] || p[5]))
   assert(plot, 'Reveal a public plot with resources in Aurora first')
   const code = blake2AsHex(
-    readFileSync('contracts/gather/target/wasm32v1-none/release/world_gather.wasm'),
+    readFileSync('contracts/legacy/gather/target/wasm32v1-none/release/world_gather.wasm'),
   )
   const events = await submit(
     api.tx.gear.createProgram(

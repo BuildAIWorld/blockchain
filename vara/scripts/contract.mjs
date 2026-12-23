@@ -23,14 +23,14 @@ function cargo(cwd, ...args) {
 }
 const outputs = new Map()
 for (const [cwd, filename] of [
-  ['contracts/world-registry', 'worldRegistryHeaders'],
+  ['contracts/legacy/world-registry-v26', 'worldRegistryHeaders'],
   ['contracts/voting-bond', 'bondHeaders'],
   ['contracts/workshop', 'workshopHeaders'],
-  ['contracts/birth', 'birthHeaders'],
-  ['contracts/genesis', 'genesisHeaders'],
-  ['contracts', 'headers'],
+  ['contracts/legacy/birth', 'birthHeaders'],
+  ['contracts/legacy/genesis', 'genesisHeaders'],
+  ['contracts/legacy/passport', 'headers'],
   ['contracts/land', 'landHeaders'],
-  ['contracts/gather', 'gatherHeaders'],
+  ['contracts/legacy/gather', 'gatherHeaders'],
 ]) {
   if (
     process.argv.includes('--genesis') &&

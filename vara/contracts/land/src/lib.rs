@@ -5,36 +5,33 @@ use sails_rs::{
     gstd::{exec, msg},
     prelude::*,
 };
-#[path = "../../action.rs"]
+#[path = "../../shared/action.rs"]
 pub mod action;
 mod assets;
-#[path = "../../calls.rs"]
+#[path = "../../shared/calls.rs"]
 mod calls;
 mod development;
 mod estate;
-#[path = "../../funds.rs"]
+#[path = "../../shared/funds.rs"]
 pub mod funds;
-#[path = "../../identity_fee.rs"]
+#[path = "../../shared/identity_fee.rs"]
 pub mod identity_fee;
 mod inventory;
-#[path = "../../lifecycle.rs"]
+#[path = "../../shared/lifecycle.rs"]
 pub mod lifecycle;
-#[path = "../../log.rs"]
+#[path = "../../shared/log.rs"]
 mod log;
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 mod map;
-#[path = "../../obligation.rs"]
+#[path = "../../shared/obligation.rs"]
 pub mod obligation;
 mod operations;
 mod purchase;
 mod resources;
-#[path = "../../rules.rs"]
+#[path = "../../shared/rules.rs"]
 pub mod rules;
-#[cfg(feature = "metering")]
-#[path = "../../sample_lock.rs"]
-mod sample_lock;
-#[path = "../../store.rs"]
+#[path = "../../shared/store.rs"]
 pub mod store;
 #[cfg(test)]
 mod tests;
@@ -74,8 +71,6 @@ struct State {
     rules: rules::Ledger,
     lifecycle: lifecycle::Lifecycle,
     funds: funds::Funds,
-    #[cfg(feature = "metering")]
-    pub probe: sample_lock::SampleLock,
     pub inflight: Store<Key, action::Request>,
     releases: Store<Key, (MessageId, u64, u32)>,
     receipts: Store<Key, Receipt>,

@@ -1,0 +1,21 @@
+# Shared contract primitives
+
+[Program catalog](../README.md)
+
+Source-level modules included by the ten active foundation programs via `#[path = "../../shared/<file>.rs"]`. None of these files hold global storage; each program compiles and isolates its own state.
+
+| Module | Responsibility |
+| --- | --- |
+| [manifest.rs](manifest.rs) | Deterministic 10-slot address derivation (`Blake2b`), genesis `Spec`, `Binding`, and `Registration` |
+| [calls.rs](calls.rs) | Strict async Sails reply framing and complete SCALE decoding (`ask`) |
+| [obligation.rs](obligation.rs) | Cross-program authorization ticket wire format and route validation |
+| [permits.rs](permits.rs) | Scoped permit helpers shared by Resident and World protocol tests |
+| [action.rs](action.rs) | One-use signed request lifecycle, `inflight` guard, and timeout `Recovery` |
+| [funds.rs](funds.rs) | Per-ledger payment accounting, revenue splitting, and idempotent refunds (`Settlement`) |
+| [rules.rs](rules.rs) | Versioned fee and window schedules |
+| [lifecycle.rs](lifecycle.rs) | Program pause, drain, and stop-condition checks |
+| [store.rs](store.rs) / [log.rs](log.rs) | Paged key-indexed storage and append-only record logs |
+| [coordinates.rs](coordinates.rs) | Canonical plot numbering and coordinate conversions |
+| [solar.rs](solar.rs) / [field.rs](field.rs) | Orbital daylight equations and integer interpolation |
+| [identity_fee.rs](identity_fee.rs) | Shared initial catalog counts and fee constants |
+| [headers.rs](headers.rs) | Build-only Sails header export macro used by `examples/` |

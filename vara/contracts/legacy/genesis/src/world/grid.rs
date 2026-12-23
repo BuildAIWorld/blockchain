@@ -1,6 +1,6 @@
 use crate::*;
 
-#[path = "../../../coordinates.rs"]
+#[path = "../../../../shared/coordinates.rs"]
 mod coordinates;
 pub use coordinates::{Id, coords, id};
 

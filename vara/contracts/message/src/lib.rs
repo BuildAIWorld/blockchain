@@ -4,7 +4,7 @@ use sails_rs::{
     prelude::*,
 };
 
-#[path = "../../manifest.rs"]
+#[path = "../../shared/manifest.rs"]
 pub mod manifest;
 use manifest::{Binding, MESSAGE, Registration, Spec, WORLD};
 pub const PRESENCE: [u8; 16] = 0x474d0110ade70ea30b8d04ac02000000u128.to_be_bytes();
