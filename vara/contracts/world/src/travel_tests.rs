@@ -29,8 +29,14 @@ fn base() -> (Geography, Id) {
     (m, c)
 }
 fn finish(m: &mut Geography, key: Key, at: u32) {
+    let version = m.receipts[&key].6;
+    let burns = m
+        .rules
+        .get(version)
+        .unwrap_or_else(|| m.rules.at(at))
+        .burns();
     m.funds
-        .finish(key, &m.receipts[&key], GOV, MessageId::new([9; 32]), at);
+        .finish(key, &m.receipts[&key], GOV, burns, MessageId::new([9; 32]), at);
     assert!(m.funds.balanced());
 }
 fn east(m: &mut Geography, c: Id, targets: Option<(u32, Vec<Id>)>) -> Option<u8> {
@@ -149,7 +155,7 @@ fn invalid_exploration_retains_fare_and_exact_refund() {
         assert_eq!(order.payments[0].recipient, A);
         assert_eq!(order.payments[0].value, targets.len() as u128 * FEE);
         assert_eq!(
-            (m.funds.pending, m.funds.locked, m.travel.fares),
+            (m.funds.pending, m.funds.burn_locked, m.travel.fares),
             (0, fare, fare)
         );
     }
@@ -209,7 +215,7 @@ fn timeout_preserves_later_position_and_does_not_refund_the_fare() {
     finish(&mut m, (A, 2), deadline);
     assert_eq!(m.travel.position(1), Some((c, 2, 3, Some((A, 3)))));
     assert_eq!(m.funds.due, FEE);
-    assert_eq!(m.funds.locked, fare + back);
+    assert_eq!(m.funds.burn_locked, fare + back);
     assert_eq!(m.receipts[&(A, 2)].1, 3);
     assert_eq!(m.receipts[&(A, 2)].4, fare);
     assert!(m.pending.is_empty() && m.registrations.is_empty());
@@ -264,7 +270,7 @@ fn discovery_competes_by_target_across_different_departures_and_orders() {
     assert_eq!(m.funds.orders[&(B, 2)].terms.4, vec![next, shared]);
     assert_eq!(m.receipts[&(A, 2)].3.len() + m.receipts[&(B, 2)].3.len(), 2);
     assert_eq!(m.plots[&next].discoverer, 2);
-    assert_eq!(m.funds.locked, m.travel.fares + 2 * FEE);
+    assert_eq!(m.funds.burn_locked, m.travel.fares + 2 * FEE);
     assert_eq!(m.funds.due, FEE);
     assert_eq!(m.funds.pending, 0);
     assert_eq!(m.travel.position(1).unwrap().0, c + 1);
@@ -284,7 +290,8 @@ fn price_activation_cannot_reprice_an_arrival_or_admit_an_old_quote() {
         [12; 32],
         1,
         effective,
-        (FEE * 2, r.buy, r.birth, r.transfer),
+        (FEE * 2, r.buy, r.birth, r.transfer, r.travel),
+        r.burns(),
         r.windows()
     ));
     let fare = m.entry_cost(c + 1).unwrap();
@@ -307,7 +314,7 @@ fn price_activation_cannot_reprice_an_arrival_or_admit_an_old_quote() {
     let (paid, _) = m.settle([8; 32], effective, effective);
     finish(&mut m, (A, 2), effective);
     assert_eq!(paid, FEE);
-    assert_eq!(m.funds.locked, fare + FEE);
+    assert_eq!(m.funds.burn_locked, fare + FEE);
     let back = m.entry_cost(c).unwrap();
     assert_eq!(
         m.travel_request(
@@ -384,7 +391,7 @@ fn eight_distinct_frontiers_reveal_three_new_neighbors_each() {
     }
     assert_eq!(m.funds.pending, 0);
     assert_eq!(m.funds.due, 0);
-    assert_eq!(m.funds.locked, m.travel.fares + paid);
+    assert_eq!(m.funds.burn_locked, m.travel.fares + paid);
 }
 
 #[test]
@@ -413,7 +420,7 @@ fn journal_pages_keep_historical_keys_and_deny_replayed_nonce() {
         assert_eq!(submit(&mut m, seq), None);
         assert_eq!(m.travel.position(1), Some((c, seq, 2, Some(key))));
     }
-    assert_eq!(m.funds.locked, 130 * fare);
+    assert_eq!(m.funds.burn_locked, 130 * fare);
 }
 
 #[test]
@@ -628,7 +635,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
             * FEE;
         finish(&mut m, key, at);
         let order = &m.funds.orders[&key];
-        assert_eq!(order.locked, expected);
+        assert_eq!(order.burn_locked, expected);
         assert_eq!(order.payments.len(), usize::from(expected < order.attached));
         for refund in &order.payments {
             assert_eq!(refund.purpose, funds::REFUND);
@@ -637,8 +644,8 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
         }
     }
     assert_eq!(m.funds.pending, 0);
-    assert_eq!(m.funds.locked, u128::from(revealed) * FEE);
-    assert_eq!(m.funds.due + m.funds.locked, 18 * FEE);
+    assert_eq!(m.funds.burn_locked, u128::from(revealed) * FEE);
+    assert_eq!(m.funds.due + m.funds.burn_locked, 18 * FEE);
     (result, m.atlas, m.wood, m.ore).encode()
 }
 
@@ -658,4 +665,46 @@ fn tail_draw_replays_across_regions_independent_of_arrival_and_click_order() {
 #[test]
 fn timed_out_tail_refunds_both_original_payers_without_revealing() {
     assert_eq!(tail_round(1, 0, None), tail_round(1, 3, None));
+}
+
+#[test]
+fn governable_travel_fee_and_zero_burn_split_route_all_to_treasury() {
+    let (mut m, c) = base();
+    m.lifecycle.governance = GOV;
+    let effective = 2 + m.lifecycle.notice_blocks;
+    let r = m.rules.at(1);
+    let new_travel = r.travel * 3;
+    assert!(m.schedule_rules(
+        WORLD,
+        GOV,
+        2,
+        [77; 32],
+        1,
+        effective,
+        (FEE * 2, r.buy, r.birth, r.transfer, new_travel),
+        (0, 0, 0, 0, 0),
+        r.windows(),
+    ));
+    let expected_fare = m.entry_cost_with(c + 1, new_travel).unwrap();
+    assert_eq!(expected_fare, m.entry_cost(c + 1).unwrap() * 3);
+    assert_eq!(
+        m.travel_request(
+            (A, 10),
+            1,
+            (c, 0),
+            Some((1, vec![1])),
+            None,
+            (1, 2, FARE_VERSION, FOOT, 100),
+            expected_fare,
+            effective,
+            MessageId::zero(),
+            GOV,
+        ),
+        Some(2)
+    );
+    finish(&mut m, (A, 10), effective);
+    assert_eq!(m.funds.burn_locked, 0);
+    assert_eq!(m.funds.due, expected_fare);
+    assert_eq!(m.funds.orders[&(A, 10)].payments[0].purpose, funds::PROJECT);
+    assert_eq!(m.funds.orders[&(A, 10)].payments[0].value, expected_fare);
 }

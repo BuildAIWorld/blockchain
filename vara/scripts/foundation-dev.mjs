@@ -61,7 +61,7 @@ async function create(ctx, programs, isolated = false) {
   const [spec] = await snapshot.read(
     0,
     'Directory.Descriptor',
-    '((H256,H256,[H256;10],H256,Option<(H256,[H256;2])>,H256,H128,H128),H256,[H256;10],u16,u16,(u32,u64))',
+    '((H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32)),H256,[H256;11],u16,u16,(u32,u64))',
   )
   assert.equal(spec[1], journal.nonce)
   const manifest = {

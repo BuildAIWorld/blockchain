@@ -1,6 +1,6 @@
 use crate::*;
 
-// World ledger and signing endpoint. Permissions are fixed, never assigned by a setter.
+// World ledger and signing endpoint. Permissions and timing bounds are fixed at genesis.
 pub type Hash = [u8; 32];
 pub type Pause = (u32, u32, String);
 pub type Notice = (ActorId, Hash, Hash, u32, u32, u32);
@@ -10,18 +10,47 @@ pub const DRAIN: u32 = 1200;
 pub const MAX_PAUSE: u32 = 120;
 pub const COOLDOWN: u32 = 120;
 
-#[derive(Default, Encode)]
+#[derive(Encode)]
 #[codec(crate = scale_codec)]
 pub struct Lifecycle {
     pub emergency: ActorId,
     pub governance: ActorId,
+    pub notice_blocks: u32,
+    pub drain_blocks: u32,
+    pub max_pause: u32,
+    pub cooldown_blocks: u32,
     pub pauses: BTreeMap<u8, Pause>,
     pub notice: Option<Notice>,
     pub(crate) proposals: BTreeMap<Hash, ()>,
     pub archive: Option<Archive>,
 }
-
+impl Default for Lifecycle {
+    fn default() -> Self {
+        Self::with_timing((NOTICE, DRAIN, MAX_PAUSE, COOLDOWN))
+    }
+}
 impl Lifecycle {
+    pub fn with_timing((notice_blocks, drain_blocks, max_pause, cooldown_blocks): (u32, u32, u32, u32)) -> Self {
+        Self {
+            emergency: ActorId::zero(),
+            governance: ActorId::zero(),
+            notice_blocks,
+            drain_blocks,
+            max_pause,
+            cooldown_blocks,
+            pauses: Default::default(),
+            notice: None,
+            proposals: Default::default(),
+            archive: None,
+        }
+    }
+    pub fn configure(&mut self, governance: ActorId, timing: (u32, u32, u32, u32)) {
+        self.governance = governance;
+        self.notice_blocks = timing.0;
+        self.drain_blocks = timing.1;
+        self.max_pause = timing.2;
+        self.cooldown_blocks = timing.3;
+    }
     pub fn phase(&self, now: u32) -> u8 {
         if self.archive.is_some() {
             return 3;
@@ -63,14 +92,14 @@ impl Lifecycle {
             || caller != self.emergency
             || self.phase(now) >= 2
             || !(1..=5).contains(&module) && module != 6
-            || !(1..=MAX_PAUSE).contains(&blocks)
+            || !(1..=self.max_pause).contains(&blocks)
             || reason.len() > 128
             || !reason.chars().any(char::is_alphanumeric)
             || reason.chars().any(char::is_control)
             || self
                 .pauses
                 .get(&module)
-                .is_some_and(|p| now < p.1.saturating_add(COOLDOWN))
+                .is_some_and(|p| now < p.1.saturating_add(self.cooldown_blocks))
         {
             return false;
         }
@@ -101,11 +130,14 @@ impl Lifecycle {
         {
             return false;
         }
-        let Some(end) = now.checked_add(NOTICE + DRAIN) else {
+        let Some(stop) = now.checked_add(self.notice_blocks) else {
+            return false;
+        };
+        let Some(end) = stop.checked_add(self.drain_blocks) else {
             return false;
         };
         self.proposals.insert(proposal, ());
-        self.notice = Some((next, code, proposal, now, now + NOTICE, end));
+        self.notice = Some((next, code, proposal, now, stop, end));
         true
     }
 }

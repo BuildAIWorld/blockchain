@@ -7,7 +7,8 @@ pub mod manifest;
 use blake2::{Blake2b, Digest, digest::typenum::U32};
 pub use charter::{Governance, Offices, Review};
 use manifest::{
-    BOND, Binding, Hash, Header, RESIDENT, ROOT, Registration, Spec, WORKSHOP, address,
+    BOND, Binding, Hash, Header, LAND, MESSAGE, RESIDENT, ROOT, Registration, Spec, TREASURY,
+    WORKSHOP, address,
 };
 use sails_rs::{
     gstd::{exec, msg},
@@ -31,6 +32,7 @@ impl Council {
             m.peers[WORKSHOP],
             spec.2[WORKSHOP],
             m.salt,
+            m.gov_timing(),
         );
         Self {
             binding,

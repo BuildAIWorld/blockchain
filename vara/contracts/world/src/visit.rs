@@ -38,7 +38,8 @@ impl Geography {
             result = (true, start, rev, now);
         } else if valid
             && self.lifecycle.permits(MOVE, now)
-            && let Some((end, price)) = self.validate_route(start, &route)
+            && let Some((end, price)) =
+                self.validate_route_with(start, &route, self.rules.at(now).travel)
             && fare == price
             && ids.contains(&end)
         {

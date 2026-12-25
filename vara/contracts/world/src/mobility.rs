@@ -6,6 +6,7 @@ pub const MOVE: u8 = 23;
 pub const MAX_STEPS: u16 = 256;
 pub const FARE_VERSION: u16 = 1;
 pub const FOOT: u8 = 1;
+#[cfg(test)]
 pub const BASE: u128 = 100_000_000;
 pub const WEIGHTS: [u8; 9] = [10, 15, 30, 50, 30, 50, 80, 5, 15];
 pub type Route = (u16, Vec<u8>);
@@ -94,11 +95,20 @@ fn weight(s: terrain::Surface) -> u8 {
 }
 
 impl Geography {
-    pub fn entry_cost(&self, plot: Id) -> Option<u128> {
+    pub fn entry_cost_with(&self, plot: Id, base: u128) -> Option<u128> {
         let (surface, _) = self.visible_surface(plot)?;
-        Some((BASE / 10) * u128::from(weight(surface)))
+        Some((base / 10) * u128::from(weight(surface)))
     }
-    pub fn validate_route(&self, start: Id, (steps, packed): &Route) -> Option<(Id, u128)> {
+    #[cfg(test)]
+    pub fn entry_cost(&self, plot: Id) -> Option<u128> {
+        self.entry_cost_with(plot, self.rules.at(0).travel)
+    }
+    pub fn validate_route_with(
+        &self,
+        start: Id,
+        (steps, packed): &Route,
+        base: u128,
+    ) -> Option<(Id, u128)> {
         let n = usize::from(*steps);
         if !(1..=MAX_STEPS).contains(steps)
             || packed.len() != n.div_ceil(4)
@@ -112,9 +122,13 @@ impl Geography {
         for i in 0..n {
             let dir = (packed[i / 4] >> (2 * (i % 4))) & 3;
             plot = neighbors(plot).nth(dir as usize)?;
-            fare = fare.checked_add(self.entry_cost(plot)?)?;
+            fare = fare.checked_add(self.entry_cost_with(plot, base)?)?;
         }
         Some((plot, fare))
+    }
+    #[cfg(test)]
+    pub fn validate_route(&self, start: Id, route: &Route) -> Option<(Id, u128)> {
+        self.validate_route_with(start, route, self.rules.at(0).travel)
     }
 }
 pub struct WorldMobility<'a>(pub(crate) &'a World);
@@ -122,7 +136,8 @@ pub struct WorldMobility<'a>(pub(crate) &'a World);
 impl WorldMobility<'_> {
     #[export]
     pub fn travel_manifest(&self) -> (u16, u16, u8, u16, u128, [u8; 9]) {
-        (4, FARE_VERSION, FOOT, MAX_STEPS, BASE, WEIGHTS)
+        let base = self.0.state.borrow().rules.at(exec::block_height()).travel;
+        (4, FARE_VERSION, FOOT, MAX_STEPS, base, WEIGHTS)
     }
     #[export]
     pub fn travel_totals(&self) -> (u128, u128) {
@@ -134,7 +149,9 @@ impl WorldMobility<'_> {
     }
     #[export]
     pub fn quote_route(&self, start: u64, route: (u16, Vec<u8>)) -> Option<(u64, u128)> {
-        self.0.state.borrow().validate_route(start, &route)
+        let s = self.0.state.borrow();
+        let base = s.rules.at(exec::block_height()).travel;
+        s.validate_route_with(start, &route, base)
     }
     #[export]
     pub fn journey(

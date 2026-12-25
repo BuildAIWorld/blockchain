@@ -87,9 +87,15 @@ pub struct Land {
 #[program]
 impl Land {
     pub fn new(spec: Spec) -> Self {
+        let binding = Binding::new(spec, LAND);
+        let mut state = State::default();
+        state.lifecycle.configure(
+            binding.manifest.peers[manifest::GOVERNANCE],
+            binding.manifest.lifecycle_timing(),
+        );
         Self {
-            binding: Binding::new(spec, LAND),
-            state: Default::default(),
+            binding,
+            state: cell::RefCell::new(state),
         }
     }
     pub fn registration(&self) -> Registration<'_> {

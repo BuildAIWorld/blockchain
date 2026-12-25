@@ -11,19 +11,19 @@ type Proposal = (
     bool,
 );
 type Hasher = Blake2b<U32>;
-const NOTICE: u32 = 6;
-const WINDOW: u32 = 100;
-const DELIVERY: u32 = 16;
-const TERM: u32 = 60;
 const GRANT: u8 = 1;
 const REVOKE: u8 = 2;
 const REPLACE: u8 = 3;
 const TECH: u8 = 1;
 const WORLD: u8 = 2;
 const CONTROLLER: Header = 0x474d011098e5bb3aefa9846b04000000u128.to_be_bytes();
-const POSITION: Header = 0x474d0110c5a4a886ebb1c17201000000u128.to_be_bytes();
+const POSITION: Header = 0x474d0110f3a1dbff553d6a7401000000u128.to_be_bytes();
 const DECISION: Header = 0x474d011061671a72810b729400000000u128.to_be_bytes();
 const PLAN: Header = 0x474d011061671a72810b729402000000u128.to_be_bytes();
+const SCHEDULE_BURN: Header = 0x474d0110c4fc9bd6c38af7bc05000000u128.to_be_bytes();
+const CANCEL_BURN: Header = 0x474d0110c4fc9bd6c38af7bc01000000u128.to_be_bytes();
+const SCHEDULE_RULES: Header = 0x474d0110a0c61246a5228ccd05000000u128.to_be_bytes();
+const SET_WINDOWS: Header = 0x474d011087d02a0ae11fbe3e04000000u128.to_be_bytes();
 
 async fn lookup<T: Decode>(target: ActorId, header: Header, arg: impl Encode) -> Option<T> {
     calls::ask(target, header, 2, arg).await?
@@ -75,6 +75,8 @@ pub(super) struct Polity {
     // (motion, successor, stop, exclusive deadline)
     transition: Option<(Hash, ActorId, u32, u32)>,
     sealed: Option<(Hash, ActorId, Hash, u32)>,
+    // (notice, window, delivery, term) from genesis Spec
+    pub(super) timing: (u32, u32, u32, u32),
 }
 impl Polity {
     pub(super) fn new(
@@ -84,6 +86,7 @@ impl Polity {
         workshop: ActorId,
         code: Hash,
         salt: Hash,
+        timing: (u32, u32, u32, u32),
     ) -> Self {
         assert!(
             committee == [ActorId::zero(); 2]
@@ -112,6 +115,19 @@ impl Polity {
             ballots: Default::default(),
             transition: None,
             sealed: None,
+            timing,
         }
+    }
+    pub(super) fn notice_blocks(&self) -> u32 {
+        self.timing.0
+    }
+    pub(super) fn window_blocks(&self) -> u32 {
+        self.timing.1
+    }
+    pub(super) fn delivery_blocks(&self) -> u32 {
+        self.timing.2
+    }
+    pub(super) fn term_blocks(&self) -> u32 {
+        self.timing.3
     }
 }

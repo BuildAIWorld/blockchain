@@ -6,17 +6,29 @@ use sails_rs::{
 
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
-use manifest::{Binding, MESSAGE, Registration, Spec, WORLD};
+use manifest::{Binding, GOVERNANCE, MESSAGE, ROOT, Registration, Spec, WORLD};
 pub const PRESENCE: [u8; 16] = 0x474d0110ade70ea30b8d04ac02000000u128.to_be_bytes();
 type Speech = (u64, u64, u64, u64, u64, u32, String);
 type Line = (u64, u64, u64, u64, u64, u32, u64, String);
 const LIMIT: u64 = 256;
 
-#[derive(Default)]
 struct History {
+    cooldown: u32,
+    proof_ttl: u32,
     last: collections::BTreeMap<u64, (u64, u32)>,
     sequence: u64,
     lines: Vec<Line>,
+}
+impl Default for History {
+    fn default() -> Self {
+        Self {
+            cooldown: 5,
+            proof_ttl: 120,
+            last: Default::default(),
+            sequence: 0,
+            lines: Vec::new(),
+        }
+    }
 }
 impl History {
     fn rate(&self, serial: u64) -> (u64, u32) {
@@ -28,9 +40,9 @@ impl History {
         *serial != 0
             && *epoch != 0
             && *until > at
-            && *until - at <= 120
+            && *until - at <= self.proof_ttl
             && *previous == last.0
-            && (*previous == 0 || at.saturating_sub(last.1) >= 5)
+            && (*previous == 0 || at.saturating_sub(last.1) >= self.cooldown)
             && self.sequence < u64::MAX - 1
             && text.len() <= 180
             && !text.trim().is_empty()
@@ -109,6 +121,22 @@ impl Conversation<'_> {
     #[export]
     pub fn rate(&self, serial: u64) -> (u64, u32) {
         self.0.history.borrow().rate(serial)
+    }
+    #[export]
+    pub fn set_windows(&mut self, cooldown: u32, proof_ttl: u32) -> bool {
+        assert_eq!(msg::value(), 0);
+        let m = &self.0.binding.manifest;
+        if !self.0.binding.active()
+            || cooldown == 0
+            || proof_ttl == 0
+            || !(m.matches(GOVERNANCE, msg::source()) || m.matches(ROOT, msg::source()))
+        {
+            return false;
+        }
+        let mut h = self.0.history.borrow_mut();
+        h.cooldown = cooldown;
+        h.proof_ttl = proof_ttl;
+        true
     }
     #[export]
     pub fn messages(

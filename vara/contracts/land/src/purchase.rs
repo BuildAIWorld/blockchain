@@ -43,7 +43,8 @@ impl Land {
         if !s.complete_purchase(key, out, exec::block_height()) {
             return false;
         }
-        s.disburse(key);
+        let treasury = b.manifest.peers[manifest::TREASURY];
+        s.disburse_to(key, treasury);
         s.finish_action(b, key);
         true
     }
@@ -116,8 +117,8 @@ impl State {
         }
         let paid = unit * won.len() as u128 + fare;
         self.funds.pending -= fare;
-        self.funds.locked += fare;
-        self.funds.orders.get_mut(&key).unwrap().locked = fare;
+        self.funds.burn_locked += fare;
+        self.funds.orders.get_mut(&key).unwrap().burn_locked = fare;
         self.receipts.insert(
             key,
             (
@@ -174,9 +175,10 @@ mod tests {
             assert_eq!(receipt.3.len(), expected);
             let fare = if arrived { 17 } else { 0 };
             assert_eq!(receipt.4, unit * expected as u128 + fare);
-            s.funds.finish(key, receipt, actor, req.source, now);
+            let burns = s.rules.get(receipt.6).unwrap().burns();
+            s.funds.finish(key, receipt, actor, burns, req.source, now);
             assert_eq!(
-                s.funds.orders[&key].locked,
+                s.funds.orders[&key].burn_locked,
                 unit * expected as u128 / 2 + fare
             );
             assert!(s.funds.balanced());

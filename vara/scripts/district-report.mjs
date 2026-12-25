@@ -51,7 +51,7 @@ async function check(rows, profile) {
   assert.equal(ready.length, 1)
   assert.equal(ready[0].abi, foundationAbi(deployedCode.map((p) => p.codeId)))
   const peers = ready[0].programs
-  assert.equal(peers.length, 10)
+  assert.equal(peers.length, 11)
   const programs = find('instrumentation')
   const all = find('transaction')
   assert.deepEqual(

@@ -518,7 +518,7 @@ test('persistent games select only the six foundations and Message', async () =>
   const game = gamePrograms(all)
   assert.deepEqual([...game.keys()], [0, 1, 2, 3, 4, 5, 6])
   assert.equal(game.get(6).pkg, 'message')
-  assert.equal(all.size, 10)
+  assert.equal(all.size, 11)
   assert.throws(() => gamePrograms(new Map(all).set(6, all.get(9))))
   const missing = new Map(all)
   missing.delete(6)
@@ -571,7 +571,7 @@ test('only the two trial programs may claim one stack page in disposable DEV', a
   checkStackMetadata(rows.with(4, { ...rows[4], instrumented: 400000 }))
   assert.deepEqual(
     rows.map((r, i) => r.codeId !== deployedCode[i].codeId),
-    [false, false, false, true, true, false, false, false, false, false],
+    [false, false, false, true, true, false, false, false, false, false, false],
   )
   for (const [role, patch] of [
     [4, { codeId: deployedCode[4].codeId }],

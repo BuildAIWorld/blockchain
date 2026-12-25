@@ -62,7 +62,10 @@ impl Residents<'_> {
         );
         if let Some(payer) = result {
             if payer != ActorId::zero() {
-                s.disburse(deposit.expect("veto deposit"));
+                s.disburse_to(
+                    deposit.expect("veto deposit"),
+                    self.0.binding.manifest.peers[manifest::TREASURY],
+                );
             }
         } else if s.lifecycle.phase(exec::block_height()) >= 2 {
             return false;
@@ -225,7 +228,7 @@ impl Residents<'_> {
                 (sender, nonce),
                 msg::id(),
                 value,
-                self.0.binding.manifest.spec.3,
+                self.0.binding.manifest.treasury(),
                 expected.1,
                 valid_before,
                 token,
@@ -233,11 +236,12 @@ impl Residents<'_> {
             );
             return CommandReply::new(false);
         }
+        let treasury = self.0.binding.manifest.peers[manifest::TREASURY];
         let deposit = s.people.handovers.deposit(token);
         // A late timer must never refund a replacement offer or strand its predecessor.
         if action == transfers::OFFER {
             if s.expire_offer(token, None, now).is_some() {
-                s.disburse(deposit.expect("expired deposit"));
+                s.disburse_to(deposit.expect("expired deposit"), treasury);
             }
         }
         // During draining even a rejected exit must leave the checkpoint stable.
@@ -265,7 +269,7 @@ impl Residents<'_> {
             (sender, nonce),
             msg::id(),
             value,
-            self.0.binding.manifest.spec.3,
+            self.0.binding.manifest.treasury(),
             expected.1,
             valid_before,
             token,
@@ -280,7 +284,7 @@ impl Residents<'_> {
                 s.rules.at(now).ttl,
             ),
             transfers::Result::Paid | transfers::Result::Refund(_) => {
-                s.disburse(deposit.expect("handover deposit"))
+                s.disburse_to(deposit.expect("handover deposit"), treasury)
             }
         }
         CommandReply::new(true)
@@ -305,7 +309,10 @@ impl Residents<'_> {
         if s.expire_offer(token, Some(ticket), exec::block_height())
             .is_some()
         {
-            s.disburse(deposit.expect("expired deposit"));
+            s.disburse_to(
+                deposit.expect("expired deposit"),
+                self.0.binding.manifest.peers[manifest::TREASURY],
+            );
             return true;
         }
         false

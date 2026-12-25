@@ -9,6 +9,7 @@ import {
   selector,
   foundationAbi,
   validateFoundation,
+  defaultTiming,
   specType,
   type Spec,
   type Descriptor,
@@ -34,9 +35,10 @@ function fixture(n: number): Descriptor {
     foundationAbi(codes),
     selector(0, 'Directory.Attest').header,
     selector(1, 'Registration.Grant').header,
+    defaultTiming,
   ]
   const salt = blake2AsHex(
-    u8aConcat(stringToU8a('MAW/World/v3'), codec.createType(specType, spec).toU8a()),
+    u8aConcat(stringToU8a('MAW/World/v4'), codec.createType(specType, spec).toU8a()),
   )
   const actors = codes.map((c) =>
     c === zero
@@ -46,7 +48,7 @@ function fixture(n: number): Descriptor {
   return [spec, salt, actors, (1 << n) - 1, (1 << n) - 1, [8, 1000]]
 }
 test('foundation binding checks immutable scope, code, activation and the entire address set', () => {
-  for (const n of [6, 7, 8, 10]) {
+  for (const n of [6, 7, 8, 10, 11]) {
     const source = fixture(n)
     const pin = { registry: source[2][0]!, world: source[1] }
     validateFoundation(api, pin, source)

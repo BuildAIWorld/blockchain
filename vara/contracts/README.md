@@ -2,14 +2,14 @@
 
 [Blockchain](../../README.md) · [Contract domains](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md) · [Long-term interfaces](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md)
 
-The active Vara implementation consists of **ten independent foundation programs**, a **shared source-only primitive layer**, and an isolated **legacy archive**. All ten active programs derive each other's addresses deterministically from a common creation `Spec` in [shared/manifest.rs](shared/manifest.rs) with no shared global storage and no admin address-wiring step.
+The active Vara implementation consists of **eleven independent foundation programs**, a **shared source-only primitive layer**, and an isolated **legacy archive**. All eleven active programs derive each other's addresses deterministically from a common creation `Spec` (including genesis `Timing` bounds) in [shared/manifest.rs](shared/manifest.rs) with no shared global storage and no admin address-wiring step.
 
-- **Default static game (v28, 7 programs)**: `WorldRegistry`, `Environment`, `Catalog`, `Resident`, `World`, `Land`, and `Message`.
-- **Optional governance and business extensions (+3 programs)**: `Governance`, `VotingBond`, and `Workshop`.
+- **Default static game (7 programs)**: `WorldRegistry`, `Environment`, `Catalog`, `Resident`, `World`, `Land`, and `Message`.
+- **Optional governance, treasury, and business extensions (+4 programs)**: `Governance`, `VotingBond`, `Workshop`, and `Treasury`.
 
-Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build all ten optimized Wasm artifacts, and verify [SDK headers and code IDs](../sdk/foundationHeaders.ts).
+Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build all eleven optimized Wasm artifacts, and verify [SDK headers and code IDs](../sdk/foundationHeaders.ts).
 
-## Active foundation programs (slots 0–9)
+## Active foundation programs (slots 0–10)
 
 | Slot | Program | Scope | Responsibility |
 | --- | --- | --- | --- |
@@ -17,12 +17,13 @@ Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build
 | `1` | [Environment](environment/README.md) | Required | Read-only world clock, sky, seasons, and weather calculations |
 | `2` | [Catalog](catalog/README.md) | Required | Append-only type editions and authorized publisher identities |
 | `3` | [Resident](resident/README.md) | Required | Birth coordination, permanent identity, wallet handover, and single-action authorization hub |
-| `4` | [World](world/README.md) | Required | Coordinate grid, Surface 4 terrain reveal, original stocks, movement, exploration rounds, and presence |
+| `4` | [World](world/README.md) | Required | Coordinate grid (unrestricted expansion within continent cap), Surface 4 terrain reveal, original stocks, movement, exploration rounds, and presence |
 | `5` | [Land](land/README.md) | Required | Parcel titles, remaining stocks, inventory, gathering, preparation, purchases, and manufacturing orders |
-| `6` | [Message](message/README.md) | Game optional | Local plot conversation ledger consuming timed presence proofs from World |
-| `7` | [Governance](governance/README.md) | Charter optional | Optional genesis-bound charter for proposals, dual review, voting, and office rotation |
-| `8` | [VotingBond](voting-bond/README.md) | Charter optional | Minimal 1 TVARA / 300-block voting deposit custody with no admin or slashing |
+| `6` | [Message](message/README.md) | Game optional | Local plot conversation ledger with governable cooldown/proof windows |
+| `7` | [Governance](governance/README.md) | Charter optional | Optional genesis-bound charter for proposals, dual review, voting, L2 rule updates, treasury burns, and office rotation |
+| `8` | [VotingBond](voting-bond/README.md) | Charter optional | Genesis-configured voting deposit custody with no admin or slashing |
 | `9` | [Workshop](workshop/README.md) | Extension optional | Authorized manufacturing output ledger and L3 succession reference |
+| `10` | [Treasury](treasury/README.md) | Extension optional | Official treasury vault receiving L2 splits and external deposits, with hybrid burn (governance lock, immediate finance confirm, auto expiry, window cancel) |
 
 ## Supporting directories
 
@@ -41,9 +42,9 @@ Apply the [change policy](../../README.md#rule-change-policy) per on-chain rule:
 
 | Level | Enforced boundary | Active implementation |
 | --- | --- | --- |
-| **L0 · Fixed** | Genesis origin, deterministic 10-slot bindings, permanent IDs, finite resource caps, and fixed revenue splits have no wallet override. | [shared/manifest.rs](shared/manifest.rs), [shared/funds.rs](shared/funds.rs), [World](world/README.md) |
+| **L0 · Fixed** | Genesis origin, deterministic 11-slot bindings, genesis `Timing` floor, permanent IDs, finite resource caps, and fund conservation have no wallet override. | [shared/manifest.rs](shared/manifest.rs), [shared/funds.rs](shared/funds.rs), [World](world/README.md) |
 | **L1 · Append only** | Authorized catalog editions, birth records, issuance history, and effective rule logs persist; transfers only update control. | [Catalog](catalog/README.md), [Resident](resident/README.md), [shared/rules.rs](shared/rules.rs) |
-| **L2 · Bounded** | Optional governance may adjust listed prices/windows within genesis bounds and notice periods; accepted orders keep original terms. | [Governance](governance/README.md), [shared/rules.rs](shared/rules.rs) |
+| **L2 · Bounded** | Governance may adjust all public prices (explore, buy, birth, transfer, travel base), 0–100% burn/treasury splits, and business windows within notice periods; accepted orders keep original terms. | [Governance](governance/README.md), [Treasury](treasury/README.md), [shared/rules.rs](shared/rules.rs) |
 | **L3 · Succession** | One-way freeze, reconciliation, irreversible seal, and successor activation while preserving history and balances. | [WorldRegistry](world-registry/README.md), [Workshop](workshop/README.md) |
 | **L4 · Business** | External programs require explicit capability grants and cannot mutate foundational identity, land, or balances directly. | [WorldRegistry](world-registry/README.md), [Land](land/README.md), [Workshop](workshop/README.md) |
 

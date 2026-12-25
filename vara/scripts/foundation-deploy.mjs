@@ -9,7 +9,9 @@ import { size, uploadGas } from './budget.mjs'
 import { query } from '../dist/registry.js'
 
 const zero = '0x' + '00'.repeat(32)
-const specType = '(H256,H256,[H256;10],H256,Option<(H256,[H256;2])>,H256,H128,H128)'
+const defaultTiming = [6, 100, 16, 60, 300, 1_000_000_000_000n, 12, 1200, 120, 120]
+const specType =
+  '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32))'
 export function gamePrograms(builds) {
   const names = ['world-registry', 'environment', 'catalog', 'resident', 'world', 'land', 'message']
   const selected = new Map()
@@ -75,7 +77,7 @@ export async function deploy(
   const encode = (type, value) => u8aToHex(api.createType(type, value).toU8a()).slice(2)
   const at = async () => (await api.rpc.chain.getFinalizedHead()).toHex()
   const abi = blake2AsHex(JSON.stringify([...candidates.values()].map((p) => [p.role, p.headers])))
-  const codes = Array(10).fill(zero)
+  const codes = Array(11).fill(zero)
   for (const [role, p] of candidates) codes[role] = p.codeId
   // Deliberately withhold two mandatory programs. These code commitments have
   // no corresponding Wasm or signer and must never produce an active manifest.
@@ -90,10 +92,11 @@ export async function deploy(
     abi,
     head(0, 'Directory.Attest'),
     head(1, 'Registration.Grant'),
+    persistent?.timing ?? defaultTiming,
   ]
   const bytes = encode(specType, spec)
   const salt = hexToU8a(
-    blake2AsHex(Buffer.concat([Buffer.from('MAW/World/v3'), Buffer.from(bytes, 'hex')])),
+    blake2AsHex(Buffer.concat([Buffer.from('MAW/World/v4'), Buffer.from(bytes, 'hex')])),
   )
   const address = (role) =>
     blake2AsHex(Buffer.concat([Buffer.from('program_from_user'), hexToU8a(codes[role]), salt]))
@@ -162,7 +165,7 @@ export async function deploy(
     }
   }
   const root = () =>
-    read(0, 'Directory.Descriptor', '(' + specType + ',H256,[H256;10],u16,u16,(u32,u64))')
+    read(0, 'Directory.Descriptor', '(' + specType + ',H256,[H256;11],u16,u16,(u32,u64))')
   const start = await root()
   assert.equal(start[1], u8aToHex(salt))
   const mask = codes.reduce((v, c, i) => (c === zero ? v : v | (1 << i)), 0)

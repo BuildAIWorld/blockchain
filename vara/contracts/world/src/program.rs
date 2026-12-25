@@ -85,10 +85,15 @@ impl World {
     pub fn new(spec: Spec) -> Self {
         let binding = Binding::new(spec, WORLD);
         let (seed, source) = exec::random(exec::program_id().into()).expect("genesis seed");
+        let mut state = Geography::create(seed);
+        state.lifecycle.configure(
+            binding.manifest.peers[manifest::GOVERNANCE],
+            binding.manifest.lifecycle_timing(),
+        );
         Self {
             binding,
             origin: (exec::block_height(), seed, source),
-            state: cell::RefCell::new(Geography::create(seed)),
+            state: cell::RefCell::new(state),
         }
     }
     pub fn registration(&self) -> Registration<'_> {

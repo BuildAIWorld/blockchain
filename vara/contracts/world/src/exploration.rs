@@ -104,7 +104,7 @@ impl Geography {
             self.resolve(owner, &ids, paid, false);
             self.last.insert(owner, (self.round, ids, paid));
         }
-        self.burn += revenue;
+        self.burn += rules::split(revenue, terms.explore_burn_bps).0;
         self.round += 1;
         self.deadline = 0;
         (revenue, refunds)

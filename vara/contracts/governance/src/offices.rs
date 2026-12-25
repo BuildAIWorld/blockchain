@@ -74,8 +74,8 @@ impl Polity {
             next,
             epoch,
             resign,
-            ready: now.checked_add(NOTICE)?,
-            until: now.checked_add(WINDOW)?,
+            ready: now.checked_add(self.notice_blocks())?,
+            until: now.checked_add(self.window_blocks())?,
             result: 0,
             at: 0,
         };

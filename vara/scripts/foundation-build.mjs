@@ -18,6 +18,7 @@ export const programs = [
   ['governance', 'governance'],
   ['voting-bond', 'voting_bond'],
   ['workshop', 'workshop'],
+  ['treasury', 'treasury'],
 ]
 export function buildPrograms(target = resolve('contracts/target')) {
   const env = {
@@ -83,7 +84,7 @@ export function buildPrograms(target = resolve('contracts/target')) {
     if (comparison.warning) console.warn(pkg, 'raw Wasm bytes (advisory)', code.length, comparison)
     if (role !== 0)
       assert.equal(headers['Registration.Grant'], '0x474d01104f9b373dd51692a002000000')
-    else assert.equal(headers['Directory.Attest'], '0x474d0110ab994d54a0d5420e01000000')
+    else assert.equal(headers['Directory.Attest'], '0x474d01105f27c7fe523b880101000000')
     builds.set(role, {
       role,
       pkg,
@@ -120,6 +121,11 @@ export function buildPrograms(target = resolve('contracts/target')) {
     [3, 'Access.Release', 'shared/action', 'RELEASE'],
     [3, 'Access.Witness', 'world/src/social', 'WITNESS'],
     [4, 'Neighborhood.Presence', 'message/src/lib', 'PRESENCE'],
+    [10, 'Vault.Deposit', 'shared/funds', 'DEPOSIT'],
+    [10, 'Vault.ScheduleBurn', 'governance/src/charter', 'SCHEDULE_BURN'],
+    [10, 'Vault.CancelBurn', 'governance/src/charter', 'CANCEL_BURN'],
+    [4, 'Settlement.ScheduleRules', 'governance/src/charter', 'SCHEDULE_RULES'],
+    [6, 'Conversation.SetWindows', 'governance/src/charter', 'SET_WINDOWS'],
   ]) {
     const line = readFileSync('contracts/' + path + '.rs', 'utf8')
       .split('const ' + constant + ':')[1]

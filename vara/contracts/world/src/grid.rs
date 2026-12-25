@@ -10,8 +10,6 @@ pub fn neighbors(i: Id) -> impl Iterator<Item = Id> {
         .flat_map(|(x, z)| [id(x - 1, z), id(x + 1, z), id(x, z - 1), id(x, z + 1)])
 }
 
-const GENESIS: u64 = SIDE as u64 * SIDE as u64;
-
 #[derive(Encode)]
 #[codec(crate = scale_codec)]
 pub struct Grid {
@@ -27,17 +25,13 @@ impl Grid {
             revealed: 0,
         }
     }
-    // The gate controls the coordinate domain. Geography::eligible also requires
-    // a shared edge with a plot revealed before the current round.
+    // The gate controls the coordinate domain and continent cap.
+    // Geography::eligible also requires a shared edge with a revealed plot.
     pub fn active(&self, i: Id) -> bool {
-        self.revealed < CAP && (i < GENESIS || (self.revealed >= GENESIS && coords(i).is_some()))
+        self.revealed < CAP && coords(i).is_some()
     }
     pub fn count(&self) -> u64 {
-        if self.revealed < GENESIS {
-            GENESIS
-        } else {
-            CAP
-        }
+        CAP
     }
     pub fn record(&mut self, i: Id) {
         assert!(self.active(i));
@@ -51,16 +45,13 @@ impl Grid {
 mod tests {
     use super::*;
     #[test]
-    fn only_a_complete_genesis_opens_all_directions() {
+    fn expansion_beyond_genesis_bounds_requires_only_valid_coordinates_and_cap() {
         let mut g = Grid::new(42);
-        for i in 0..GENESIS {
-            assert!(!g.active(id(-129, 0)));
-            g.record(i);
-        }
         assert_eq!(g.count(), CAP);
         for p in [(-129, 0), (128, 0), (0, -129), (0, 128)] {
             let i = id(p.0, p.1);
             assert_eq!(coords(i), Some(p));
+            assert!(g.active(i));
             g.record(i);
         }
         assert_eq!(g.side, 258);

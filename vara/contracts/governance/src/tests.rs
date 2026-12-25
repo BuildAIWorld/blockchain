@@ -6,7 +6,15 @@ fn new() -> Polity {
     solo([a(2), a(3)])
 }
 fn solo(committee: [ActorId; 2]) -> Polity {
-    Polity::new(a(1), committee, a(8), a(7), [7; 32], [13; 32])
+    Polity::new(
+        a(1),
+        committee,
+        a(8),
+        a(7),
+        [7; 32],
+        [13; 32],
+        (6, 100, 16, 60),
+    )
 }
 const WORLD_KEY: (Hash, ActorId, ActorId) =
     ([15; 32], ActorId::new([10; 32]), ActorId::new([14; 32]));

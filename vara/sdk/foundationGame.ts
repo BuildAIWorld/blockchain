@@ -79,7 +79,7 @@ export function gameClient(
   // deliberately unchartered game may omit the three governance/economy roles.
   const required = client.charter ? 10 : 7
   if (
-    client.peers.length !== 10 ||
+    client.peers.length !== 11 ||
     client.peers.some((address, role) => (address === zero) !== role >= required)
   )
     throw Error('WORLD_BINDING')

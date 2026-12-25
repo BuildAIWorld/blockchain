@@ -34,7 +34,7 @@ impl Motion {
         self.done == 0
             // A batch of pre-signed renewals cannot roll the delivery fence
             // forward indefinitely. A fresh vote and notice must fit between.
-            && (self.action!=GRANT || self.until.saturating_sub(WINDOW)>=g.delivery)
+            && (self.action!=GRANT || self.until.saturating_sub(g.window_blocks())>=g.delivery)
             && self.stage == g.stage
             && self.leader_epoch == g.leader_epoch
             && now < self.until
@@ -49,9 +49,9 @@ impl Motion {
                 _ => false,
             }
     }
-    fn notice(&mut self, now: u32) {
+    fn notice(&mut self, notice_blocks: u32, now: u32) {
         if self.ready == 0 && self.quorum() {
-            self.ready = now.saturating_add(NOTICE);
+            self.ready = now.saturating_add(notice_blocks);
         }
     }
     pub(super) fn sign(&mut self, g: &Polity, who: ActorId, mask: u8, now: u32) -> bool {
@@ -87,7 +87,7 @@ impl Motion {
         if mask & WORLD != 0 {
             self.world.push(who)
         }
-        self.notice(now);
+        self.notice(g.notice_blocks(), now);
         true
     }
 }
@@ -107,7 +107,7 @@ impl Polity {
             return false;
         };
         if (wallet, epoch) != (actor, version)
-            || now < start.saturating_add(NOTICE)
+            || now < start.saturating_add(self.notice_blocks())
             || now >= until
             || stage != self.stage
         {
@@ -115,11 +115,12 @@ impl Polity {
         }
         let voter = (token, wallet, epoch, now);
         if hash == [0; 32] {
+            let term = self.term_blocks();
             if self.committee.contains(&ActorId::zero())
                 || stage >= 3
-                || round != now / TERM
+                || round != now / term
                 || now < self.delivery
-                || until / TERM <= round
+                || until / term <= round
             {
                 return false;
             }
@@ -144,7 +145,7 @@ impl Polity {
             {
                 return false;
             }
-            m.notice(now);
+            m.notice(self.notice_blocks(), now);
             self.motions.insert(hash, m);
             true
         }
@@ -157,7 +158,7 @@ impl Polity {
         now: u32,
         revoked: bool,
     ) -> Option<Hash> {
-        let until = now.checked_add(WINDOW)?;
+        let until = now.checked_add(self.window_blocks())?;
         if manifest == [0; 32]
             || !(match action {
                 GRANT => {
@@ -189,8 +190,8 @@ impl Polity {
             self.stage,
             now,
             until,
-            NOTICE,
-            DELIVERY,
+            self.notice_blocks(),
+            self.delivery_blocks(),
         )
             .encode();
         let digest: Hash = Hasher::digest(&body).into();

@@ -2,8 +2,8 @@
 export const deployedCode = [
   {
     "pkg": "world-registry",
-    "codeId": "0xb5a9eeffb84b14d224bdd2d9f7d058eb55ddaab2a695d53f871f46720e08281d",
-    "bytes": 87406,
+    "codeId": "0x2f3c13703680523fdc4e8449917e2f8fa46adc2d62ef86288f51b629e945aded",
+    "bytes": 89021,
     "services": [
       "Program",
       "Directory",
@@ -11,10 +11,10 @@ export const deployedCode = [
     ],
     "headers": {
       "Program.New": "0x474d0110000000000000000000000000",
-      "Directory.Activate": "0x474d0110ab994d54a0d5420e00000000",
-      "Directory.Attest": "0x474d0110ab994d54a0d5420e01000000",
-      "Directory.Deliver": "0x474d0110ab994d54a0d5420e02000000",
-      "Directory.Descriptor": "0x474d0110ab994d54a0d5420e03000000",
+      "Directory.Activate": "0x474d01105f27c7fe523b880100000000",
+      "Directory.Attest": "0x474d01105f27c7fe523b880101000000",
+      "Directory.Deliver": "0x474d01105f27c7fe523b880102000000",
+      "Directory.Descriptor": "0x474d01105f27c7fe523b880103000000",
       "Admission.Decision": "0x474d011061671a72810b729400000000",
       "Admission.Deliver": "0x474d011061671a72810b729401000000",
       "Admission.Plan": "0x474d011061671a72810b729402000000",
@@ -25,8 +25,8 @@ export const deployedCode = [
   },
   {
     "pkg": "environment",
-    "codeId": "0x3bfa12692650c9f5c6fdaf0f9ec8ab591cf16e619f238a9574161e0c927b4581",
-    "bytes": 84269,
+    "codeId": "0x4bb422c35b07857115dabbe1e505d11691abbcc342655564ec6462bb16c79c96",
+    "bytes": 86067,
     "services": [
       "Program",
       "Registration",
@@ -47,8 +47,8 @@ export const deployedCode = [
   },
   {
     "pkg": "catalog",
-    "codeId": "0xbdab9281501723e053ee687896840155ac64aa85ee0bed3f78001a249b99e6f5",
-    "bytes": 88995,
+    "codeId": "0x52e6f99da5e14c787a3c0c97b9f02a033f17be6c15947bd6c927d69ec149ffb9",
+    "bytes": 90813,
     "services": [
       "Program",
       "Registration",
@@ -68,8 +68,8 @@ export const deployedCode = [
   },
   {
     "pkg": "resident",
-    "codeId": "0x8577aa7a7fa7353d77171fea3d4aa2813d2edba3fb8758c800358052e5240128",
-    "bytes": 201494,
+    "codeId": "0xc4f541323aa94d94a0526ab940da1803585e51aaaf3afb500bea9dd11af4a1aa",
+    "bytes": 219156,
     "services": [
       "Program",
       "Registration",
@@ -113,11 +113,12 @@ export const deployedCode = [
       "Birth.Apply": "0x474d01102332da683a286c1200000000",
       "Birth.Pending": "0x474d01102332da683a286c1201000000",
       "Birth.Recover": "0x474d01102332da683a286c1202000000",
-      "Settlement.Money": "0x474d011099a43da627e56ae400000000",
-      "Settlement.Order": "0x474d011099a43da627e56ae401000000",
-      "Settlement.OrderTerms": "0x474d011099a43da627e56ae402000000",
-      "Settlement.Receipt": "0x474d011099a43da627e56ae403000000",
-      "Settlement.RetryPayment": "0x474d011099a43da627e56ae404000000",
+      "Settlement.Money": "0x474d0110a0c61246a5228ccd00000000",
+      "Settlement.Order": "0x474d0110a0c61246a5228ccd01000000",
+      "Settlement.OrderTerms": "0x474d0110a0c61246a5228ccd02000000",
+      "Settlement.Receipt": "0x474d0110a0c61246a5228ccd03000000",
+      "Settlement.RetryPayment": "0x474d0110a0c61246a5228ccd04000000",
+      "Settlement.ScheduleRules": "0x474d0110a0c61246a5228ccd05000000",
       "Access.Authorize": "0x474d0110b90bf91ba434a1d300000000",
       "Access.Release": "0x474d0110b90bf91ba434a1d301000000",
       "Access.Witness": "0x474d0110b90bf91ba434a1d302000000"
@@ -125,8 +126,8 @@ export const deployedCode = [
   },
   {
     "pkg": "world",
-    "codeId": "0x6116be4dea831aa257bf11f76791b88445baf01a013b8ee03180a4e424902649",
-    "bytes": 236214,
+    "codeId": "0x19752ac0f289f3441f757c11095663645ed96da24bc197345dfaad4156bdc611",
+    "bytes": 247561,
     "services": [
       "Program",
       "Registration",
@@ -183,11 +184,12 @@ export const deployedCode = [
       "Rounds.Sample": "0x474d0110b1240bcd82c9063205000000",
       "Rounds.Settle": "0x474d0110b1240bcd82c9063206000000",
       "Rounds.Status": "0x474d0110b1240bcd82c9063207000000",
-      "Settlement.Money": "0x474d011099a43da627e56ae400000000",
-      "Settlement.Order": "0x474d011099a43da627e56ae401000000",
-      "Settlement.OrderTerms": "0x474d011099a43da627e56ae402000000",
-      "Settlement.Receipt": "0x474d011099a43da627e56ae403000000",
-      "Settlement.RetryPayment": "0x474d011099a43da627e56ae404000000",
+      "Settlement.Money": "0x474d0110a0c61246a5228ccd00000000",
+      "Settlement.Order": "0x474d0110a0c61246a5228ccd01000000",
+      "Settlement.OrderTerms": "0x474d0110a0c61246a5228ccd02000000",
+      "Settlement.Receipt": "0x474d0110a0c61246a5228ccd03000000",
+      "Settlement.RetryPayment": "0x474d0110a0c61246a5228ccd04000000",
+      "Settlement.ScheduleRules": "0x474d0110a0c61246a5228ccd05000000",
       "Recovery.Close": "0x474d0110f3ab02b061c54ce600000000",
       "Recovery.Outstanding": "0x474d0110f3ab02b061c54ce601000000",
       "Distribution.Deliver": "0x474d0110578c2f0c172f108800000000"
@@ -195,8 +197,8 @@ export const deployedCode = [
   },
   {
     "pkg": "land",
-    "codeId": "0x77e357bca387df76f4fc22f30ae8744c1ca5493147ce577f8295928f9d6f9f20",
-    "bytes": 174789,
+    "codeId": "0x7352a086731929cdbd94cd2b961a6279a5251a678d109eae20d75850539cace1",
+    "bytes": 185952,
     "services": [
       "Program",
       "Registration",
@@ -225,11 +227,12 @@ export const deployedCode = [
       "Operations.PrepareLand": "0x474d0110a04b29ed17276f4802000000",
       "Operations.PurchaseResult": "0x474d0110a04b29ed17276f4803000000",
       "Operations.ResumePurchase": "0x474d0110a04b29ed17276f4804000000",
-      "Settlement.Money": "0x474d011099a43da627e56ae400000000",
-      "Settlement.Order": "0x474d011099a43da627e56ae401000000",
-      "Settlement.OrderTerms": "0x474d011099a43da627e56ae402000000",
-      "Settlement.Receipt": "0x474d011099a43da627e56ae403000000",
-      "Settlement.RetryPayment": "0x474d011099a43da627e56ae404000000",
+      "Settlement.Money": "0x474d0110a0c61246a5228ccd00000000",
+      "Settlement.Order": "0x474d0110a0c61246a5228ccd01000000",
+      "Settlement.OrderTerms": "0x474d0110a0c61246a5228ccd02000000",
+      "Settlement.Receipt": "0x474d0110a0c61246a5228ccd03000000",
+      "Settlement.RetryPayment": "0x474d0110a0c61246a5228ccd04000000",
+      "Settlement.ScheduleRules": "0x474d0110a0c61246a5228ccd05000000",
       "Recovery.Close": "0x474d0110f3ab02b061c54ce600000000",
       "Recovery.Outstanding": "0x474d0110f3ab02b061c54ce601000000",
       "Trade.InstallIssuer": "0x474d01100a992c2f43b25e6c00000000",
@@ -243,8 +246,8 @@ export const deployedCode = [
   },
   {
     "pkg": "message",
-    "codeId": "0x09de869125abad056dfb478a470896f96c73522dc3dade3dec88dcb6228f1bfe",
-    "bytes": 124298,
+    "codeId": "0x9a550bbbfa0d993d15bde3bd096ce277907d31aefe22eb0c909073a273187038",
+    "bytes": 126825,
     "services": [
       "Program",
       "Registration",
@@ -255,16 +258,17 @@ export const deployedCode = [
       "Registration.Attest": "0x474d01104f9b373dd51692a000000000",
       "Registration.Descriptor": "0x474d01104f9b373dd51692a001000000",
       "Registration.Grant": "0x474d01104f9b373dd51692a002000000",
-      "Conversation.Binding": "0x474d01105057da4933d9729100000000",
-      "Conversation.Messages": "0x474d01105057da4933d9729101000000",
-      "Conversation.Rate": "0x474d01105057da4933d9729102000000",
-      "Conversation.Say": "0x474d01105057da4933d9729103000000"
+      "Conversation.Binding": "0x474d011087d02a0ae11fbe3e00000000",
+      "Conversation.Messages": "0x474d011087d02a0ae11fbe3e01000000",
+      "Conversation.Rate": "0x474d011087d02a0ae11fbe3e02000000",
+      "Conversation.Say": "0x474d011087d02a0ae11fbe3e03000000",
+      "Conversation.SetWindows": "0x474d011087d02a0ae11fbe3e04000000"
     }
   },
   {
     "pkg": "governance",
-    "codeId": "0xe1e9ba517eb1a77d490564894e67d786329c64ec751f0d952f37d1fbdef95cee",
-    "bytes": 141994,
+    "codeId": "0xe40d1e4ca0a99193b97d91b5c2fccd6d91e4e8217f15b52f6da1c4396ff97c34",
+    "bytes": 147915,
     "services": [
       "Program",
       "Registration",
@@ -277,23 +281,26 @@ export const deployedCode = [
       "Registration.Attest": "0x474d01104f9b373dd51692a000000000",
       "Registration.Descriptor": "0x474d01104f9b373dd51692a001000000",
       "Registration.Grant": "0x474d01104f9b373dd51692a002000000",
-      "Governance.Approve": "0x474d0110c9fa94b72f06e84a00000000",
-      "Governance.Ballots": "0x474d0110c9fa94b72f06e84a01000000",
-      "Governance.EnrollVoter": "0x474d0110c9fa94b72f06e84a02000000",
-      "Governance.Execute": "0x474d0110c9fa94b72f06e84a03000000",
-      "Governance.Latest": "0x474d0110c9fa94b72f06e84a04000000",
-      "Governance.Mandate": "0x474d0110c9fa94b72f06e84a05000000",
-      "Governance.Motion": "0x474d0110c9fa94b72f06e84a06000000",
-      "Governance.Propose": "0x474d0110c9fa94b72f06e84a07000000",
-      "Governance.RecordAbort": "0x474d0110c9fa94b72f06e84a08000000",
-      "Governance.RecordSeal": "0x474d0110c9fa94b72f06e84a09000000",
-      "Governance.RelayDecision": "0x474d0110c9fa94b72f06e84a0a000000",
-      "Governance.RelayPlan": "0x474d0110c9fa94b72f06e84a0b000000",
-      "Governance.TransferReview": "0x474d0110c9fa94b72f06e84a0c000000",
-      "Governance.Transition": "0x474d0110c9fa94b72f06e84a0d000000",
-      "Governance.Vote": "0x474d0110c9fa94b72f06e84a0e000000",
-      "Governance.Voter": "0x474d0110c9fa94b72f06e84a0f000000",
-      "Governance.Writer": "0x474d0110c9fa94b72f06e84a10000000",
+      "Governance.Approve": "0x474d0110af6cafa47b790c5f00000000",
+      "Governance.Ballots": "0x474d0110af6cafa47b790c5f01000000",
+      "Governance.CancelTreasuryBurn": "0x474d0110af6cafa47b790c5f02000000",
+      "Governance.EnrollVoter": "0x474d0110af6cafa47b790c5f03000000",
+      "Governance.Execute": "0x474d0110af6cafa47b790c5f04000000",
+      "Governance.Latest": "0x474d0110af6cafa47b790c5f05000000",
+      "Governance.Mandate": "0x474d0110af6cafa47b790c5f06000000",
+      "Governance.Motion": "0x474d0110af6cafa47b790c5f07000000",
+      "Governance.Propose": "0x474d0110af6cafa47b790c5f08000000",
+      "Governance.RecordAbort": "0x474d0110af6cafa47b790c5f09000000",
+      "Governance.RecordSeal": "0x474d0110af6cafa47b790c5f0a000000",
+      "Governance.RelayDecision": "0x474d0110af6cafa47b790c5f0b000000",
+      "Governance.RelayPlan": "0x474d0110af6cafa47b790c5f0c000000",
+      "Governance.ScheduleTreasuryBurn": "0x474d0110af6cafa47b790c5f0d000000",
+      "Governance.ScheduleWorldRules": "0x474d0110af6cafa47b790c5f0e000000",
+      "Governance.TransferReview": "0x474d0110af6cafa47b790c5f0f000000",
+      "Governance.Transition": "0x474d0110af6cafa47b790c5f10000000",
+      "Governance.Vote": "0x474d0110af6cafa47b790c5f11000000",
+      "Governance.Voter": "0x474d0110af6cafa47b790c5f12000000",
+      "Governance.Writer": "0x474d0110af6cafa47b790c5f13000000",
       "Review.Nomination": "0x474d0110849a4d7c7b31194800000000",
       "Review.Preimage": "0x474d0110849a4d7c7b31194801000000",
       "Offices.Change": "0x474d01104bfe9602002af3ef00000000",
@@ -304,8 +311,8 @@ export const deployedCode = [
   },
   {
     "pkg": "voting-bond",
-    "codeId": "0x9babc2f0d817e3eb7bc75f547bfe30a7962f62bb8f7cc52340b281b17965bba2",
-    "bytes": 79468,
+    "codeId": "0xd3389b6f53700e3084b18f3d4b1899273d970cd65c805f05803e4bbd595a119c",
+    "bytes": 82151,
     "services": [
       "Program",
       "Registration",
@@ -316,15 +323,16 @@ export const deployedCode = [
       "Registration.Attest": "0x474d01104f9b373dd51692a000000000",
       "Registration.Descriptor": "0x474d01104f9b373dd51692a001000000",
       "Registration.Grant": "0x474d01104f9b373dd51692a002000000",
-      "Stake.Lock": "0x474d0110c5a4a886ebb1c17200000000",
-      "Stake.Position": "0x474d0110c5a4a886ebb1c17201000000",
-      "Stake.Withdraw": "0x474d0110c5a4a886ebb1c17202000000"
+      "Stake.Lock": "0x474d0110f3a1dbff553d6a7400000000",
+      "Stake.Position": "0x474d0110f3a1dbff553d6a7401000000",
+      "Stake.Terms": "0x474d0110f3a1dbff553d6a7402000000",
+      "Stake.Withdraw": "0x474d0110f3a1dbff553d6a7403000000"
     }
   },
   {
     "pkg": "workshop",
-    "codeId": "0x6d55725e565b9c81155949b2a240d3d60c891a1f6e259d09b6bd881a58320a2d",
-    "bytes": 158671,
+    "codeId": "0x5ef636dce280d4550d0c0a4ef0056c60fce2066995c0e9785ee65dc67a381c60",
+    "bytes": 159917,
     "services": [
       "Program",
       "Registration",
@@ -350,6 +358,31 @@ export const deployedCode = [
       "Succession.Seal": "0x474d0110e1b56428676d4d2504000000",
       "Succession.Stage": "0x474d0110e1b56428676d4d2505000000",
       "Succession.State": "0x474d0110e1b56428676d4d2506000000"
+    }
+  },
+  {
+    "pkg": "treasury",
+    "codeId": "0xe5e98de8778619bb216380071a035fc2133a39cbbcd6f178d137fb19c46f1204",
+    "bytes": 83262,
+    "services": [
+      "Program",
+      "Registration",
+      "Vault"
+    ],
+    "headers": {
+      "Program.New": "0x474d0110000000000000000000000000",
+      "Registration.Attest": "0x474d01104f9b373dd51692a000000000",
+      "Registration.Descriptor": "0x474d01104f9b373dd51692a001000000",
+      "Registration.Grant": "0x474d01104f9b373dd51692a002000000",
+      "Vault.BurnOrder": "0x474d0110c4fc9bd6c38af7bc00000000",
+      "Vault.CancelBurn": "0x474d0110c4fc9bd6c38af7bc01000000",
+      "Vault.ConfirmBurn": "0x474d0110c4fc9bd6c38af7bc02000000",
+      "Vault.Deposit": "0x474d0110c4fc9bd6c38af7bc03000000",
+      "Vault.ExecuteBurn": "0x474d0110c4fc9bd6c38af7bc04000000",
+      "Vault.ScheduleBurn": "0x474d0110c4fc9bd6c38af7bc05000000",
+      "Vault.Spend": "0x474d0110c4fc9bd6c38af7bc06000000",
+      "Vault.Summary": "0x474d0110c4fc9bd6c38af7bc07000000",
+      "Vault.TransferFinance": "0x474d0110c4fc9bd6c38af7bc08000000"
     }
   }
 ] as const

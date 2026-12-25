@@ -9,20 +9,26 @@ use sails_rs::{
 pub type Hash = [u8; 32];
 pub type Header = [u8; 16];
 pub type Charter = (ActorId, [ActorId; 2]);
-// Chain, nonce, code IDs, project, optional charter, ABI commitment,
-// scoped message headers verified against Sails metadata before deployment.
+// Genesis timing bounds (blocks / native base units):
+// (gov_notice, gov_window, gov_delivery, gov_term, bond_hold, bond_amount,
+//  rule_notice, drain_blocks, max_pause, pause_cooldown)
+pub type Timing = (u32, u32, u32, u32, u32, u128, u32, u32, u32, u32);
+pub const DEFAULT_TIMING: Timing = (6, 100, 16, 60, 300, 1_000_000_000_000, 12, 1200, 120, 120);
+// Chain, nonce, code IDs (11 slots), project, optional charter, ABI commitment,
+// scoped message headers verified against Sails metadata before deployment, timing.
 pub type Spec = (
     Hash,
     Hash,
-    [Hash; 10],
+    [Hash; 11],
     ActorId,
     Option<Charter>,
     Hash,
     Header,
     Header,
+    Timing,
 );
 pub const ATTEST: Header = [
-    71, 77, 1, 16, 171, 153, 77, 84, 160, 213, 66, 14, 1, 0, 0, 0,
+    71, 77, 1, 16, 95, 39, 199, 254, 82, 59, 136, 1, 1, 0, 0, 0,
 ];
 pub const GRANT: Header = [
     71, 77, 1, 16, 79, 155, 55, 61, 213, 22, 146, 160, 2, 0, 0, 0,
@@ -37,6 +43,7 @@ pub const MESSAGE: usize = 6;
 pub const GOVERNANCE: usize = 7;
 pub const BOND: usize = 8;
 pub const WORKSHOP: usize = 9;
+pub const TREASURY: usize = 10;
 
 pub fn address(code: Hash, salt: Hash) -> ActorId {
     let id: Hash = Blake2b::<U32>::new()
@@ -50,17 +57,29 @@ pub fn address(code: Hash, salt: Hash) -> ActorId {
 
 pub struct Manifest {
     pub spec: Spec,
-    pub peers: [ActorId; 10],
+    pub peers: [ActorId; 11],
     pub salt: Hash,
     pub mask: u16,
 }
 impl Manifest {
     pub fn derive(spec: Spec) -> Self {
-        let (network, nonce, codes, project, charter, abi, attest, grant) = spec;
+        let (network, nonce, codes, project, charter, abi, attest, grant, timing) = spec;
         assert!(![network, nonce, abi].contains(&[0; 32]));
         assert!(project != ActorId::zero() && attest == ATTEST && grant == GRANT);
-        let salt: Hash = Blake2b::<U32>::digest((b"MAW/World/v3", spec).encode()).into();
-        let mut peers = [ActorId::zero(); 10];
+        assert!(
+            timing.0 > 0
+                && timing.1 > timing.0
+                && timing.2 > 0
+                && timing.3 > 0
+                && timing.4 > 0
+                && timing.5 > 0
+                && timing.6 > 0
+                && timing.7 > 0
+                && timing.8 > 0
+                && timing.9 > 0
+        );
+        let salt: Hash = Blake2b::<U32>::digest((b"MAW/World/v4", spec).encode()).into();
+        let mut peers = [ActorId::zero(); 11];
         let mut mask = 0;
         for (index, code) in codes.iter().enumerate() {
             if *code == [0; 32] {
@@ -96,6 +115,28 @@ impl Manifest {
     }
     pub fn identity(&self) -> (Hash, ActorId) {
         (self.spec.0, self.peers[ROOT])
+    }
+    pub fn treasury(&self) -> ActorId {
+        if self.peers[TREASURY] != ActorId::zero() {
+            self.peers[TREASURY]
+        } else {
+            self.spec.3
+        }
+    }
+    pub fn timing(&self) -> Timing {
+        self.spec.8
+    }
+    pub fn gov_timing(&self) -> (u32, u32, u32, u32) {
+        let t = self.spec.8;
+        (t.0, t.1, t.2, t.3)
+    }
+    pub fn bond_timing(&self) -> (u32, u128) {
+        let t = self.spec.8;
+        (t.4, t.5)
+    }
+    pub fn lifecycle_timing(&self) -> (u32, u32, u32, u32) {
+        let t = self.spec.8;
+        (t.6, t.7, t.8, t.9)
     }
 }
 
@@ -182,7 +223,7 @@ impl Registration<'_> {
 
 #[cfg(test)]
 pub fn fixture() -> Spec {
-    let mut codes = [[0; 32]; 10];
+    let mut codes = [[0; 32]; 11];
     for (i, code) in codes.iter_mut().enumerate().take(6) {
         *code = [i as u8 + 1; 32];
     }
@@ -195,6 +236,7 @@ pub fn fixture() -> Spec {
         [12; 32],
         ATTEST,
         GRANT,
+        DEFAULT_TIMING,
     )
 }
 

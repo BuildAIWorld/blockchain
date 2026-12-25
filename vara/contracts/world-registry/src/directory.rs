@@ -55,7 +55,7 @@ pub struct Directory<'a>(&'a WorldRegistry);
 #[service]
 impl Directory<'_> {
     #[export]
-    pub fn descriptor(&self) -> (Spec, Hash, [ActorId; 10], u16, u16, (u32, u64)) {
+    pub fn descriptor(&self) -> (Spec, Hash, [ActorId; 11], u16, u16, (u32, u64)) {
         let m = &self.0.manifest;
         let a = self.0.activation.borrow();
         (m.spec, m.salt, m.peers, m.mask, a.seen | 1, a.clock)

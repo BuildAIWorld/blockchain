@@ -131,11 +131,11 @@ impl Operations<'_> {
                     .and_then(|v| v.checked_add(ride.2))
                     != Some(value)
             {
-                req.reject(&mut s, b.manifest.spec.3);
+                req.reject(&mut s, b.manifest.treasury());
                 s.finish_action(b, key);
                 return CommandReply::new(false);
             }
-            s.open_purchase(req, ids, mask, ride, rules.buy, b.manifest.spec.3);
+            s.open_purchase(req, ids, mask, ride, rules.buy, b.manifest.treasury());
         }
         self.0.resume(key).await;
         CommandReply::new(self.0.state.borrow().receipts[&key].1 == 2)

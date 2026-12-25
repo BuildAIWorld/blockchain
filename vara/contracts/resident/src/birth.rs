@@ -151,7 +151,7 @@ impl Birth<'_> {
             return false;
         }
         let accepted = s.complete(key);
-        s.disburse(key);
+        s.disburse_to(key, self.0.binding.manifest.peers[manifest::TREASURY]);
         accepted
     }
 }
@@ -173,7 +173,6 @@ impl Birth<'_> {
         let key = (msg::source(), nonce);
         let value = msg::value();
         let now = exec::block_height();
-        let fee = identity_fee::IDENTITY_FEE;
         let valid = match edition {
             None => validation::valid(&name, model, gender),
             Some((revision, digest)) => {
@@ -188,8 +187,7 @@ impl Birth<'_> {
                 || rules == 0
                 || !valid
                 || key.0 == ActorId::zero()
-                || !(fee / 10..=10 * fee).contains(&value)
-                || value % (fee / 100) != 0
+                || value > rules::MAX_PRICE
                 || s.pending.contains_key(&key.0)
                 || s.receipts.contains_key(&key)
                 || s.lifecycle.phase(now) >= 2
@@ -206,7 +204,7 @@ impl Birth<'_> {
                 vec![tile],
                 0,
                 0,
-                self.0.binding.manifest.spec.3,
+                self.0.binding.manifest.treasury(),
                 0,
             );
             let ok = s.eligible(key, now);
@@ -223,7 +221,7 @@ impl Birth<'_> {
                 ),
             );
             if !ok {
-                s.disburse(key);
+                s.disburse_to(key, self.0.binding.manifest.peers[manifest::TREASURY]);
                 return CommandReply::new(false);
             }
             s.pending.insert(

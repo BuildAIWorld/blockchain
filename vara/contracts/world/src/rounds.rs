@@ -160,7 +160,7 @@ impl Rounds<'_> {
             .collect();
         s.forward(&self.0.binding, &won);
         for key in keys {
-            s.disburse(key);
+            s.disburse_to(key, self.0.binding.manifest.peers[manifest::TREASURY]);
             s.finish_action(&self.0.binding, key);
         }
     }
@@ -181,7 +181,7 @@ impl Rounds<'_> {
         let version = s.rules.at(now).id;
         let ok = if let Some(keys) = s.expire_round(round, now) {
             for k in keys {
-                s.disburse(k);
+                s.disburse_to(k, self.0.binding.manifest.peers[manifest::TREASURY]);
                 s.finish_action(&self.0.binding, k);
             }
             true

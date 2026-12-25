@@ -101,8 +101,9 @@ impl Geography {
         {
             return None;
         }
+        let terms = self.rules.at(now);
         let (end, fare) = if let Some(path) = &route {
-            self.validate_route(start, path)?
+            self.validate_route_with(start, path, terms.travel)?
         } else {
             (start, 0)
         };
@@ -112,7 +113,6 @@ impl Geography {
         if ids.len() > MAX_SURVEY || (action != MOVE && ids.is_empty()) {
             return None;
         }
-        let terms = self.rules.at(now);
         let deposit = terms.explore.checked_mul(ids.len() as u128)?;
         if fare.checked_add(deposit)? != value {
             return None;
@@ -226,7 +226,7 @@ impl World {
             return CommandReply::new(0);
         }
         let first = s.pending.is_empty();
-        let project = self.binding.manifest.spec.3;
+        let project = self.binding.manifest.treasury();
         let status = allowed
             .then(|| {
                 s.travel_request(
@@ -253,7 +253,7 @@ impl World {
                 rounds::schedule(s.round, s.round_rules().window);
             }
         } else {
-            s.disburse(key);
+            s.disburse_to(key, self.binding.manifest.peers[manifest::TREASURY]);
             s.finish_action(&self.binding, key);
         }
         CommandReply::new(status)
@@ -371,9 +371,9 @@ impl funds::Funds {
     ) {
         self.open(key, source, now, value);
         self.pending -= trip.fare;
-        self.locked += trip.fare;
+        self.burn_locked += trip.fare;
         let order = self.orders.get_mut(&key).unwrap();
-        order.locked = trip.fare;
+        order.burn_locked = trip.fare;
         order.terms = terms;
         order.trip = Some(trip);
     }

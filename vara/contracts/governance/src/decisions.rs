@@ -28,7 +28,7 @@ impl Governance<'_> {
             g.stage,
             g.delivery,
             g.manifest,
-            exec::block_height() / TERM,
+            exec::block_height() / g.term_blocks(),
         ))
     }
     #[export]
@@ -148,7 +148,7 @@ impl Governance<'_> {
                 && g.enrollment.get(&resident).is_some_and(|v| {
                     v.0 == who
                         && voter == Some((who, v.1))
-                        && now >= v.2.saturating_add(NOTICE)
+                        && now >= v.2.saturating_add(g.notice_blocks())
                         && v.3 > now
                 })))
         {
@@ -244,7 +244,7 @@ impl Governance<'_> {
                 }
 
                 g.manifest = m.manifest;
-                g.delivery = now.saturating_add(DELIVERY).min(m.until);
+                g.delivery = now.saturating_add(g.delivery_blocks()).min(m.until);
             }
             REVOKE => {
                 if g.revoked || g.manifest != m.manifest {
@@ -261,7 +261,7 @@ impl Governance<'_> {
                     return false;
                 };
                 let next = successor(g.candidate, digest);
-                g.transition = Some((digest, next, now + NOTICE, end));
+                g.transition = Some((digest, next, now + g.notice_blocks(), end));
             }
             _ => return false,
         }
@@ -361,6 +361,58 @@ impl Governance<'_> {
             if g.sealed.is_some() { 2 } else { 1 },
             g.sealed,
         ))
+    }
+    #[export]
+    pub fn schedule_treasury_burn(&mut self, proposal: [u8; 32], amount: u128, delay: u32) -> bool {
+        self.0.clean();
+        let treasury = self.0.binding.manifest.peers[TREASURY];
+        let g = self.0.polity.borrow();
+        if treasury == ActorId::zero()
+            || proposal == [0; 32]
+            || amount == 0
+            || !(g.stage == 1 && msg::source() == g.leader)
+        {
+            return false;
+        }
+        dispatch(treasury, SCHEDULE_BURN, (proposal, amount, delay))
+    }
+    #[export]
+    pub fn cancel_treasury_burn(&mut self, proposal: [u8; 32]) -> bool {
+        self.0.clean();
+        let treasury = self.0.binding.manifest.peers[TREASURY];
+        let g = self.0.polity.borrow();
+        if treasury == ActorId::zero()
+            || proposal == [0; 32]
+            || !(g.stage == 1 && msg::source() == g.leader)
+        {
+            return false;
+        }
+        dispatch(treasury, CANCEL_BURN, proposal)
+    }
+    #[export]
+    pub fn schedule_world_rules(
+        &mut self,
+        proposal: [u8; 32],
+        parent: u32,
+        start: u32,
+        prices: (u128, u128, u128, u128, u128),
+        burns: (u16, u16, u16, u16, u16),
+        windows: (u32, u32, u32, u32, u32),
+    ) -> bool {
+        self.0.clean();
+        let g = self.0.polity.borrow();
+        if proposal == [0; 32] || !(g.stage == 1 && msg::source() == g.leader) {
+            return false;
+        }
+        let peers = self.0.binding.manifest.peers;
+        let args = (proposal, parent, start, prices, burns, windows);
+        let ok = dispatch(peers[manifest::WORLD], SCHEDULE_RULES, args)
+            && dispatch(peers[LAND], SCHEDULE_RULES, args)
+            && dispatch(peers[RESIDENT], SCHEDULE_RULES, args);
+        if ok && peers[MESSAGE] != ActorId::zero() {
+            let _ = dispatch(peers[MESSAGE], SET_WINDOWS, (windows.3, windows.4));
+        }
+        ok
     }
 }
 fn successor(p: Proposal, digest: Hash) -> ActorId {

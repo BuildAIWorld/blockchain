@@ -24,7 +24,8 @@ impl State {
             plot.rights.bump();
         }
         self.sales += ids.len() as u64;
-        self.burn += self.rules.at(now).buy / 2 * ids.len() as u128;
+        let r = self.rules.at(now);
+        self.burn += rules::split(r.buy * ids.len() as u128, r.buy_burn_bps).0;
         true
     }
 }
