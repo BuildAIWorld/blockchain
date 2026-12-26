@@ -1,3 +1,4 @@
+import { checkedLimits } from './councilLimits.js'
 import { recovery, recoveryTerms } from './councilRecovery.js'
 import type { Foundation, Snapshot } from './foundation.js'
 import type { CouncilClient, Intent, Pin, World } from './councilTypes.js'
@@ -88,11 +89,29 @@ export async function foundationTerms(
       client.peers.length === 11 &&
       [10, 11].includes(pin.codes.length) &&
       client.peers.every((p, i) => (i < pin.codes.length ? !!p && p !== zero : p === zero)) &&
-      pin.abi === 29 &&
-      pin.deployment === 29,
+      pin.abi === 30 &&
+      pin.deployment === 30,
     'WORLD_BINDING',
   )
   if (recovery(intent)) return recoveryTerms(client, s, w.gear, intent)
+  if (action === 'scheduleLimits' || action === 'proposeLimits') {
+    const direct = action === 'scheduleLimits'
+    check(direct ? g.stage === 1 && world : g.stage === 2 || g.stage === 3)
+    const manifest = checkedLimits(w, intent.limits, direct ? 0 : client.timing[0])
+    const voter =
+      technical || world ? undefined : (await voting(client, s, pin, w, signer, intent)).evidence
+    return {
+      call: direct
+        ? client.target(7, 'Governance.UpdateLimits', manifest.slice(2, 26))
+        : client.target(
+            7,
+            'Governance.Propose',
+            encode('(u8,H256,u64)', [4, manifest, voter ? intent.token : 0]),
+          ),
+      effectiveAfter: intent.limits!.start,
+      evidence: { action: 4, manifest, limits: w.limits, voter },
+    }
+  }
   if (action === 'scheduleRules') {
     check(g.stage === 1 && world)
     const { args, evidence } = await scheduledRules(client, s, w, hash(intent.hash), intent.rules)
@@ -122,6 +141,8 @@ export async function foundationTerms(
       check(Number.isSafeInteger(id) && id! > 0, 'ID')
       const m = await reader.motion(w.hash, id!)
       check(m, 'MOTION')
+      if (m.action === 4)
+        check(checkedLimits(w, m.limits, m.ready ? 0 : client.timing[0]) === m.manifest, 'MOTION')
       const result = await voting(
         client,
         s,
@@ -185,7 +206,8 @@ export async function foundationTerms(
       evidence: record,
     }
   }
-  await programAt(reg, w.hash, g.workshop, pin.workshopCode)
+  if (!['execute', 'joint', 'technical', 'approve'].includes(action))
+    await programAt(reg, w.hash, g.workshop, pin.workshopCode)
   if (action === 'grant' || action === 'revoke' || action === 'replaceWorkshop') {
     const voter =
       technical || world ? undefined : (await voting(client, s, pin, w, signer, intent)).evidence
@@ -289,10 +311,14 @@ export async function foundationTerms(
       !m.executed &&
       m.stage === g.stage &&
       m.until > w.gear &&
-      m.manifest === pin.manifest &&
-      (m.action === 3 ? g.stage === 3 && g.revoked : !g.revoked),
+      (m.action === 4
+        ? g.stage >= 2 && checkedLimits(w, m.limits, m.ready ? 0 : client.timing[0]) === m.manifest
+        : [1, 2, 3].includes(m.action) &&
+          m.manifest === pin.manifest &&
+          (m.action === 3 ? g.stage === 3 && g.revoked : !g.revoked)),
     'STALE',
   )
+  if (m.action !== 4) await programAt(reg, w.hash, g.workshop, pin.workshopCode)
   if (action === 'execute') {
     check(
       m.ready &&
@@ -308,7 +334,7 @@ export async function foundationTerms(
     return {
       call: client.target(7, 'Governance.Execute', m.digest.slice(2)),
       evidence: m,
-      effectiveAfter: m.ready,
+      effectiveAfter: m.limits?.start ?? m.ready,
       gas: 80000000000,
     }
   }

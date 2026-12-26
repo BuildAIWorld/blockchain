@@ -96,9 +96,9 @@ const zero = '0x' + '00'.repeat(32)
 export type Action = 'birth' | 'explore' | 'buy' | 'expire' | 'wood' | 'ore' | 'prepare'
 type LegacyProtocol = Awaited<ReturnType<typeof readProtocol>>
 type GameProtocol = Omit<LegacyProtocol, 'rules'> & {
-  rules: Omit<LegacyProtocol['rules'], 'explore' | 'buy' | 'priority'> &
+  rules: Omit<LegacyProtocol['rules'], 'explore' | 'buy' | 'priority' | 'players' | 'batch'> & { batch: number; players: number } &
     Partial<
-      Pick<import('./foundationRules.js').GameRules, 'explore' | 'buy' | 'priority' | 'travel'>
+      Pick<import('./foundationRules.js').GameRules, 'explore' | 'buy' | 'priority' | 'travel' | 'limits'>
     > &
     Partial<
       Record<

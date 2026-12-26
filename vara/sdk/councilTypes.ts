@@ -1,3 +1,5 @@
+import type { LimitStatus, LimitSchedule, LimitVersion } from './foundationLimits.js'
+export type { Limits, LimitStatus, LimitSchedule, LimitVersion } from './foundationLimits.js'
 import type { Explorer } from './councilExplorerTypes.js'
 
 // Managed deployments include charter and native control evidence.
@@ -52,6 +54,7 @@ export type Motion = {
   digest: string
   body: string
   action: number
+  limits?: LimitSchedule
   manifest: string
   code: string
   shop: string
@@ -85,6 +88,8 @@ export type Finance = {
   approvals: { group: string; hash: string; signers: string[] }[]
 }
 export type World = {
+  limits?: LimitStatus
+  limitNotice?: number
   capabilities?: { management: boolean; scheduleRules: boolean; reason?: string }
   hash: string
   native: number
@@ -201,6 +206,8 @@ export type ManagementAction =
   | 'resumePurchase'
   | 'closeAction'
   | 'scheduleRules'
+  | 'scheduleLimits'
+  | 'proposeLimits'
   | 'deposit'
   | 'spend'
   | 'transferFinance'
@@ -247,6 +254,7 @@ export type Intent = {
   token?: string
   version?: string
   rules?: RuleSchedule
+  limits?: LimitSchedule
   delay?: number
   target?: string
   role?: number
@@ -288,6 +296,7 @@ export type Preview = {
       order?: number[]
       burnValue?: string
       rules?: World['rules']
+      limits?: LimitStatus
     }
   }
 }
@@ -323,6 +332,7 @@ export interface CouncilClient extends Partial<Explorer> {
     closed: number
     status: number
   } | null>
+  limitVersion?(at: string, id: number): Promise<LimitVersion | null>
   motion(at: string, id: number): Promise<Motion | null>
   change(at: string, id: number): Promise<Change | null>
   land(at: string, point: Point, round: number): Promise<Land>

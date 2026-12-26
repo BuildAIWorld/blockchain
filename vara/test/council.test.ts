@@ -91,8 +91,8 @@ test('seven deployed game roles allow inspection but cannot connect a signer or 
   const codes = deployedCode.slice(0, 7).map((row) => row.codeId)
   const pin = {
     network: VARA_LOCAL,
-    deployment: 29,
-    abi: 29,
+    deployment: 30,
+    abi: 30,
     birth: peers[3],
     codes,
     root: { origin: key(8), address: peers[0], code: codes[0], project: key(9) },

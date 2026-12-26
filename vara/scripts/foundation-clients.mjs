@@ -1,4 +1,4 @@
-// Exercise the two local previews against one approved, read-only DEV binding.
+// Exercise the two local previews against one approved, chartered DEV binding.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright-core'
@@ -123,7 +123,7 @@ try {
   await page.locator('.origin-trigger').waitFor()
   console.log('Web RPC unavailable and restored')
   // Reconnect an injected DEV account. Reject every transaction after decoding the target.
-  // A fresh unchartered DEV game has no governance seat. Use Alice's public account.
+  // Use the public founder account without authorizing any transactions.
   const address = encodeAddress(
     '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d',
   )
@@ -231,6 +231,6 @@ async function checkCouncil(council) {
   await page.getByText('最新快照').click()
   await page.locator('.council-tabs a').nth(1).click()
   await page.locator('.parcel-map').waitFor()
-  assert.equal(await page.locator('.wallet:enabled').count(), 0)
-  console.log('Council verified a fixed snapshot and returned to read-only DEV', hash)
+  await page.locator('.wallet:enabled').waitFor()
+  console.log('Council verified a read-only snapshot and returned to the live charter', hash)
 }

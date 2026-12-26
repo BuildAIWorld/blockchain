@@ -10,6 +10,8 @@ import { readInclusion, landResult, orderResult } from './councilRead.js'
 import type { CouncilClient, Change, Motion, Pin, Point, World } from './councilTypes.js'
 import { worldId, worldPoint } from './worldGrid.js'
 import { openFoundation, type Snapshot, type Foundation } from './foundation.js'
+import { decodeLimits } from './councilLimits.js'
+import { available, limitVersion } from './foundationLimits.js'
 import { accountsAt, conditionsAt, councilAt, motionAt } from './foundationRead.js'
 import { orderAt } from './foundationReceipt.js'
 import { deployedCode } from './foundationHeaders.js'
@@ -33,8 +35,8 @@ function sequence(id: number) {
 export function verifyCouncil(reg: Registry, pin: Pin, client: Foundation) {
   const { root } = pin
   valid(
-    pin.deployment === 29 &&
-      pin.abi === 29 &&
+    pin.deployment === 30 &&
+      pin.abi === 30 &&
       pin.network === VARA_LOCAL &&
       root.address === client.registry &&
       root.origin === client.world &&
@@ -155,6 +157,7 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
       digest,
       body,
       action,
+      limits: action === 4 ? decodeLimits(manifest) : undefined,
       manifest,
       code,
       shop,
@@ -302,6 +305,7 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
       ])
     const { rules, origins, nextRuleBlock } = fees
     const [gear, round, deadline, count] = status
+    available(rules.limits, gear, deadline, false)
     const [, capacity, , revealed, , centers] = territory
     valid(
       gear >= client.start &&
@@ -320,6 +324,8 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
       round,
       deadline,
       count,
+      limits: rules.limits,
+      limitNotice: Math.max(client.timing[0] + 1, client.timing[6]),
       capacity,
       cap: capacity,
       initial: 65536,
@@ -426,6 +432,7 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
     motion,
     land,
     order,
+    limitVersion: async (at: string, id: number) => limitVersion(await frame(at), id),
     inclusion: readInclusion(reg),
     transfers: async (at: string, end: number) => transfers(reg, pin, (await frame(at)).at, end),
   }

@@ -1,3 +1,4 @@
+import { limitVersion } from './foundationLimits.js'
 import { foundationServices } from './foundationServices.js'
 // DEV browser entry. Keep the game-facing data model independent of call routing.
 import type { WalletConnection, PlayerSession } from '@myaiworld/protocol'
@@ -142,7 +143,12 @@ export function gameClient(
       targets = [...selection],
       validBefore = now.block + 120
     if (mode === 'buy') {
-      requireCurrent(rules.buy !== undefined && displayed.protocol.rules.buy === rules.buy)
+      requireCurrent(
+        rules.buy !== undefined &&
+          displayed.protocol.rules.buy === rules.buy &&
+          displayed.protocol.rules.limits?.current.version === rules.limits.current.version &&
+          targets.length <= rules.batch,
+      )
       const priority = targets.reduce((mask, id, i) => {
         const p = now.plots.find((row) => row.id === id)
         requireCurrent(p?.sale && !p.owner && (now.block >= p.until || p.discoverer === owner))
@@ -180,6 +186,10 @@ export function gameClient(
     if (targets.length)
       requireCurrent(
         displayed.protocol.rules.explore === price &&
+          displayed.protocol.rules.limits?.round.version === rules.limits.round.version &&
+          displayed.protocol.rules.limits.entriesUsed === rules.limits.entriesUsed &&
+          displayed.protocol.rules.limits.playersUsed === rules.limits.playersUsed &&
+          targets.length <= now.surveyAvailable &&
           !now.pending.length &&
           now.round === displayed.round &&
           (!now.deadline || now.block < now.deadline),
@@ -507,6 +517,7 @@ export function gameClient(
     quoteProtection,
     quoteSpeech,
     receipt,
+    limitVersion: (at: string, id: number) => limitVersion(get(at), id),
     finalizedHash: async () => (await next()).at,
     orderAt: (at: string, n: string) =>
       orderAt(
@@ -516,5 +527,5 @@ export function gameClient(
         n,
         recent()?.nonce === BigInt(n) ? recent()?.role : undefined,
       ),
-  } satisfies Partial<GenesisClient> & { resumePurchase: unknown }
+  } satisfies Partial<GenesisClient> & { resumePurchase: unknown; limitVersion: unknown }
 }

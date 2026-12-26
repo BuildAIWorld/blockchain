@@ -315,7 +315,7 @@ export async function buildPlan(
   intent: Intent,
   contractPlan: typeof gearPlan,
 ) {
-  if (pin.abi === 29) requireThat(s.governance && pin.deployment === 29, 'GOVERNANCE')
+  if (pin.abi === 30) requireThat(s.governance && pin.deployment === 30, 'GOVERNANCE')
   const native = ['pay', 'rotate', 'vetoGroup', 'removeVeto', 'reject', 'withdraw'].includes(
     intent.action,
   )

@@ -22,7 +22,7 @@ export function programReply(reply: Reply, message: string, p: Preview) {
     return
   const body = reply.payload.slice(header.length)
   if (body === '00') return { program: 'rejected' as const }
-  if (['grant', 'revoke', 'replaceWorkshop'].includes(p.action)) {
+  if (['grant', 'revoke', 'replaceWorkshop', 'proposeLimits'].includes(p.action)) {
     if (/^01[0-9a-f]{64}$/.test(body))
       return { program: 'accepted' as const, digest: '0x' + body.slice(2) }
   } else if (p.action === 'appoint' || p.action === 'resign') {

@@ -192,7 +192,7 @@ export async function voting(
       m &&
         stage === 3 &&
         m.stage === stage &&
-        m.manifest === pin.manifest &&
+        (m.action === 4 ? !!m.limits : m.manifest === pin.manifest) &&
         !m.stale &&
         !m.executed &&
         world.gear < m.until &&

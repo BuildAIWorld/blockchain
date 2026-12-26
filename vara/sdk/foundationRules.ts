@@ -1,3 +1,4 @@
+import { limitStatus } from './foundationLimits.js'
 import type { Snapshot } from './foundation.js'
 import { amount, unit } from './registry.js'
 
@@ -100,6 +101,7 @@ export async function rulesAt(s: Snapshot) {
     handoverFee,
     manifest,
     limits,
+    capacity,
     handovers,
   ] = await Promise.all([
     s.read(4, 'Rounds.RoundTerms', '(u32,u32,Option<u32>)') as Promise<
@@ -113,6 +115,7 @@ export async function rulesAt(s: Snapshot) {
     s.read(4, 'WorldExploration.SurveyLimits', '(u16,u8,u8,u8)') as Promise<
       [number, number, number, number]
     >,
+    limitStatus(s),
     s.read(
       3,
       'Residents.Handovers',
@@ -130,10 +133,10 @@ export async function rulesAt(s: Snapshot) {
     ![version, window, ttl, ...(nextRuleBlock === null ? [] : [nextRuleBlock])].every(
       (n) => Number.isSafeInteger(n) && n > 0 && n <= 0xffffffff,
     ) ||
-    limits[0] !== 2 ||
-    surveyLimit !== 10 ||
-    limits[2] !== 32 ||
-    players !== 8 ||
+    limits[0] !== 3 ||
+    surveyLimit !== capacity.round.values.survey ||
+    limits[2] !== capacity.round.values.entries ||
+    players !== capacity.round.values.players ||
     terrain !== 4 ||
     tariff !== 1 ||
     mode !== 1 ||
@@ -192,7 +195,8 @@ export async function rulesAt(s: Snapshot) {
     ledgers: { resident, world, land },
     window,
     stepLimit: steps,
-    batch: 4,
+    limits: capacity,
+    batch: capacity.current.values.buy,
     players,
     ttl,
   } as const

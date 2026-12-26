@@ -1,4 +1,6 @@
 import { stringToHex, u8aToHex } from '@polkadot/util'
+import { matchesLimit } from './councilLimits.js'
+import { limitVersion } from './foundationLimits.js'
 import { findReply, managementEffect } from './councilEffects.js'
 import { transitionAt } from './councilFoundationPlan.js'
 import type { Foundation } from './foundation.js'
@@ -143,6 +145,22 @@ async function confirm(
         id,
       )
     }
+    if (action === 'scheduleLimits' && foundation && intent.limits) {
+      const row = await limitVersion(
+        await foundation.snapshot(after.hash),
+        intent.limits.parent + 1,
+      )
+      return receipt(matchesLimit(intent.limits, result.message, row))
+    }
+    if (action === 'proposeLimits') {
+      const m = g.motions.find(
+        (row) =>
+          row.action === 4 &&
+          row.digest === proof?.digest &&
+          row.manifest === expected.evidence.manifest,
+      )
+      return receipt(!!m, m?.id)
+    }
     if (action === 'grant' || action === 'revoke' || action === 'replaceWorkshop') {
       const m = g.motions.find(
         (row) =>
@@ -158,6 +176,10 @@ async function confirm(
     if (!id || !['execute', 'technical', 'joint', 'approve'].includes(action)) return result
     const m = await client.motion(after.hash, id!)
     if (!m) return result
+    if (action === 'execute' && m.action === 4 && foundation && m.limits) {
+      const row = await limitVersion(await foundation.snapshot(after.hash), m.limits.parent + 1)
+      return receipt(!!m.executed && matchesLimit(m.limits, m.digest, row), id)
+    }
     if (action === 'execute' && m.action === 3 && foundation)
       return receipt(
         !!m.executed &&

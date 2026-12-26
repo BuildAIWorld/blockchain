@@ -1,5 +1,6 @@
 // One finalized state across the geography, title and identity programs.
 import type { Foundation, Snapshot } from './foundation.js'
+import { available, type LimitStatus } from './foundationLimits.js'
 import type { GenesisSnapshot } from './genesis.js'
 import { burnAmount, offerAt, rulesAt } from './foundationRules.js'
 import { accountsAt, indexHoldings, residentAt } from './foundationRead.js'
@@ -259,7 +260,7 @@ export function mapReader(client: Foundation) {
     return {
       at: s.at,
       program: client.registry,
-      deployment: 29,
+      deployment: 30,
       capabilities: {
         ...rules.capabilities,
         climate: true,
@@ -313,6 +314,8 @@ export function mapReader(client: Foundation) {
       nextRuleBlock,
       batch: rules.batch,
       priority: rules.priority,
+      limits: rules.limits,
+      surveyAvailable: available(rules.limits, block, deadline, pending.length > 0),
       surveyLimit,
       buyTotals: prices(rules.buy, rules.batch),
       exploreTotals: prices(rules.explore, surveyLimit),
@@ -320,6 +323,10 @@ export function mapReader(client: Foundation) {
       birthShare: burnAmount(rules.birth, rules.birthBurnBps),
       handoverFee: amount(outgoing?.escrow ?? rules.transfer),
       handoverShare: outgoing ? outgoing.share : burnAmount(rules.transfer, rules.transferBurnBps),
-    } satisfies GenesisSnapshot & { capabilities: Record<string, boolean | string | undefined> }
+    } satisfies GenesisSnapshot & {
+      limits: LimitStatus
+      surveyAvailable: number
+      capabilities: Record<string, boolean | string | undefined>
+    }
   }
 }

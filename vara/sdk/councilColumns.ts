@@ -52,6 +52,8 @@ export const columns: Record<string, string> = {
   'WorldMobility.TravelManifest': 'terrain version mode steps price weights',
   'WorldMobility.TravelTotals': 'fare reserved',
   'WorldExploration.Exploration': 'token epoch plot revision seq round status fare refund targets',
+  'WorldExploration.Usage': 'hard current next round playersUsed entriesUsed',
+  'WorldExploration.Version': 'version scheduled start decision values',
   'WorldExploration.SurveyLimits': 'version plots requests players',
   'Rounds.Activity': 'message height token revision plot fare',
   'Rounds.Evidence': 'digest height',

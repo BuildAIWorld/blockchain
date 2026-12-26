@@ -22,8 +22,8 @@ function fixture() {
   const peers = Array.from({ length: 11 }, (_, i) => key(i + 1))
   const charter = { founder: leader, committee: [key(60), key(61)] }
   const pin = {
-    abi: 29,
-    deployment: 29,
+    abi: 30,
+    deployment: 30,
     codes: peers.slice(),
     root: { charter, origin: key(63) },
   } as Pin
@@ -266,4 +266,51 @@ test('reject premature action closure and already delivered stock before preview
     plan(voter, { action: 'deliverStock', point: { x: -128, z: -128 } }),
     /STOCK/,
   )
+})
+
+import { subject, decodeLimits, matchesLimit } from '../sdk/councilLimits.js'
+import { permissions } from '../sdk/councilCapabilities.js'
+
+test('limit schedules bind leader, review, parent, height and the four quantities', async () => {
+  const { w, pin, plan, messages, reads } = fixture()
+  const current = { version: 3, start: 80, scheduled: 68, decision: key(77),
+    values: { survey: 20, entries: 64, players: 8, buy: 8 } }
+  w.limits = { current, round: current, next: null, hard: current.values,
+    playersUsed: 2, entriesUsed: 13, remaining: 51 }
+  w.limitNotice = 12
+  Object.assign(w.governance!, { motions: [], changes: [], latest: 0 })
+  const limits = { parent: 3, start: 180, values: { survey: 15, entries: 45, players: 6, buy: 5 } }
+  const intent: Intent = { action: 'scheduleLimits', limits }
+  const body = '03000000b40000000f2d0605'
+  assert.equal(subject(limits), '0x' + body + '00'.repeat(20))
+  assert.deepEqual(decodeLimits(subject(limits)), limits)
+  assert.throws(() => decodeLimits(subject(limits).slice(0, -1) + '1'))
+  assert(permissions({ s: w, pin }, leader).actions.includes('scheduleLimits'))
+  await assert.rejects(plan(tech, intent))
+  for (const x of [{ parent: 1 }, { start: 131 }, { values: current.values },
+    ...['survey','entries','players','buy'].map(k => ({ values: { ...limits.values, [k]: 0 } }))])
+    await assert.rejects(plan(leader, { ...intent, limits: { ...limits, ...x } }))
+  const p = await plan(leader, intent)
+  assert.equal(p.effectiveAfter, 180)
+  assert.equal(messages.at(-1)!.payload, selector(7, 'Governance.UpdateLimits').header + body)
+  const accepted = { ...current, version: 4, start: 180, scheduled: 125, values: limits.values }
+  assert(matchesLimit(limits, key(77), accepted))
+  assert(!matchesLimit(limits, key(78), accepted))
+  w.limits.next = accepted
+  await assert.rejects(plan(leader, intent))
+  w.limits.next = null
+  const g = w.governance!
+  g.stage = 2
+  g.offices.pop()
+  await assert.rejects(plan(leader, intent))
+  const proposed: Intent = { action: 'proposeLimits', limits }
+  await assert.rejects(plan(leader, proposed))
+  await plan(pin.root.charter.committee[0], proposed)
+  assert.equal(messages.at(-1)!.payload, selector(7,'Governance.Propose').header +
+    encode('(u8,H256,u64)',[4,subject(limits),0]))
+  g.stage = 3
+  reads['Governance.Voter'] = [voter, 2, 100, 400]
+  await plan(voter, { ...proposed, token: '7', version: '2' })
+  assert(messages.at(-1)!.payload.endsWith(encode('u64', 7)))
+  await assert.rejects(plan(voter, { ...proposed, token: '7', version: '1' }))
 })

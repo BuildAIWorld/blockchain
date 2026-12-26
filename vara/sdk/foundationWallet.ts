@@ -97,3 +97,5 @@ export type {
 } from './wallet.js'
 export type GenesisClient = Awaited<ReturnType<typeof createGameClient>>
 export type GenesisSnapshot = Awaited<ReturnType<GenesisClient['snapshot']>>
+
+export type { Limits, LimitVersion, LimitStatus } from './foundationLimits.js'

@@ -109,7 +109,7 @@ writeFileSync(
   JSON.stringify(
     {
       name: manifest.name,
-      version: '2.0.0',
+      version: '3.0.0',
       deployment: release,
       description: 'Vara game, council and node clients for My AI World',
       type: 'module',

@@ -23,7 +23,7 @@ try {
   assert(frame.plots.length >= 108 && frame.capabilities.travel && frame.capabilities.buy)
   assert.equal(frame.program, game.target.registry)
   assert.equal(game.target.genesis, status.genesisHash)
-  assert.equal(game.target.revision, 1)
+  assert.equal(game.target.revision, 2)
   globalThis.location = { origin: 'http://127.0.0.1:4178' }
   assert.deepEqual(councilTarget(selection), game.target)
   const council = await createCouncilClient(selection)
@@ -33,10 +33,22 @@ try {
     assert.equal(s.gear, frame.block)
     assert.equal(s.count, frame.plots.length)
     assert.equal(s.rules.version, frame.protocol.rules.version)
-    assert.equal(s.capabilities.management, false)
+    assert.equal(game.target.abi, 30)
+    assert.equal(s.capabilities.management, true)
+    assert.deepEqual(frame.limits, s.limits)
+    assert.deepEqual(s.limits.hard, { survey: 20, entries: 64, players: 8, buy: 8 })
+    const version = s.limits.current.version
+    assert.deepEqual(await council.limitVersion(s.hash, version), frame.limits.current)
+    assert.deepEqual(await game.limitVersion(s.hash, version), frame.limits.current)
     assert.deepEqual(permissions({ s, pin: council.deployment }, '').actions, [])
-    for (const call of ['connect', 'login', 'preview', 'submit'])
-      await assert.rejects(council[call](), /READ_ONLY_WORLD/)
+    const leader = s.governance.offices.find((o) => o.role === 2)
+    if (leader && !s.limits.next)
+      assert(
+        permissions({ s, pin: council.deployment }, leader.holder).actions.includes(
+          'scheduleLimits',
+        ),
+      )
+    await assert.rejects(council.preview({ action: 'scheduleLimits' }), /SESSION|LOGIN|AUTH/)
     console.log(
       'One verified world',
       game.target.registry,

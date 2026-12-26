@@ -201,7 +201,8 @@ function ruleRows(): Record<string, unknown> {
     'Residents.BirthRules': [unit, Array(12).fill(0)],
     'Residents.HandoverFee': unit,
     'Residents.Handovers': [0, false, null, [], 600],
-    'WorldExploration.SurveyLimits': [2, 10, 32, 8],
+    'WorldExploration.SurveyLimits': [3, 20, 64, 8],
+    'WorldExploration.Usage': [[20,64,8,8],[1,0,0,zero,[20,64,8,8]],null,[1,0,0,zero,[20,64,8,8]],0,0],
     'WorldMobility.TravelManifest': codec
       .createType('(u16,u16,u8,u16,u128,[u8;9])', [
         4,
@@ -238,7 +239,9 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   const read = mapReader({ world, registry: peers[0] } as Foundation)
   const map = await read(snap)
   assert.equal(map.active, map.cap)
-  assert.equal(map.surveyLimit, 10)
+  assert.equal(map.surveyLimit, 20)
+  assert.equal(map.surveyAvailable, 20)
+  assert.equal(map.batch, 8)
   assert.equal(map.burn, '3')
   assert.equal(map.birthShare, '0.5')
   assert.equal(map.exploreTotals[10], '0.1')
@@ -572,7 +575,7 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 29: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 30: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
   const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150]]
@@ -598,4 +601,44 @@ test('ABI 29: ledger disagreement blocks dependent actions, actual speech and hi
   const unavailable=(await rulesAt(snap)).rules
   assert.equal(unavailable.capabilities.travel,false)
   assert.equal(unavailable.capabilities.say,true)
+})
+
+test('limit versions, active rounds and concurrent consumption are checked independently', async () => {
+  const { available, limitStatus, limitVersion } = await import('../sdk/foundationLimits.js')
+  const hard = [20, 64, 8, 8]
+  const genesis = [1, 0, 0, zero, hard]
+  const current = [2, 9, 21, blake2AsHex('change'), [10, 32, 4, 4]]
+  const pending = [3, 22, 42, blake2AsHex('restore'), hard]
+  const rows = [hard, current, pending, genesis, 6, 60]
+  const s = {
+    read: async (_: number, name: string) => name.endsWith('Usage') ? rows : current,
+    encode: () => '',
+  } as unknown as Snapshot
+  const status = await limitStatus(s)
+  assert.equal(available(status, 22, 25, false), 4)
+  assert.equal(available(status, 22, 25, true), 0)
+  assert.equal(available(status, 25, 25, false), 0)
+  assert.equal(status.current.values.buy, 4)
+  assert.deepEqual(await limitVersion(s, 2), status.current)
+  await assert.rejects(limitVersion(s, 3))
+  assert.throws(() => available(status, 22, 0, false))
+  assert.throws(() => available(status, 42, 50, false))
+  rows[4] = 8
+  assert.equal(available(await limitStatus(s), 22, 25, false), 0)
+  rows[5] = 65
+  await assert.rejects(limitStatus(s))
+  rows[5] = 60
+  rows[2] = [4, 22, 42, blake2AsHex('gap'), hard]
+  await assert.rejects(limitStatus(s))
+})
+
+test('ABI 30 validation rejects an earlier release or a mismatched program', async () => {
+  const { validateDeployment } = await import('../sdk/publicDeployment.js')
+  const { readFileSync } = await import('node:fs')
+  const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v30.json', import.meta.url), 'utf8'))
+  assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
+  for (const bad of [{ abi: 29 }, { deployment: 29 }, { birth: pin.root.address },
+    { root: { ...pin.root, address: pin.birth } },
+    { root: { ...pin.root, charter: { ...pin.root.charter, bond: [pin.birth, pin.codes[8]] } } }])
+    assert.throws(() => validateDeployment({ ...pin, ...bad }, 'game'), /BINDING/)
 })

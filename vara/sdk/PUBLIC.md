@@ -1,15 +1,15 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@2.0.0`.
+Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@3.0.0`.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
-- `@myaiworld/vara/council` exposes inspection, capabilities and verified diagnostics. The current world is read-only for governance.
+- `@myaiworld/vara/council` exposes inspection, capabilities and verified diagnostics. Charter actions require a live session and the relevant authority.
 - `@myaiworld/vara/node` retains varaConfig, VaraReader and varaIdentity. validateDeployment checks evidence structure only. Do not use its result to select a world.
 
 ## Build a local direct client
 
-Only a dedicated local direct build should add `directCondition(environment)` from `/networks` to its bundler's default client conditions. Use `dev` for the current world. In Node use `node --conditions=myaiworld-vara-dev` for read-only game preflight. Ordinary web builds and public previews must omit the condition. The package binds both direct entries to the same reviewed ABI 29 deployment on the loopback DEV node. Browser origins are restricted to HTTP on 127.0.0.1, ports 4177 or 5173 for the game, 4178 or 5178 for Council. Test and main have network metadata only.
+Only a dedicated local direct build should add `directCondition(environment)` from `/networks` to its bundler's default client conditions. Use `dev` for the current world. In Node use `node --conditions=myaiworld-vara-dev` for read-only game preflight. Ordinary web builds and public previews must omit the condition. The package binds both direct entries to the same reviewed eleven-program ABI 30 deployment on the loopback DEV node. Browser origins are restricted to HTTP on 127.0.0.1, ports 4177 or 5173 for the game, 4178 or 5178 for Council. Test and main have network metadata only.
 
 ```ts
 import { createGameClient } from '@myaiworld/vara/game'
@@ -22,8 +22,16 @@ try {
 }
 ```
 
+## Upgrade from 2.x
+
+The DEV binding has changed. Keep the 2.x client for the previous world. Reconnect and discard old quotes, resident identifiers and local activity when switching worlds. Match the world identifier as well as the network.
+
+Game and Council snapshots expose `limits` on the same finalized block. Read `current.values.buy` for new purchases and `round.values.survey` for the personal limit. `remaining` counts unclaimed entries. The game also provides `surveyAvailable`, accounting for the deadline, participant limit and prior registration. Inspect `next` and call `limitVersion(at, version)` for history. Recheck the full selection before requesting a signature.
+
+Council uses `scheduleLimits` in G1 and `proposeLimits` in G2 or G3. Supply `limits: { parent, start, values: { survey, entries, players, buy } }`. The latter goes through technical approval, voting, notice and execution. Check the matching decision in World after dispatch.
+
 ## Upgrade from 1.x
 
 Remove application deployment files, digest checks, global injections and rehearsal profiles. Replace openWilderness with createGameClient(selection, optionalPlayer). Replace open(pin) with createCouncilClient(selection). councilTarget(selection) reports the expected target for link checks only. Use the connected client's target, deployment and snapshot for diagnostics and permissions. Do not accept addresses, RPC overrides or profiles from a link. Close clients and discard pending previews when the account or session changes. Do not resubmit unknown transactions automatically.
 
-The package manifest records the contract release, revision and input hashes. Verify the npm integrity and lock an exact version before rebuilding. ABI 28 and older worlds require their corresponding original clients.
+The package manifest records the contract release, revision and input hashes. Verify the npm integrity and lock an exact version before rebuilding. ABI 29 and older worlds require their corresponding original clients.

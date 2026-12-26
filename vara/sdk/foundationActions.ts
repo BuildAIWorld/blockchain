@@ -1,5 +1,6 @@
 // A quote is bound to one verified foundation and one finalized snapshot.
 // The caller supplies a complete path. The adapter never searches for one.
+import { available } from './foundationLimits.js'
 import { encodeRoute } from '@myaiworld/protocol'
 import { compactAddLength, stringToU8a } from '@polkadot/util'
 import type { Foundation, Snapshot } from './foundation.js'
@@ -41,6 +42,21 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
   const { version } = rules
   const [now, round, deadline, , , pending] = status
   if (shown) check(shown.version === version && shown.digest === rules.digest)
+  if (a.kind === 'buy' || (a.kind === 'travel' && a.targets.length)) {
+    const current = rules.limits
+    if (shown) {
+      const expected = shown.limits
+      check(
+        a.kind === 'buy'
+          ? expected.current.version === current.current.version
+          : expected.round.version === current.round.version &&
+              expected.entriesUsed === current.entriesUsed &&
+              expected.playersUsed === current.playersUsed,
+      )
+    }
+    if (a.kind === 'travel')
+      check(a.targets.length <= available(current, now, deadline, pending.length > 0))
+  }
   if ('until' in a) check(valid(a.until) && a.until > now && a.until <= 0xffffffff)
   if ('epoch' in a) {
     const control = (await s.read(

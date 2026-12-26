@@ -1,4 +1,4 @@
-// Source digests independently reviewed against the GitHub vara-contracts-v29 Release.
+// Source digests independently reviewed against the GitHub vara-contracts-v30 Release.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -6,24 +6,24 @@ import { validateDeployment } from '../dist/publicDeployment.js'
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export const source = Object.freeze({
-  release: 'vara-contracts-v29',
-  commit: '2ecb2e8c863f79b787175741fd4205cfb667e111',
-  revision: 1,
-  game: 'e478cd3d9030de1440e88d81efa24b7f78749f52e9eb81edfd67bc056a63ec63',
-  manifest: '1169d8b7aa4ae6895abb31a96c2c8e3fdc3eee54c41bd2d8da99e93234639fff',
-  evidence: 'db31e8366d0216ce1f7ca4767c91c972e2dbf5f528b1ff15371f3ea0f0a7a7ed',
+  release: 'vara-contracts-v30',
+  commit: '4eb5d3d9f16dcf6cdbd149d2042af236d6554843',
+  revision: 2,
+  game: 'f918a89a0eb0f97a6e5bf7dfa1d4559836e5a82c9202070329e014f1bdf1a3ee',
+  manifest: '29e5afae81f4b01533d18056d8f838db9af64447b5db8c61f34a3f8c8f1faec4',
+  evidence: '40c3d5c35591c762d573035e508f3eba0cf9b80b589fe24b891a1ae7853b9b2f',
 })
 
 export function reviewedDeployment() {
-  const bytes = readFileSync(new URL('./game-dev-v29.json', import.meta.url))
+  const bytes = readFileSync(new URL('./game-dev-v30.json', import.meta.url))
   assert.equal(sha(bytes), source.game, 'Unreviewed DEV record')
   assert.equal(
     sha(readFileSync(new URL('./foundation-contracts.json', import.meta.url))),
     source.manifest,
   )
   const { pin } = validateDeployment(JSON.parse(bytes), 'game')
-  assert.equal(pin.codes.length, 7)
-  assert(!pin.root.charter)
+  assert.equal(pin.codes.length, 11)
+  assert(pin.root.charter && pin.control && pin.groups?.length === 4)
   // Never copy unknown fields from deployment input into an npm artifact.
   const { network, block, abi, deployment, codes, birth } = pin
   const { address, code, origin, project } = pin.root
@@ -32,7 +32,26 @@ export function reviewedDeployment() {
     block,
     abi,
     deployment,
-    root: { address, code, origin, project },
+    root: {
+      address,
+      code,
+      origin,
+      project,
+      charter: {
+        founder: pin.root.charter.founder,
+        committee: pin.root.charter.committee,
+        bond: pin.root.charter.bond,
+      },
+    },
+    control: {
+      pure: pin.control.pure,
+      creator: pin.control.creator,
+      block: pin.control.block,
+      index: pin.control.index,
+    },
+    manifest: pin.manifest,
+    workshopCode: pin.workshopCode,
+    groups: pin.groups,
     codes,
     birth,
   }
@@ -59,7 +78,7 @@ if (import.meta.main) {
     ref.uploads.map((item) => item.codeId),
   )
   assert.deepEqual(
-    row.peers.slice(0, 7),
+    row.peers.slice(0, 11),
     ref.uploads.map((item) => item.address),
   )
   assert.equal(row.abiHash, ref.abiHash)

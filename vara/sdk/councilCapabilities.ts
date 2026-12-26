@@ -31,7 +31,7 @@ export function permissions({ s, pin }: { s: World; pin: CouncilPin }, address: 
       actions.push('revoke')
     if (
       g.latest &&
-      (!g.revoked || g.stage === 3) &&
+      (!g.revoked || g.stage === 3 || g.motions.some((m) => m.action === 4)) &&
       (g.latest > g.motions.length ||
         g.motions.some((m) => !m.executed && !m.stale && s.gear < m.until))
     ) {
@@ -44,6 +44,10 @@ export function permissions({ s, pin }: { s: World; pin: CouncilPin }, address: 
     if (g.revoked ? !g.stopped : !!g.delivery && s.gear < g.delivery && !g.activated)
       actions.push('relay')
     if (s.capabilities?.management) {
+      if (s.limits && !s.limits.next && s.limitNotice) {
+        if (lead && g.stage === 1) actions.push('scheduleLimits')
+        if (g.stage >= 2 && proposer) actions.push('proposeLimits')
+      }
       if (tech && !tech.pending) actions.push('transferReview')
       if (lead && g.stage === 1 && s.capabilities?.scheduleRules && !s.rules.next)
         actions.push('scheduleRules')
@@ -154,7 +158,15 @@ export function ledgerRole(id: string | null) {
   return ([3, 4, 5] as const).find((role) => names[role] === id || String(role) === id)
 }
 export function motionKind(value: number) {
-  return value === 1 ? 'grant' : value === 2 ? 'revoke' : value === 3 ? 'succession' : 'unknown'
+  return value === 1
+    ? 'grant'
+    : value === 2
+      ? 'revoke'
+      : value === 3
+        ? 'succession'
+        : value === 4
+          ? 'limits'
+          : 'unknown'
 }
 export function groupThreshold(group: { members: string[]; threshold?: number }) {
   const n =
@@ -184,5 +196,5 @@ export function ledgerOptions() {
   }))
 }
 export function supportsManagement(pin: CouncilPin) {
-  return !!pin.root.charter && pin.abi === 29 && pin.deployment === 29
+  return !!pin.root.charter && pin.abi === 30 && pin.deployment === 30
 }

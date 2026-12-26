@@ -40,13 +40,6 @@ export function rustInventory() {
 
 export function renderAbi() {
   const rows = rustInventory()
-  // The released ABI 29 client remains pinned until the ABI 30 contract release.
-  if (!('WorldExploration.Usage' in deployedCode[4]!.headers)) {
-    const visit = rows.get('WorldMobility.Visit')!
-    const added = ', opened: u32'
-    if (!visit[0]?.endsWith(added)) throw Error('Unexpected ABI 30 Visit signature')
-    visit[0] = visit[0].slice(0, -added.length)
-  }
   const keys = [...new Set(deployedCode.flatMap(code => Object.keys(code.headers)))]
   const lines = keys.map(key => {
     const row = rows.get(key)

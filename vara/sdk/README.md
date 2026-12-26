@@ -44,7 +44,7 @@ The social build pins one Genesis code ID in [neighborhood.ts](neighborhood.ts).
 
 [openFoundation](foundation.ts) takes an explicit registry and world commitment, verifies all selected code, program addresses, reverse bindings and activation, then creates finalized snapshots. Use [conditionsAt, residentAt, councilAt, accountsAt and motionAt](foundationRead.ts) with one snapshot per view. Missing delivery, no charter and an invalid reply have different outcomes. Order credits still require transfer evidence. The typed target builder only encodes messages. Caller signing and settlement checks remain separate.
 
-[Reviewed selectors](foundationHeaders.ts) include reply routes, code IDs and raw sizes. Regenerate only after independent release review with `node scripts/foundation-abi.mjs --generate` from vara. The read-only comparison uses `npm run check:foundations`.
+[Reviewed selectors](foundationHeaders.ts) include reply routes, code IDs and raw sizes. Regenerate only after independent release review with `node scripts/sdk-bindings.mjs --generate` from vara. The read-only comparison uses `npm run check:foundations`.
 
 ## Foundation queries and actions
 
@@ -66,11 +66,11 @@ In the [foundation wallet](foundationWallet.ts), `varaWallet.atlas(genesis, addr
 
 ## Survey and purchase APIs
 
-Deployment 29 uses surveyEvidence for the two samples, ordered activity and closed-round inputs. Request only revealed WorldSurface data. Purchase quotes bind the finalized start, revision, path, targets, priority mask, amount and controller. Use the purchase field on the original receipt for arrival, fare, unit price and per-cell reasons. A missing reply after authorization can use resumePurchase with the same nonce and no new deposit. Keep the original wallet and distinguish refund credit from a pending transfer.
+Deployment 30 uses surveyEvidence for the two samples, ordered activity and closed-round inputs. Request only revealed WorldSurface data. Purchase quotes bind the finalized start, revision, path, targets, priority mask, amount and controller. Use the purchase field on the original receipt for arrival, fare, unit price and per-cell reasons. A missing reply after authorization can use resumePurchase with the same nonce and no new deposit. Keep the original wallet and distinguish refund credit from a pending transfer.
 
 ## World v4 game snapshots
 
-[Rule reads](foundationRules.ts) pin round terms, birth rules, transfer fee and expiry, travel manifest and survey limits to one finalized frame. The wallet distinguishes `worldVersion: 4` from `deployment: 29`. The SDK verifies the active travel weights, compares the final route with `QuoteRoute` and rechecks the quote before signing. A zero total cannot open a trip or purchase. Existing offers use their original `OfferTerms`.
+[Rule reads](foundationRules.ts) pin round terms, birth rules, transfer fee and expiry, travel manifest and survey limits to one finalized frame. The wallet distinguishes `worldVersion: 4` from `deployment: 30`. The SDK verifies the active travel weights, compares the final route with `QuoteRoute` and rechecks the quote before signing. A zero total cannot open a trip or purchase. Existing offers use their original `OfferTerms`.
 
 Read Settlement.RuleStatus on Resident, World and Land, Conversation.Windows on Message and Settlement.RuleByVersion for original escrow. Use capabilities for affected actions and keep zero prices distinct from unknown values. Unavailable prices yield empty total arrays. Unavailable splits and aggregate locks are undefined. `Settlement.Money` supplies actual locked funds across three ledgers, not proof of a chain burn. [Resident services](foundationServices.ts) compare `Stake.Terms` with the genesis timing and verify the workshop policy on the same frame.
 
@@ -83,3 +83,5 @@ Read Settlement.RuleStatus on Resident, World and Land, Conversation.Windows on 
 ## Published SDK
 
 [Consumer guide](PUBLIC.md) covers the four public entries. [Networks](networks.ts) exposes metadata and a direct-build condition. [Selection](selectedNetwork.ts) checks environment and origin. [Binding](networkBinding.ts) is empty unless the reviewed packaging step selects the DEV export. Both clients verify the same world on 9944. [Council permissions](councilCapabilities.ts) describe actions, review queues and role labels. Preview intent and details are display data. Signing always rechecks the internal plan. [Deployment validation](publicDeployment.ts) checks the public build input. [Node reader](nodeReader.ts) supplies status without browser globals.
+
+[Limit reads](foundationLimits.ts) validate the World hard bounds, active and pending versions, opening version and usage. [Council limits](councilLimits.ts) validates and decodes the exact typed motion subject. Both direct clients expose `limitVersion` on a verified frame. The game keeps eight recent frames. Discard a preview if its version or usage changes. Verify the resulting World record independently of the governance receipt.
