@@ -39,7 +39,7 @@ async function create(ctx, programs, isolated = false) {
   if (!journal.pin) {
     const session = await deploy(ctx, programs, {
       charter,
-      persistent: { nonce: journal.nonce, project: pure },
+      [isolated ? 'rehearsal' : 'persistent']: { nonce: journal.nonce, project: pure },
     })
     journal.pin = { registry: session.address(0), world: u8aToHex(session.salt) }
   }

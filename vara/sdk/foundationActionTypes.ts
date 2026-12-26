@@ -16,6 +16,8 @@ type ResidentAction = Expiring &
         action: 7 | 8 | 9 | 10
         target: string
         ticket: bigint
+        escrow?: bigint
+        offerVersion?: number
       })
   )
 type PlotAction = Expiring &

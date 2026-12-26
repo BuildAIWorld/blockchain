@@ -150,7 +150,7 @@ node scripts/commute-report.mjs /tmp/social-move.log /tmp/world-move.log
 1. From vara run `npm run foundation:dev` and then `npm run node`. For already verified pins, rebuild with `npm run foundation:browser`.
 2. From Web run `npm run build:static`. For a world with a charter, also run `npm run build:council` from Council.
 3. From vara run `node scripts/foundation-clients.mjs`. Use Chrome and free port 4177. The test checks the Vara address in the header and clipboard with an injected generic address, compares the pre-birth wallet panel with native available funds, checks that workshop and governance controls are absent, simulates an RPC interruption and refuses browser transactions. Use an unregistered DEV Alice account. With a charter, leave 4178 free for the same-block Council checks. The injected Council signer signs only the test login challenge.
-4. `node scripts/foundation-wallet-check.mjs` runs signed actions on its own temporary node. [The Council session](foundation-session.mjs) uses a test account, checks the proposed destination and reconciles inclusion with the business result. The isolated run never publishes its pins to the browser build.
+4. `node scripts/foundation-wallet-check.mjs` runs signed actions on its own temporary node. Handover offers pass the rule version from the displayed post-travel snapshot. [The Council session](foundation-session.mjs) uses a test account, checks the proposed destination and reconciles inclusion with the business result. The isolated run never publishes its pins to the browser build.
 
 [Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. Compare detail after map loading with a fresh snapshot of the same hash. Both must give identical weather and terrain. Report any change in requests and bytes separately from the equality check. These figures exclude installation, connection setup and full browser traffic.
 
@@ -250,3 +250,11 @@ node scripts/foundation-game.mjs
 Run from vara after building the SDK. [Survey](foundation-survey.mjs) starts a disposable local node and deploys seven game programs. Four public DEV signers open a strip, submit twelve 30-cell rounds and contest two targets in a full 32-entry round. Do not point this fixture at a shared world. The [replay helper](foundation-replay.mjs) exports replay(client, replayReveals). Supply an openFoundation client while the world is running and the matching game-core replayReveals export. It checks draws, winners, immutable surfaces, deliveries and accounts at a finalized hash.
 
 Use [fault recovery](#fault-recovery) for a separate interrupted order. Run `npm run foundation:clients -- --running` against the hub preview at 4177 and matching DEV at 9944 for browser reconnection, balance and refusal checks. This mode leaves both running.
+
+[World v4 browser packaging](foundation-browser.mjs) compares the ordered code IDs with the generated headers. A game pin contains seven programs; a chartered pin contains ten or eleven including the optional Treasury. A deployment number alone is insufficient. This check does not deploy or migrate a world.
+
+## Council management rehearsal
+
+Run `npm run council:sandbox` in `vara/`. [The launcher](council-sandbox.mjs) rebuilds all programs offline, verifies metadata, starts a temporary Development node on loopback 19946 and sets up a charter and project proxy. It prints the command for the sibling Council checkout. The temporary SDK and pin are separate from `dist/` and expire with the process. Use only local DEV accounts. The shared node on 9944 is not touched.
+
+`npm run council:sandbox -- --check` uses only disposable identities, reads every public query and exercises [treasury, proposal and rule transitions](foundation-session.mjs), then exits. Allow several minutes for deployment and notice periods. A successful dispatch does not prove delivery to every program.

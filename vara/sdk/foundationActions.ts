@@ -3,7 +3,7 @@
 import { encodeRoute } from '@myaiworld/protocol'
 import { compactAddLength, stringToU8a } from '@polkadot/util'
 import type { Foundation, Snapshot } from './foundation.js'
-import { unit } from './registry.js'
+import { offerAt, rulesAt, type GameRules } from './foundationRules.js'
 
 import type { GameAction } from './foundationActionTypes.js'
 export type { GameAction } from './foundationActionTypes.js'
@@ -19,7 +19,7 @@ function number64(n: bigint) {
   check(typeof n === 'bigint' && n >= 0n && n < u64)
 }
 type Status = [number, number, number, number, string, number[], unknown]
-export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) {
+export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, shown?: GameRules) {
   check(client.world === s.world && client.owner === s.owner && s.owner !== '0x' + '00'.repeat(32))
   const { encode } = s
   const token = 'token' in a ? a.token : 0
@@ -29,21 +29,18 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
   if ('revision' in a) number64(a.revision)
   if ('ticket' in a) number64(a.ticket)
   const encodedToken = encode('u64', token)
-  const [status, schedule] = await Promise.all([
+  const [status, { rules, nextRuleBlock, surveyLimit }] = await Promise.all([
     s.read(
       4,
       'Rounds.Status',
       '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
       encodedToken,
     ) as Promise<Status>,
-    s.read(4, 'Rounds.RoundTerms', '(u32,u32,Option<u32>)') as Promise<
-      [number, number, number | null]
-    >,
+    rulesAt(s),
   ])
-  // The released ten-program profile has the original immutable rule schedule.
-  const version = schedule[0]
-  check(version === 1 && !schedule[2])
-  const [now, round] = status
+  const { version } = rules
+  const [now, round, deadline, , , pending] = status
+  if (shown) check(shown.version === version)
   if ('until' in a) check(valid(a.until) && a.until > now && a.until <= 0xffffffff)
   if ('epoch' in a) {
     const control = (await s.read(
@@ -72,10 +69,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
   }
   switch (a.kind) {
     case 'birth': {
-      const [fee] = (await s.read(3, 'Residents.BirthRules', '(u128,Vec<u64>)')) as [
-        string,
-        number[],
-      ]
+      if (shown) check(shown.birth === rules.birth && shown.birthBurnBps === rules.birthBurnBps)
       check(
         valid(a.tile) &&
           valid(a.gender) &&
@@ -126,14 +120,19 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
             a.edition ?? null,
           ]),
         ),
-        BigInt(fee),
+        rules.birth,
       )
     }
     case 'handover': {
       check(key.test(a.target) && [7, 8, 9, 10].includes(a.action))
       if (a.action === 8 || a.action === 10) check(a.target === s.owner)
-      const fee =
-        a.action === 7 ? BigInt((await s.read(3, 'Residents.HandoverFee', 'u128')) as string) : 0n
+      if (a.action === 7) {
+        if (shown) check(shown.transfer === rules.transfer && shown.ttl === rules.ttl)
+      } else {
+        const offer = await offerAt(s, token, a.ticket)
+        if (a.escrow !== undefined)
+          check(offer.escrow === a.escrow && offer.version === a.offerVersion)
+      }
       return tx(
         3,
         client.target(
@@ -150,7 +149,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
             scope,
           ]),
         ),
-        fee,
+        a.action === 7 ? rules.transfer : 0n,
       )
     }
     case 'protect':
@@ -195,12 +194,10 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
           string,
           number,
         ]
-        check(
-          a.id === pos[0] &&
-            BigInt(last) === a.previous &&
-            (!a.previous || now - at >= 5) &&
-            a.until - now <= 120,
-        )
+        const { speechCooldown, speechProofTtl } = rules
+        check(speechCooldown && speechProofTtl && nextRuleBlock === null)
+        if (a.previous && now - at < speechCooldown) throw Error('SPEECH_COOLDOWN')
+        check(a.id === pos[0] && BigInt(last) === a.previous && a.until - now <= speechProofTtl)
         check(
           a.text.trim() &&
             stringToU8a(a.text).length <= 180 &&
@@ -223,6 +220,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
           ),
         )
       }
+      if (shown) check(shown.travel === rules.travel && shown.travelBurnBps === rules.travelBurnBps)
       const { start, steps, packed } = encodeRoute(a.path)
       const n = a.kind === 'buy' ? a.ids.length : a.targets.length
       check(
@@ -230,7 +228,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
           steps <= 256 &&
           (steps || n) &&
           (a.kind === 'buy' ||
-            (n <= 10 &&
+            (n <= surveyLimit &&
               a.targets.every(valid) &&
               new Set(a.targets).size === n &&
               (!n || round === a.round))),
@@ -247,8 +245,10 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
       check(price && price[0] === a.path.at(-1) && BigInt(price[1]!) === a.fare)
       if (a.kind === 'buy') {
         check(
-          a.ids.length > 0 &&
-            a.ids.length <= 4 &&
+          rules.buy !== undefined &&
+            BigInt(a.ids.length) * rules.buy + a.fare > 0n &&
+            a.ids.length > 0 &&
+            a.ids.length <= rules.batch &&
             a.ids.every((id) => valid(id) && a.path.includes(id)) &&
             a.ids.includes(a.path.at(-1)!) &&
             new Set(a.ids).size === a.ids.length &&
@@ -299,9 +299,18 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
               ],
             ),
           ),
-          BigInt(a.ids.length) * unit + a.fare,
+          BigInt(a.ids.length) * rules.buy + a.fare,
         )
       }
+      const deposit = n ? rules.explore : 0n
+      check(deposit !== undefined && a.fare + BigInt(n) * deposit > 0n)
+      if (n)
+        check(
+          !pending.length &&
+            (deadline
+              ? now < deadline
+              : nextRuleBlock === null || now + rules.window <= nextRuleBlock),
+        )
       const params =
         encode('(u128,u64,(u64,u64))', [a.nonce, token, [start, a.revision]]) +
         (steps ? encode('(u16,Vec<u8>)', route) : '') +
@@ -318,7 +327,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction) 
             : 'WorldExploration.Register',
           params,
         ),
-        a.fare + BigInt(n) * (unit / 100n),
+        a.fare + BigInt(n) * deposit,
       )
     }
     case 'harvest':

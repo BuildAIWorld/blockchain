@@ -130,7 +130,7 @@ export async function accountsAt(s: Snapshot) {
         'Settlement.Money',
         '(u128,u128,u128,u128,u128,u128,u128)',
       )) as Money
-      const [received, pending, due, sent, refunded, locked] = amounts.map(BigInt) as [
+      const [received, pending, due, sent, refunded, locked, burned] = amounts.map(BigInt) as [
         bigint,
         bigint,
         bigint,
@@ -139,8 +139,8 @@ export async function accountsAt(s: Snapshot) {
         bigint,
         bigint,
       ]
-      if (received !== pending + due + sent + refunded + locked) throw Error('WORLD_MONEY')
-      return { role, received, pending, due, sent, refunded, locked }
+      if (received !== pending + due + sent + refunded + locked + burned) throw Error('WORLD_MONEY')
+      return { role, received, pending, due, sent, refunded, locked, burned }
     }),
   )
   return { at: s.at, ledgers }

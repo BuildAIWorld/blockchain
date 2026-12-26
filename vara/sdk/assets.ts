@@ -295,6 +295,7 @@ export async function reconcilePayment(
   terms: Awaited<ReturnType<typeof readTerms>>,
   mobile: boolean,
   purchase?: { arrived: boolean; fare: bigint },
+  foundation = false,
 ) {
   const [source, opened, attached, closed, locked, legs] = row
   const [action, state, round, ids, charged, returned, ruleVersion] = result
@@ -312,7 +313,7 @@ export async function reconcilePayment(
         paid !== project + BigInt(locked)
       : legs.length !== 0 ||
         BigInt(locked) !== paid ||
-        (travel && action === 24 ? paid === 0n : paid !== 0n) ||
+        (travel && action === 24 ? !foundation && paid === 0n : paid !== 0n) ||
         refund !== 0n)
   )
     throw Error('ORDER_UNBALANCED')
@@ -323,9 +324,9 @@ export async function reconcilePayment(
       travel || purchase || (action === 2 && state === 1) ? BigInt(attached) - deposit : 0n
     if (
       travel &&
-      (fare <= 0n ||
+      (fare < 0n || (!foundation && fare === 0n) ||
         (action === 23 && (quantity !== 0 || state !== 2)) ||
-        (action === 24 && (!quantity || quantity > 10 || !terms.unit)) ||
+        (action === 24 && (!quantity || quantity > 10 || (!foundation && !terms.unit))) ||
         paid !== fare + (state === 2 ? terms.unit * BigInt(ids.length) : 0n) ||
         new Set(ids).size !== ids.length ||
         ids.some((id) => !terms.targets.includes(id)) ||
@@ -344,7 +345,10 @@ export async function reconcilePayment(
         state === 2 &&
         (ids.some((id) => !terms.targets.includes(id)) ||
           paid !== terms.unit * BigInt(ids.length))) ||
-      project !== (action === 1 || travel ? 0n : (paid - (purchase?.fare ?? 0n)) / 2n) ||
+      // Later Foundation schedules do not publish historical split rates.
+      // Reconcile the actual locked amount and recipients, not a current rate.
+      ((!foundation || ruleVersion === 1) &&
+        project !== (action === 1 || travel ? 0n : (paid - (purchase?.fare ?? 0n)) / 2n)) ||
       legs.some(([purpose, to]) => purpose === 1 && to !== terms.project)
     )
       throw Error('ORDER_TERMS')

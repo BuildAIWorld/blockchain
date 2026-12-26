@@ -138,7 +138,10 @@ await withProjectNode(async (ctx) => {
   const next = await connect(solara)
   await game.send(
     3,
-    await game.quoteHandover({ serial: 1, target: solara.address, action: 'offer' }),
+    await game.quoteHandover(
+      { serial: 1, target: solara.address, action: 'offer' },
+      arrived.protocol.rules.version,
+    ),
   )
   const { ticket } = (await next.snapshot()).transfers.incoming[0]
   await next.send(

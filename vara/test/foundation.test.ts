@@ -16,7 +16,8 @@ import {
   type Snapshot,
 } from '../sdk/foundation.js'
 import { conditionsAt, councilAt, accountsAt } from '../sdk/foundationRead.js'
-import { mapPage } from '../sdk/foundationMap.js'
+import { offerAt, rulesAt } from '../sdk/foundationRules.js'
+import { mapPage, mapReader } from '../sdk/foundationMap.js'
 import { VARA_LOCAL } from '../sdk/config.js'
 const zero = '0x' + '00'.repeat(32)
 const codec = new TypeRegistry()
@@ -58,6 +59,8 @@ test('foundation binding checks immutable scope, code, activation and the entire
       (x: Descriptor) => (x[0][5] = zero),
       (x: Descriptor) => (x[1] = zero),
       (x: Descriptor) => (x[2][2] = zero),
+      (x: Descriptor) => (x[0][8][5] = 0n),
+      (x: Descriptor) => (x[0][8][4] += 1),
       (x: Descriptor) => x[3]--,
       (x: Descriptor) => x[4]--,
       (x: Descriptor) => (x[5][0] = 0),
@@ -188,6 +191,80 @@ import { gameQuote } from '../sdk/foundationActions.js'
 import { gameReceipt } from '../sdk/foundationReceipt.js'
 import type { Foundation } from '../sdk/foundation.js'
 import { u8aToHex } from '@polkadot/util'
+const unit = 1_000_000_000_000
+function ruleRows(): Record<string, unknown> {
+  return {
+    'Rounds.RoundTerms': [1, 8, null],
+    'Residents.BirthRules': [unit, Array(12).fill(0)],
+    'Residents.HandoverFee': unit,
+    'Residents.Handovers': [0, false, null, [], 600],
+    'WorldExploration.SurveyLimits': [2, 10, 32, 8],
+    'WorldMobility.TravelManifest': codec
+      .createType('(u16,u16,u8,u16,u128,[u8;9])', [
+        4,
+        1,
+        1,
+        256,
+        100_000_000,
+        [10, 15, 30, 50, 30, 50, 80, 5, 15],
+      ])
+      .toJSON(),
+  }
+}
+test('v4 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
+  const [, world, peers] = fixture(7)
+  const rows: Record<string, unknown> = {
+    ...ruleRows(),
+    'GeographyView.Territory': [256, 39765626880, 0, 1, 1, Array(12).fill(1)],
+    'GeographyView.Page': [[1, 0, true, 1, 0, 0, [2, 3], 15]],
+    'Estate.Page': [[0, 0, 2, 3, false]],
+    'Estate.Totals': [1, 1, 0, [2, 3]],
+    'Estate.Inventory': [0, 0, 0],
+    'Residents.Census': 0,
+    'Rounds.Status': [20, 1, 0, 1, 999, [], null],
+    'Settlement.Money': [unit, 0, 0, 0, 0, unit, 0],
+  }
+  const snap = {
+    owner: zero,
+    world,
+    peers,
+    at: world,
+    encode: () => '',
+    read: async (_: number, k: string) => rows[k],
+  } as unknown as Snapshot
+  const read = mapReader({ world, registry: peers[0] } as Foundation)
+  const map = await read(snap)
+  assert.equal(map.active, map.cap)
+  assert.equal(map.surveyLimit, 10)
+  assert.equal(map.burn, '3')
+  assert.equal(map.birthShare, '0.5')
+  assert.equal(map.exploreTotals[10], '0.1')
+  rows['Settlement.Money'] = null
+  rows['Residents.HandoverFee'] = 0
+  const divergent = await read(snap)
+  assert.equal(divergent.burn, undefined)
+  assert.equal(divergent.handoverShare, undefined)
+  assert.equal(divergent.protocol.rules.buy, undefined)
+  rows['Rounds.RoundTerms'] = [2, 9, 80]
+  rows['Residents.BirthRules'] = [0, Array(12).fill(0)]
+  rows['Residents.HandoverFee'] = 3 * unit
+  rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
+  const current = await read(snap)
+  assert.equal(current.birthFee, '0')
+  assert.equal(current.handoverFee, '3')
+  assert.equal(current.protocol.rules.travel, 0n)
+  assert.equal(current.protocol.rules.birthBurnBps, undefined)
+  assert.deepEqual(current.buyTotals, [])
+  assert.deepEqual(current.exploreTotals, [])
+  rows['Residents.OfferTerms'] = [4, 1, unit]
+  assert.deepEqual(await offerAt(snap, 2, 4n), { version: 1, escrow: BigInt(unit), share: '0.5' })
+  await assert.rejects(offerAt(snap, 2, 5n), /QUOTE_CHANGED/)
+  rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 11, '0x0a0f1e321e3250050f']
+  await assert.rejects(read(snap), /WORLD_RULES/)
+  rows['WorldMobility.TravelManifest'] = ruleRows()['WorldMobility.TravelManifest']
+  rows['WorldExploration.SurveyLimits'] = [2, 10, 31, 8]
+  await assert.rejects(read(snap), /WORLD_RULES/)
+})
 test('quotes bind literal text, rule, location, controller and expiry', async () => {
   const peers = fixture(7)[2],
     owner = blake2AsHex('payer')
@@ -195,8 +272,8 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
     'Residents.Controller': [owner, 1],
     'WorldMobility.Position': [45, 2, 50, null],
     'Conversation.Rate': [4, 21],
-    'Rounds.Status': [26, 1],
-    'Rounds.RoundTerms': [1, 8, null],
+    'Rounds.Status': [26, 1, 0, 2, 0, [], null],
+    ...ruleRows(),
   }
   const snap = {
     owner,
@@ -254,7 +331,33 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
     { text: '  ' },
   ])
     await assert.rejects(gameQuote(c, snap, { ...say, ...change }), /WORLD_QUOTE/)
+  const { rules } = await rulesAt(snap)
+  const trip = {
+    kind: 'travel' as const,
+    token: 1,
+    epoch: 1n,
+    revision: 2n,
+    nonce: 1n,
+    path: [45, 46],
+    targets: [47],
+    fare: 200n,
+    round: 1,
+    until: 35,
+  }
+  rows['WorldMobility.QuoteRoute'] = [46, 200]
+  assert.equal((await gameQuote(c, snap, trip, rules)).value, 10_000_000_200n)
+  rows['Rounds.RoundTerms'] = [1, 8, 32]
+  await assert.rejects(gameQuote(c, snap, trip, rules), /QUOTE_CHANGED/)
   rows['Rounds.RoundTerms'] = [2, 8, null]
+  rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 200, '0x0a0f1e321e3250050f']
+  await assert.rejects(gameQuote(c, snap, trip), /QUOTE_CHANGED/)
+  const move = { ...trip, targets: [] }
+  await assert.rejects(gameQuote(c, snap, move, rules), /QUOTE_CHANGED/)
+  assert.equal((await gameQuote(c, snap, move)).value, 200n)
+  await assert.rejects(gameQuote(c, snap, { ...move, fare: 201n }), /QUOTE_CHANGED/)
+  rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
+  rows['WorldMobility.QuoteRoute'] = [46, 0]
+  await assert.rejects(gameQuote(c, snap, { ...move, fare: 0n }), /QUOTE_CHANGED/)
   await assert.rejects(gameQuote(c, snap, say), /WORLD_QUOTE/)
 })
 test('pending birth and closed payments are scoped to the exact payer order', async () => {
@@ -314,6 +417,8 @@ test('a static game accepts a complete charter or an explicitly unchartered seve
     } as unknown as Foundation
     return gameClient(client, { owner: zero } as Connection, undefined, new WeakMap())
   }
+  assert.equal(typeof open(11).quoteTravel, 'function')
+  assert.throws(() => open(11, 9), /WORLD_BINDING/)
   for (const n of [7, 10]) {
     assert.equal(typeof open(n).quoteSpeech, 'function')
     for (let role = 0; role < n; role++) assert.throws(() => open(n, role), /WORLD_BINDING/)
@@ -399,6 +504,12 @@ test('a refused trip has no fare or arrival and refunds its original payer in fu
   const partial = await lookup()
   assert.equal(partial?.business.paid, 8n)
   assert.equal(partial?.business.refund, 12n)
+  rows['Settlement.OrderTerms'] = [2, 100, 1, 12, [14], 8, 8, peers[0], 0]
+  rows['Settlement.Order'] = [world, 7, '12', [world, 11], '0', [[2, payer, '12', 0, null]]]
+  rows['Settlement.Receipt'] = [24, 0, 2, [], 0, 12, 2]
+  const free = await paymentAt({ ...snap, owner: payer }, { role: 4, nonce: 2n })
+  assert.equal(free?.arrivedOnly, true)
+  assert.equal((await lookup())?.business.refund, 12n)
 })
 
 test('a purchase only shares the price of successful cells and binds the refund to the payer', async () => {

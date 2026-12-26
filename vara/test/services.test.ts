@@ -8,6 +8,7 @@ import {
   serviceCall,
   type Services,
 } from '../sdk/services.js'
+import { foundationServices } from '../sdk/foundationServices.js'
 import type { Registry } from '../sdk/registry.js'
 import { tradeHeaders as trade } from '../sdk/genesisHeaders.js'
 import { productionHeaders as production } from '../sdk/workshopHeaders.js'
@@ -28,6 +29,8 @@ function sample(): Services {
     charter: undefined,
     workshop: {
       shop,
+      cycle: 10,
+      limit: 32,
       held: 0,
       issued: 1,
       closed: false,
@@ -59,6 +62,9 @@ test('only a checked active writer can collect a new period, once per receipt', 
   assert.equal(call.value, 0n)
   assert.equal(call.payload, production.Collect + '0700000000000000030000000000000003000000')
   const w = s.workshop!
+  w.limit = 1
+  assert.deepEqual(actions(s), ['reserve'])
+  w.limit = 32
   w.order!.period = 2
   assert.ok(!actions(s).includes('collect'))
   w.order!.source = null
@@ -102,7 +108,7 @@ test('bond belongs to the original wallet even without a resident', () => {
     actor: program,
     locked: false,
     block: 129,
-    charter: { bondProgram: shop, bond: [10, 310] },
+    charter: { bondProgram: shop, bond: [10, 310], bondAmount: 10n ** 12n, bondBlocks: 300 },
   } as Services
   assert.deepEqual(actions(state), [])
   state.block = 310
@@ -135,4 +141,70 @@ test('an open order prevents handover, older deployments do not access the trade
   state = 3
   await assertReleased(mock, 'pinned', 1)
   await assert.rejects(residentServices(reg, {} as never), /UNSUPPORTED_DEPLOYMENT/)
+})
+
+test('foundation stake checks pinned terms, maturity and current rules before signing', async () => {
+  const bondAmount = 2_345_678_901_234n
+  const peers = Array<string>(11).fill(shop)
+  const rows: Record<string, unknown> = {
+    'Governance.Mandate': [shop, [shop, shop], shop, shop, 1, 2, 30, shop, 60],
+    'Governance.Latest': [1, shop],
+    'Offices.Current': [shop, 1, null, 1],
+    'Stake.Position': null,
+    'Stake.Terms': [47, String(bondAmount)],
+  }
+  const frame = {
+    at: 'pinned',
+    peers,
+    encode: () => '',
+    read: async (_: number, method: string, _type: string, arg: string) =>
+      method === 'Offices.Current' && arg === '02' ? null : (rows[method] ?? null),
+  }
+  const map = {
+    at: frame.at,
+    owner: shop,
+    program,
+    block: 56,
+    transfers: {},
+    protocol: { rules: { version: 2 } },
+  }
+  type Args = Parameters<typeof foundationServices>
+  const client = {
+    peers,
+    registry: program,
+    owner: shop,
+    encode: frame.encode,
+    timing: [4, 10, 9, 60, 47, bondAmount, 1, 2, 3, 4],
+    target: () => ({ program: shop, payload: 'call' }),
+  }
+  const estimate = async (build: Parameters<Args[4]>[0]) => {
+    const current = frame as unknown as ReturnType<Args[2]>
+    const { value } = await build(current)
+    return { value: String(value), submit: () => build(current) }
+  }
+  const sdk = foundationServices(
+    client as unknown as Args[0],
+    {} as Args[1],
+    (() => frame) as unknown as Args[2],
+    (async () => map) as unknown as Args[3],
+    estimate as unknown as Args[4],
+  )
+  const read = () => sdk.services(map as unknown as Parameters<typeof sdk.services>[0])
+  const state = await read()
+  assert.equal(state.charter?.bondBlocks, 47)
+  assert.equal(state.charter?.bondAmount, bondAmount)
+  const offer = await sdk.quoteService(state, 'lock')
+  assert.equal(offer.value, String(bondAmount))
+  map.protocol.rules.version++
+  await assert.rejects(offer.submit({} as never), /QUOTE_CHANGED/)
+  rows['Stake.Terms'] = [47, '1']
+  await assert.rejects(read(), /QUOTE_CHANGED/)
+  rows['Stake.Terms'] = [47, String(bondAmount)]
+  rows['Stake.Position'] = [10, 310]
+  await assert.rejects(read(), /QUOTE_CHANGED/)
+  rows['Stake.Position'] = [10, 57]
+  assert.deepEqual(actions(await read()), [])
+  map.block++
+  assert.deepEqual(actions(await read()), ['withdraw'])
+  assert.equal((await sdk.quoteService(await read(), 'withdraw')).value, '0')
 })

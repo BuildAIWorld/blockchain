@@ -55,7 +55,7 @@ export async function records(view: View, delegate: string) {
 }
 
 export async function finance(view: View, pin: Pin): Promise<Finance> {
-  const { pure, creator } = pin.control
+  const { pure, creator } = pin.control ?? { pure: pin.root.project, creator: null }
   const [accountInfo, proxy] = await Promise.all([
     view.query.system!.account!(pure),
     view.query.proxy!.proxies!(pure),
@@ -78,6 +78,7 @@ export async function finance(view: View, pin: Pin): Promise<Finance> {
   const financial = groups.filter((g) => g.proxy === 'Any' && g.delay === 30)
   const veto = groups.filter((g) => g.proxy === 'CancelProxy' && g.delay === 0)
   const policy =
+    !!pin.control &&
     financial.length === 1 &&
     veto.length <= 1 &&
     groups.length === financial.length + veto.length &&

@@ -5,6 +5,7 @@ import type { Foundation, Connection, Snapshot } from './foundation.js'
 import type { GameAction } from './foundationActions.js'
 import { gameQuote } from './foundationActions.js'
 import { paymentAt, type OrderKey } from './foundationMap.js'
+import type { GameRules } from './foundationRules.js'
 import { amount } from './registry.js'
 
 type Call = { program: string; payload: string; value: bigint }
@@ -94,13 +95,17 @@ export function checkout(
       },
     }
   }
-  async function payment(action: Exclude<GameAction, { kind: 'say' | 'reserve' }>) {
+  async function payment(
+    action: Exclude<GameAction, { kind: 'say' | 'reserve' }>,
+    shown?: GameRules,
+  ) {
     const a = structuredClone(action)
-    const initial = await gameQuote(client, await client.snapshot(), a)
+    const rules = structuredClone(shown)
+    const initial = await gameQuote(client, await client.snapshot(), a, rules)
     const { role } = initial
     if (role === 6) throw Error('LEDGER')
     const key = { role, nonce: a.nonce } satisfies OrderKey
-    const quote = await estimate((s) => gameQuote(client, s, a), initial)
+    const quote = await estimate((s) => gameQuote(client, s, a, rules), initial)
     return {
       ...quote,
       nonce: String(key.nonce),
@@ -118,9 +123,7 @@ export function checkout(
           const result = await paymentAt(await client.snapshot(), key)
           if (result && !(result.action === 2 && result.state === 1)) {
             if (
-              (result.state === 0 &&
-                !result.purchase &&
-                (result.action !== 24 || result.paid === '0')) ||
+              (result.state === 0 && !result.purchase && !result.arrivedOnly) ||
               result.state === 3
             )
               throw Error('REJECTED')

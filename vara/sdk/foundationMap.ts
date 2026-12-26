@@ -1,10 +1,11 @@
 // One finalized state across the geography, title and identity programs.
 import type { Foundation, Snapshot } from './foundation.js'
 import type { GenesisSnapshot } from './genesis.js'
-import { indexHoldings, residentAt } from './foundationRead.js'
+import { burnAmount, offerAt, rulesAt } from './foundationRules.js'
+import { accountsAt, indexHoldings, residentAt } from './foundationRead.js'
 import { gameReceipt } from './foundationReceipt.js'
 import { varaAddress } from './identity.js'
-import { amount, unit } from './registry.js'
+import { amount } from './registry.js'
 import { worldPoint } from './worldGrid.js'
 import { objectKey, worldKey } from './protocol.js'
 import { VARA_LOCAL } from './config.js'
@@ -17,7 +18,7 @@ export type OrderKey = { role: 3 | 4 | 5; nonce: bigint }
 const zero = '0x' + '00'.repeat(32)
 
 export async function paymentAt(s: Snapshot, key: OrderKey) {
-  const { receipt, purchase, pending } = await gameReceipt(s, key.role, key.nonce)
+  const { receipt, purchase, pending, terms } = await gameReceipt(s, key.role, key.nonce)
   // A timeout while waiting for Resident has no escrow order yet. Show the
   // original request until its deadline. Only Recovery.Close may drain it.
   if (!receipt) {
@@ -46,6 +47,7 @@ export async function paymentAt(s: Snapshot, key: OrderKey) {
     state,
     round,
     ids: ids.map(Number),
+    arrivedOnly: action === 24 && state === 0 && !!terms?.[5] && !!terms[4].length,
     purchase: purchase && {
       ...purchase,
       fare: amount(purchase.fare),
@@ -160,9 +162,8 @@ export function mapReader(client: Foundation) {
       territory,
       totals,
       population,
-      birthRules,
-      handovers,
-      terms,
+      schedule,
+      accounts,
       status,
       record,
       protection,
@@ -176,16 +177,8 @@ export function mapReader(client: Foundation) {
         [number, number, number, [number, number]]
       >,
       s.read(3, 'Residents.Census', 'u64') as Promise<number>,
-      s.read(3, 'Residents.BirthRules', '(u128,Vec<u64>)') as Promise<[string, number[]]>,
-      s.read(
-        3,
-        'Residents.Handovers',
-        '(u64,bool,Option<(u64,H256,H256,u64,u32)>,Vec<(u64,H256,H256,u64,u32)>,u32)',
-        holder,
-      ) as Promise<[number, boolean, Offer | null, Offer[], number]>,
-      s.read(4, 'Rounds.RoundTerms', '(u32,u32,Option<u32>)') as Promise<
-        [number, number, number | null]
-      >,
+      rulesAt(s),
+      accountsAt(s).catch(() => undefined),
       s.read(
         4,
         'Rounds.Status',
@@ -199,41 +192,29 @@ export function mapReader(client: Foundation) {
         [number, number, number]
       >,
     ])
+    const cap = 39765626880
     const [side, active, seed, count, habitable, centers] = territory
     const [delivered, sales, prepared] = totals
-    const [fee, originPopulation] = birthRules
+    const { origins: originPopulation, nextRuleBlock, rules, handovers, surveyLimit } = schedule
     const [revision, minted, current, inbox, ttl] = handovers
-    const [version, window, nextRuleBlock] = terms
-    const [block, round, deadline, revealed, revenue, pending, last] = status
+    const { window } = rules
+    const [block, round, deadline, revealed, , pending, last] = status
     const [harvests, wood, ore] = counts
     if (count !== delivered || revealed !== count) throw Error('WORLD_STOCK_PENDING')
     if (
       centers.length !== 12 ||
       originPopulation.length !== 12 ||
       originPopulation.reduce((n, m) => n + m, 0) !== population ||
-      version !== 1 ||
-      nextRuleBlock !== null ||
-      window !== 8 ||
-      BigInt(fee) !== unit ||
-      ttl !== 600
+      side < 256 ||
+      active !== cap ||
+      count > active ||
+      (nextRuleBlock !== null && nextRuleBlock <= block)
     )
       throw Error('WORLD_RULES')
     if (token && (!record || record.controller[0] !== s.owner || record.birth[3][0] !== token))
       throw Error('WORLD_RESIDENT')
     const world = worldKey(VARA_LOCAL, client.registry)
-    const rules = {
-      version,
-      explore: unit / 100n,
-      buy: unit,
-      birth: unit,
-      transfer: unit,
-      priority: 200,
-      window,
-      ttl,
-      batch: 4,
-      players: 8,
-    } as const
-    const cap = 39765626880
+    const outgoing = current ? await offerAt(s, current[0], BigInt(current[3])) : undefined
     const protocol = {
       world,
       schema: 1,
@@ -273,12 +254,13 @@ export function mapReader(client: Foundation) {
     }
     const key = [count, sales, prepared, harvests, revision].join('/')
     if (cached?.version !== key) cached = { version: key, plots: await plotsAt(s, count) }
-    const prices = (value: bigint, n: number) =>
-      Array.from({ length: n + 1 }, (_, i) => amount(BigInt(i) * value))
+    const prices = (value: bigint | undefined, n: number) =>
+      value === undefined ? [] : Array.from({ length: n + 1 }, (_, i) => amount(BigInt(i) * value))
     return {
       at: s.at,
       program: client.registry,
       deployment: 28,
+      worldVersion: 4,
       schema: protocol.schema,
       protocol,
       block,
@@ -287,7 +269,7 @@ export function mapReader(client: Foundation) {
       pending,
       last,
       sales,
-      burn: amount(BigInt(revenue) + (BigInt(sales) * rules.buy) / 2n),
+      burn: accounts && amount(accounts.ledgers.reduce((n, ledger) => n + ledger.locked, 0n)),
       owner: s.owner === zero ? undefined : s.owner,
       transfers: {
         revision,
@@ -323,13 +305,13 @@ export function mapReader(client: Foundation) {
       nextRuleBlock,
       batch: rules.batch,
       priority: rules.priority,
-      surveyLimit: 10,
-      buyTotals: prices(unit, 4),
-      exploreTotals: prices(rules.explore, 10),
+      surveyLimit,
+      buyTotals: prices(rules.buy, rules.batch),
+      exploreTotals: prices(rules.explore, surveyLimit),
       birthFee: amount(rules.birth),
-      birthShare: amount(rules.birth / 2n),
-      handoverFee: amount(rules.transfer),
-      handoverShare: amount(rules.transfer / 2n),
+      birthShare: burnAmount(rules.birth, rules.birthBurnBps),
+      handoverFee: amount(outgoing?.escrow ?? rules.transfer),
+      handoverShare: outgoing ? outgoing.share : burnAmount(rules.transfer, rules.transferBurnBps),
     } satisfies GenesisSnapshot
   }
 }

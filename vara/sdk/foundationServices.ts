@@ -9,7 +9,7 @@ import { issuedKey } from './business.js'
 import { VARA_LOCAL } from './config.js'
 import { worldKey } from './protocol.js'
 import { actions, type Services, type ServiceAction } from './services.js'
-import { unit, query } from './registry.js'
+import { query } from './registry.js'
 import type { GenesisSnapshot } from './genesis.js'
 import type { checkout } from './foundationPay.js'
 
@@ -86,6 +86,7 @@ export function foundationServices(
     const person = map.person
     let charter: Charter | undefined, workshop: Workshop | undefined
     if (row) {
+      const { timing } = client
       const { mandate, issuer, registration } = row
       const office = async (role: number, current: typeof row.technical) => {
         const [holder, epoch, pending] = current
@@ -104,11 +105,12 @@ export function foundationServices(
               change[0] === role &&
               change[1] === holder &&
               change[3] === epoch &&
-              !change[7],
+              !change[7] &&
+              change[6] - change[5] === timing[1] - timing[0],
           )
         return { role, holder, epoch, pending, change }
       }
-      const [tech, lead, bond, voter] = await Promise.all([
+      const [tech, lead, bond, voter, terms] = await Promise.all([
         office(1, row.technical),
         row.leader ? office(2, row.leader) : undefined,
         s.read(8, 'Stake.Position', 'Option<(u32,u32)>', owner.slice(2)) as Promise<
@@ -122,14 +124,26 @@ export function foundationServices(
               key(person.serial),
             ) as Promise<Charter['voter']>)
           : null,
+        s.read(8, 'Stake.Terms', '(u32,u128)') as Promise<[number, string | number]>,
       ])
-      valid(!bond || bond[1] - bond[0] === 300)
+      const [bondBlocks, raw] = terms
+      const bondAmount = BigInt(raw)
+      if (
+        bondBlocks !== timing[4] ||
+        bondBlocks <= 0 ||
+        bondAmount !== BigInt(timing[5]) ||
+        bondAmount <= 0n ||
+        (bond && bond[1] - bond[0] !== bondBlocks)
+      )
+        throw Error('QUOTE_CHANGED')
       charter = {
         stage: mandate[5],
         tech,
         lead,
         bond,
         bondProgram: mandate[2],
+        bondBlocks,
+        bondAmount,
         voter,
         delivery: mandate[6],
         term: mandate[8],
@@ -150,6 +164,27 @@ export function foundationServices(
             Number(issuer[1]) + Number(issuer[2]) <= 2,
         )
         const writer = await writerAt(s)
+        const policyType = '(H256,H256,u64,u32,u32)'
+        const policy = (
+          writer.address && writer.address !== shop
+            ? await query(
+                { ...connection, program: writer.address },
+                client.target(9, 'Production.Policy').payload,
+                s.at,
+                policyType,
+                0,
+                3,
+              )
+            : await s.read(9, 'Production.Policy', policyType)
+        ) as [string, string, number, number, number]
+        const [root, ledger, id, cycle, limit] = policy
+        valid(
+          root === client.registry &&
+            ledger === client.peers[5] &&
+            id === 1 &&
+            cycle > 0 &&
+            limit > 0,
+        )
         const latest = person
           ? String(
               BigInt((await s.read(5, 'Trade.LatestOrder', 'u64', key(person.serial))) as number),
@@ -195,7 +230,8 @@ export function foundationServices(
                 )) as NonNullable<Workshop['order']>['source'])
               : null
           valid(
-            !source || (source[0] === person.serial && source[1] <= map.block && source[3] <= 32),
+            !source ||
+              (source[0] === person.serial && source[1] <= map.block && source[3] <= limit),
           )
           order = {
             serial: selected,
@@ -206,7 +242,7 @@ export function foundationServices(
             end,
             asset,
             source,
-            period: source ? Math.floor((map.block - source[1]) / 10) : 0,
+            period: source ? Math.floor((map.block - source[1]) / cycle) : 0,
           }
         }
         const balance =
@@ -215,6 +251,8 @@ export function foundationServices(
             : undefined
         workshop = {
           shop,
+          cycle,
+          limit,
           held: Number(issuer[1]),
           issued: Number(issuer[2]),
           since: issuer[3],
@@ -241,6 +279,7 @@ export function foundationServices(
   }
   async function quoteService(shown: Services, action: ServiceAction) {
     valid(actions(shown).includes(action))
+    shown = structuredClone(shown)
     const until = shown.block + 100
     const nonce = BigInt(
       '0x' +
@@ -251,22 +290,36 @@ export function foundationServices(
     const tx = await estimate(async (s) => {
       const map = await snapshot(s)
       const state = await load(map, shown.workshop?.order?.serial, s)
+      if (!state.rules || state.rules !== shown.rules || state.block < shown.block)
+        throw Error('QUOTE_CHANGED')
       valid(
         actions(state).includes(action) &&
           state.actor === shown.actor &&
           state.version === shown.version &&
           state.resident === shown.resident,
       )
-      if (action === 'lock' || action === 'withdraw')
+      if (action === 'lock' || action === 'withdraw') {
+        const charter = state.charter!
+        if (
+          charter.bondAmount !== shown.charter?.bondAmount ||
+          charter.bondBlocks !== shown.charter.bondBlocks ||
+          charter.bondProgram !== shown.charter.bondProgram ||
+          !equal(charter.bond, shown.charter.bond)
+        )
+          throw Error('QUOTE_CHANGED')
         return {
           ...client.target(8, action === 'lock' ? 'Stake.Lock' : 'Stake.Withdraw'),
-          value: action === 'lock' ? unit : 0n,
+          value: action === 'lock' ? charter.bondAmount : 0n,
         }
+      }
       const w = state.workshop!
       const token = state.resident!,
         epoch = state.version!
       valid(
-        w.latest === shown.workshop?.latest && w.writer.address === shown.workshop.writer.address,
+        w.latest === shown.workshop?.latest &&
+          w.cycle === shown.workshop.cycle &&
+          w.limit === shown.workshop.limit &&
+          w.writer.address === shown.workshop.writer.address,
       )
       if (action === 'reserve')
         return gameQuote(client, s, {

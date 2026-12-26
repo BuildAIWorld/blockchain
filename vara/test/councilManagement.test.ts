@@ -1,0 +1,268 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { TypeRegistry } from '@polkadot/types'
+import { u8aToHex } from '@polkadot/util'
+import { blake2AsHex } from '@polkadot/util-crypto'
+import { defaultTiming, selector, type Foundation, type Role } from '../sdk/foundation.js'
+import type { Intent, Pin, World, RuleSchedule } from '../sdk/councilTypes.js'
+import type { Registry } from '../sdk/registry.js'
+import { buildPlan, gearPlan, samePreview } from '../sdk/councilPlan.js'
+import { managementEffect, programReply } from '../sdk/councilEffects.js'
+
+const registry = new TypeRegistry()
+const key = (n: number) => '0x' + n.toString(16).padStart(2, '0').repeat(32)
+const leader = key(51),
+  finance = key(52),
+  voter = key(53),
+  tech = key(54),
+  proposal = key(55)
+const encode = (type: string, value: unknown) =>
+  u8aToHex(registry.createType(type, value).toU8a()).slice(2)
+function fixture() {
+  const peers = Array.from({ length: 11 }, (_, i) => key(i + 1))
+  const charter = { founder: leader, committee: [key(60), key(61)] }
+  const pin = {
+    abi: 28,
+    deployment: 28,
+    codes: peers.slice(),
+    root: { charter, origin: key(63) },
+  } as Pin
+  const w = {
+    hash: key(64),
+    gear: 120,
+    native: 123,
+    deadline: 125,
+    governance: {
+      stage: 1,
+      missing: [],
+      delivery: 0,
+      offices: [
+        { role: 1, holder: tech, epoch: 2 },
+        { role: 2, holder: leader, epoch: 3 },
+      ],
+    },
+    rules: { version: 1, next: null },
+    vault: { finance, received: '4', deposited: '4', available: '3' },
+  } as World
+  const reads: Record<string, unknown> = {
+    'Rounds.RoundTerms': [1, 8, null],
+    'Vault.BurnOrder': null,
+    'Stake.Position': null,
+    'Stake.Terms': [300, '1000000000000'],
+    'Residents.Controller': [voter, 2],
+    'Governance.Voter': null,
+    'Governance.Ballots': [],
+  }
+  const client = {
+    timing: defaultTiming,
+    peers,
+    charter: [leader, charter.committee],
+    snapshot: async (at: string) => ({
+      at,
+      world: pin.root.origin,
+      encode,
+      read: async (_role: Role, method: string) => {
+        assert.ok(Object.hasOwn(reads, method), method)
+        return reads[method]
+      },
+    }),
+    target(role: Role, method: never, args = '') {
+      const { header, service } = selector(role, method)
+      return { program: peers[role], payload: header + args, service }
+    },
+  } as unknown as Foundation
+  const messages: { target: string; payload: string; gas: number; value: bigint }[] = []
+  const reg = {
+    api: {
+      tx: {
+        gear: {
+          sendMessage(target: string, payload: string, gas: number, value: bigint) {
+            messages.push({ target, payload, gas, value })
+            return {
+              method: { hash: { toHex: () => blake2AsHex(payload) } },
+              paymentInfo: async () => ({ partialFee: { toBigInt: () => 1n } }),
+            }
+          },
+        },
+      },
+    },
+  } as unknown as Registry
+  const plan = async (who: string, intent: Intent) =>
+    (
+      await buildPlan(reg, pin, w, who, intent, (reg, pin, w, who, intent) =>
+        gearPlan(reg, pin, w, who, intent, {
+          client,
+          reader: { change: async () => null, motion: async () => null },
+        }),
+      )
+    ).preview
+  return { plan, reads, messages, peers, pin, w, client }
+}
+test('G1 rule schedule binds five exact tuples, active parent and lifecycle notice', async () => {
+  const { plan, reads, messages, peers, pin } = fixture()
+  peers[10] = key(0)
+  pin.codes.pop()
+  const rules: RuleSchedule = {
+    parent: 1,
+    start: 132,
+    prices: ['0', '1', '2', '3.000000000001', '0.00000000001'],
+    burns: [0, 10000, 50, 500, 5],
+    windows: [200, 8, 600, 5, 120],
+  }
+  const intent: Intent = { action: 'scheduleRules', hash: proposal, rules }
+  await assert.rejects(plan(tech, intent), /NOT_AUTHORIZED/)
+  await assert.rejects(plan(leader, { ...intent, hash: key(0) }), /HASH/)
+  for (const invalid of [
+    { start: 131 },
+    { parent: 2 },
+    { start: 0xffffffff },
+    { prices: ['1'] },
+    { burns: [10001, 0, 0, 0, 0] },
+    { windows: [1, 1, 0, 1, 1] },
+    { prices: ['1', '1', '1', '1', '0.000000000001'] },
+  ])
+    await assert.rejects(
+      plan(leader, { ...intent, rules: { ...rules, ...invalid } as RuleSchedule }),
+    )
+  assert.equal(messages.length, 0)
+  const p = await plan(leader, intent)
+  assert.equal(p.target, peers[7])
+  assert.equal(
+    messages[0]!.payload,
+    selector(7, 'Governance.ScheduleWorldRules').header +
+      encode('(H256,u32,u32,[u128;5],[u16;5],[u32;5])', [
+        proposal,
+        1,
+        132,
+        [0, 1e12, 2e12, 3000000000001n, 10],
+        rules.burns,
+        rules.windows,
+      ]),
+  )
+  reads['Rounds.RoundTerms'] = [1, 8, 200]
+  await assert.rejects(plan(leader, intent), /PARENT/)
+  await assert.rejects(plan(leader, { action: 'deposit', value: '1' }), /VAULT/)
+})
+test('burn scheduling and cancellation use governance; vault checks finance and exact cutoff', async () => {
+  const { plan, messages, reads, peers, w } = fixture()
+  const schedule: Intent = { action: 'scheduleBurn', hash: proposal, value: '3', delay: 1 }
+  await assert.rejects(plan(finance, schedule), /NOT_AUTHORIZED/)
+  await assert.rejects(plan(leader, { ...schedule, value: '3.000000000001' }), /AMOUNT/)
+  assert.equal((await plan(leader, schedule)).target, peers[7])
+  assert.equal(messages[0]!.value, 0n)
+  reads['Vault.BurnOrder'] = [3000000000000, 119, 121, 0, 1]
+  await assert.rejects(plan(leader, schedule), /DUPLICATE/)
+  const burn = (action: Intent['action'], who = voter) => plan(who, { action, hash: proposal })
+  assert.equal((await burn('cancelBurn', leader)).target, peers[7])
+  await assert.rejects(burn('confirmBurn', leader))
+  assert.equal((await burn('confirmBurn', finance)).target, peers[10])
+  await assert.rejects(burn('executeBurn'), /EARLY/)
+  w.gear++
+  await assert.rejects(burn('cancelBurn', leader))
+  assert.equal((await burn('executeBurn')).target, peers[10])
+  reads['Vault.BurnOrder'] = [3000000000000, 119, 121, 121, 3]
+  await assert.rejects(burn('executeBurn'), /BURN_ORDER/)
+})
+test('vault payment separates attached value from spend and rechecks available balance', async () => {
+  const { plan, messages, peers, w, client } = fixture()
+  const deposit: Intent = { action: 'deposit', value: '0.000000000001' }
+  const p = await plan(voter, deposit)
+  assert.equal(messages[0]!.value, 1n)
+  assert.equal(await managementEffect(client, w, w, p, deposit), false)
+  assert.equal(
+    await managementEffect(
+      client,
+      w,
+      { ...w, vault: { ...w.vault!, deposited: '4.000000000001' } },
+      p,
+      deposit,
+    ),
+    true,
+  )
+  const spend: Intent = { action: 'spend', target: voter, value: '2' }
+  await assert.rejects(plan(leader, spend))
+  const before = await plan(finance, spend)
+  assert.equal(messages[1]!.value, 0n)
+  w.vault!.available = '2'
+  assert.ok(!samePreview(before, await plan(finance, spend), w.native))
+  for (const target of [key(0), finance, peers[3]])
+    await assert.rejects(plan(finance, { action: 'transferFinance', target }))
+})
+test('stake amount comes from the contract; voter requires controller, notice, term and distinct token/wallet', async () => {
+  const { reads, plan, messages, pin } = fixture()
+  const intent: Intent = { action: 'enrollVoter', token: '18446744073709551615', version: '2' }
+  await assert.rejects(plan(voter, { action: 'lockStake', value: '2' }), /STAKE_TERMS/)
+  await plan(voter, { action: 'lockStake' })
+  assert.equal(messages[0]!.value, 1000000000000n)
+  await assert.rejects(plan(voter, intent), /STAKE/)
+  reads['Stake.Position'] = [100, 400]
+  await assert.rejects(plan(voter, { action: 'withdrawStake' }), /EARLY/)
+  await assert.rejects(plan(voter, { ...intent, token: '18446744073709551616' }), /U64/)
+  await assert.rejects(plan(voter, { ...intent, version: '1' }), /VERSION/)
+  await assert.rejects(plan(leader, intent), /CONTROLLER/)
+  await plan(voter, intent)
+  const vote: Intent = { ...intent, action: 'voteStage' }
+  reads['Governance.Voter'] = [voter, 2, 115, 400]
+  await assert.rejects(plan(voter, vote), /VOTER/)
+  reads['Governance.Voter'] = [voter, 2, 114, 179]
+  await assert.rejects(plan(voter, vote), /TERM/)
+  reads['Governance.Voter'] = [voter, 2, 114, 180]
+  await plan(voter, vote)
+  reads['Governance.Ballots'] = [[1, voter, 2, 120]]
+  await assert.rejects(plan(voter, vote), /DUPLICATE/)
+  pin.root.charter.committee = [key(0), key(0)]
+  await assert.rejects(plan(voter, vote), /COMMITTEE/)
+})
+test('review nomination excludes reserved recipients; replies bind origin, request, route and SCALE result', async () => {
+  const { plan, peers } = fixture()
+  const intent: Intent = { action: 'transferReview', target: voter }
+  await assert.rejects(plan(leader, intent))
+  await assert.rejects(plan(tech, { ...intent, target: peers[6] }), /SUCCESSOR/)
+  const p = await plan(tech, intent)
+  const header = JSON.parse(p.authorization).reply
+  const reply = {
+    source: p.target,
+    destination: tech,
+    payload: header + '01',
+    details: { to: proposal, code: { success: 'Manual' } },
+  }
+  assert.equal(programReply(reply, proposal, p)?.program, 'accepted')
+  assert.equal(programReply({ ...reply, payload: header + '00' }, proposal, p)?.program, 'rejected')
+  assert.equal(programReply({ ...reply, payload: header + '0100' }, proposal, p), undefined)
+  assert.equal(programReply(reply, key(5), p), undefined)
+  assert.equal(programReply({ ...reply, source: voter }, proposal, p), undefined)
+})
+
+test('retries bind the unpaid transfer and preserve a full-width order nonce', async () => {
+  const { plan, reads, messages, peers } = fixture()
+  const nonce = (2n ** 128n - 1n).toString()
+  const intent: Intent = { action: 'retryPayment', ledger: 4, payer: voter, nonce, index: 0 }
+  const payment = [1, finance, '1000000000001', 1, null]
+  reads['Settlement.Order'] = [key(1), 5, '1000000000001', null, 0, [payment]]
+  const preview = await plan(voter, intent)
+  assert.equal(preview.target, peers[4])
+  assert.equal(JSON.parse(preview.authorization).evidence.amount, '1.000000000001')
+  assert.equal(
+    messages[0]?.payload,
+    selector(4, 'Settlement.RetryPayment').header + encode('(H256,u128,u8)', [voter, nonce, 0]),
+  )
+  await assert.rejects(plan(voter, { ...intent, ledger: 7 }), /LEDGER/)
+  await assert.rejects(plan(voter, { ...intent, nonce: (2n ** 128n).toString() }), /NONCE/)
+  reads['Settlement.Order'] = [key(1), 5, 0, null, 0, [[1, finance, 1, 2, [key(4), 6]]]]
+  await assert.rejects(plan(voter, intent), /ALREADY_SENT/)
+})
+
+test('reject premature action closure and already delivered stock before preview', async () => {
+  const { plan, reads, peers } = fixture()
+  const intent: Intent = { action: 'closeAction', payer: voter, ledger: 5, nonce: '7' }
+  reads['Recovery.Outstanding'] = [key(1), [1, 2, 3, 4, 121, 10], key(2)]
+  await assert.rejects(plan(voter, intent), /NOT_EXPIRED/)
+  reads['Recovery.Outstanding'] = [key(1), [1, 2, 3, 4, 120, 10], key(2)]
+  assert.equal((await plan(voter, intent)).target, peers[5])
+  reads['GeographyView.Page'] = [[0]]
+  reads['Delivery.Receipt'] = [key(5), null]
+  await assert.rejects(
+    plan(voter, { action: 'deliverStock', point: { x: -128, z: -128 } }),
+    /STOCK/,
+  )
+})

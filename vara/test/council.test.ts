@@ -83,3 +83,43 @@ test('Council rejects a foreign network, unsupported ABI or missing pin before o
   ])
     assert.throws(() => validatePin({ ...pin, ...overwrite }))
 })
+
+test('seven deployed game roles allow inspection but cannot connect a signer or submit', async () => {
+  const { bindCouncil } = await import('../sdk/foundationCouncil.js')
+  const { deployedCode } = await import('../sdk/foundationHeaders.js')
+  const peers = deployedCode.map((_, i) => key(i < 7 ? i + 1 : 0))
+  const codes = deployedCode.slice(0, 7).map((row) => row.codeId)
+  const pin = {
+    network: VARA_LOCAL,
+    deployment: 28,
+    abi: 28,
+    birth: peers[3],
+    codes,
+    root: { origin: key(8), address: peers[0], code: codes[0], project: key(9) },
+  } as unknown as Pin
+  const world = {
+    world: key(8),
+    registry: peers[0],
+    project: key(9),
+    charter: null,
+    peers,
+  } as unknown as Parameters<typeof bindCouncil>[3]
+  const open = () =>
+    bindCouncil('http://127.0.0.1:4178', pin, {} as Parameters<typeof bindCouncil>[2], world)
+  const client = open()
+  assert.deepEqual(client.extensions(), [])
+  await assert.rejects(
+    client.connect('wallet', () => {}),
+    /READ_ONLY_WORLD/,
+  )
+  await assert.rejects(client.preview({ action: 'deposit', value: '1' }), /READ_ONLY_WORLD/)
+  await assert.rejects(
+    client.submit({} as Preview, () => {}),
+    /READ_ONLY_WORLD/,
+  )
+  peers[10] = key(8)
+  assert.throws(open, /COUNCIL_BINDING/)
+  peers[10] = key(0)
+  pin.codes[5] = key(1)
+  assert.throws(open, /COUNCIL_BINDING/)
+})

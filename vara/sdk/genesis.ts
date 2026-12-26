@@ -94,6 +94,25 @@ type Status = [
 ]
 const zero = '0x' + '00'.repeat(32)
 export type Action = 'birth' | 'explore' | 'buy' | 'expire' | 'wood' | 'ore' | 'prepare'
+type LegacyProtocol = Awaited<ReturnType<typeof readProtocol>>
+type GameProtocol = Omit<LegacyProtocol, 'rules'> & {
+  rules: Omit<LegacyProtocol['rules'], 'explore' | 'buy' | 'priority'> &
+    Partial<
+      Pick<import('./foundationRules.js').GameRules, 'explore' | 'buy' | 'priority' | 'travel'>
+    > &
+    Partial<
+      Record<
+        | 'travelBurnBps'
+        | 'exploreBurnBps'
+        | 'buyBurnBps'
+        | 'birthBurnBps'
+        | 'transferBurnBps'
+        | 'speechCooldown'
+        | 'speechProofTtl',
+        number
+      >
+    >
+}
 export type GenesisClient = Awaited<ReturnType<typeof openGenesis>>
 export type GenesisSnapshot = Awaited<ReturnType<GenesisClient['snapshot']>>
 export async function openGenesis(
@@ -426,9 +445,10 @@ export async function openGenesis(
         at,
         program,
         deployment: deploymentVersion,
+        worldVersion: undefined as number | undefined,
         surveyLimit,
         position: mobile && person ? await travel.position(at, person.serial) : undefined,
-        protocol: current,
+        protocol: current as GameProtocol | undefined,
         buyTotals: prices(terms?.buy ?? BigInt(price)),
         exploreTotals: prices(terms?.explore ?? BigInt(fee), surveyLimit),
         nextRuleBlock: roundInfo?.[2],
@@ -440,8 +460,8 @@ export async function openGenesis(
         originPopulation,
         birthFee: amount(birthPrice),
         handoverFee: amount(transferPrice),
-        handoverShare: amount(transferPrice / 2n),
-        birthShare: amount(birthPrice / 2n),
+        handoverShare: amount(transferPrice / 2n) as string | undefined,
+        birthShare: amount(birthPrice / 2n) as string | undefined,
         habitable,
         schema,
         latest: recent ? await receipt(recent, at) : undefined,
@@ -452,7 +472,7 @@ export async function openGenesis(
         seed,
         cap: Number(cap),
         centers,
-        priority: terms?.priority ?? priority,
+        priority: (terms?.priority ?? priority) as number | undefined,
         window: roundInfo?.[1] ?? window,
         batch,
         developer,
@@ -460,7 +480,7 @@ export async function openGenesis(
         round,
         deadline,
         plots: cache.plots,
-        burn: amount(BigInt(burn)),
+        burn: amount(BigInt(burn)) as string | undefined,
         sales,
         pending,
         last,
@@ -491,7 +511,7 @@ export async function openGenesis(
       displayed: {
         person?: { serial: number; controllerVersion?: bigint }
         position?: Location
-        protocol: typeof protocol
+        protocol: GameProtocol | undefined
         round: number
       },
       route: readonly number[],
@@ -583,7 +603,7 @@ export async function openGenesis(
       ids: number[],
       round: number,
       profile?: Appearance,
-      displayed?: { protocol: typeof protocol; block: number },
+      displayed?: { protocol: GameProtocol | undefined; block: number },
     ) {
       if (!player || player.genesis !== genesis || player.expiresAt <= Date.now())
         throw Error('SESSION')
@@ -815,7 +835,7 @@ export async function openGenesis(
             : undefined,
         )),
         escrow: amount(escrow),
-        share: amount(escrow / 2n),
+        share: amount(escrow / 2n) as string | undefined,
         target: varaAddress(key),
         from: varaAddress(from),
         bundle,

@@ -60,3 +60,9 @@ The lazy-page fixture covers relocation to logical page numbers, read-only acces
 [Foundation browser tests](foundation.test.ts) check the static game and full charter combinations, including each missing required peer. [Budget tests](budget.test.mjs) separate advisory size comparisons from node limits and exercise larger upload estimates. See [signed DEV validation](../scripts/README.md#dev-validation-and-diagnostics) for the corresponding chain checks.
 
 [Foundation receipt fixtures](foundation.test.ts) check the amount split on partial purchases and the release height before authorization. For signed journeys and round replay see [survey checks](../scripts/README.md#survey-and-purchase-checks).
+
+The World v4 cases in [foundation.test.ts](foundation.test.ts) check descriptor timing, optional treasury, travel manifest, survey limits, repricing and receipt evidence. [services.test.ts](services.test.ts) checks non-default stake terms and invalidated quotes. Run `node --import tsx --test test/foundation.test.ts test/services.test.ts` from `vara/`.
+
+## Council ABI 28
+
+Run `node --import tsx --test test/council*.test.ts` in `vara/`. [Explorer coverage](councilExplorer.test.ts) compares generated headers with [the Rust signature reader](councilExplorerAbi.ts), checks typed queries and disallows direct callback signing. [Management tests](councilManagement.test.ts) exercise rule changes, treasury, stake, voting, authorization, reply binding and recovery. [Session tests](council.test.ts) include read-only worlds and pin mismatches. See the [isolated check](../scripts/README.md#council-management-rehearsal) for on-chain verification.

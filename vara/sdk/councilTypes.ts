@@ -1,3 +1,5 @@
+import type { Explorer } from './councilExplorerTypes.js'
+
 // Public browser contract. Keep Council's independent type-only copy identical.
 export type Pin = {
   network: string
@@ -81,13 +83,32 @@ export type World = {
   initial: number
   population: number
   origins: (Point & { residents: number })[]
-  rules: { version: number; birth: string; buy: string; explore: string; transfer: string }
+  rules: {
+    version: number
+    birth: string
+    buy: string
+    explore: string
+    transfer: string
+    travel?: string
+    window?: number
+    next?: number | null
+  }
+  vault?: { finance: string; available: string; [key: string]: string }
   funds: Record<
     'received' | 'pending' | 'due' | 'projectSent' | 'refundSent' | 'locked' | 'verifiedBurn',
     string
   > | null
   finance: Finance | null
   governance: {
+    voting?: {
+      term: number
+      round: number
+      notice: number
+      hold: number
+      bond: string
+      votes: { token: string; wallet: string; version: string; at: number }[]
+      nominee: [string, number] | null
+    }
     stage: number
     delivery: number
     approved: string
@@ -127,6 +148,8 @@ export type Transfer = {
   value: string
 }
 export type Order = {
+  ledger?: number
+  version?: number
   source: string
   action: number
   state: number
@@ -145,7 +168,40 @@ export type Order = {
     credit: { block: number; hash: string; index: number } | null
   }[]
 }
+export type Five<T> = [T, T, T, T, T]
+export type RuleSchedule = {
+  parent: number
+  start: number
+  prices: Five<string>
+  burns: Five<number>
+  windows: Five<number>
+}
+export type ManagementAction =
+  | 'retryPayment'
+  | 'deliverStock'
+  | 'recoverBirth'
+  | 'resumePurchase'
+  | 'closeAction'
+  | 'scheduleRules'
+  | 'deposit'
+  | 'spend'
+  | 'transferFinance'
+  | 'scheduleBurn'
+  | 'cancelBurn'
+  | 'confirmBurn'
+  | 'executeBurn'
+  | 'lockStake'
+  | 'withdrawStake'
+  | 'enrollVoter'
+  | 'voteStage'
+  | 'voteMotion'
+  | 'transferReview'
+  | 'replaceWorkshop'
+  | 'relayPlan'
+  | 'sealWorkshop'
+  | 'relayWorkshop'
 export type Action =
+  | ManagementAction
   | 'appoint'
   | 'resign'
   | 'cancel'
@@ -165,6 +221,15 @@ export type Action =
   | 'withdraw'
 export type Intent = {
   action: Action
+  ledger?: number
+  index?: number
+  nonce?: string
+  payer?: string
+  point?: Point
+  token?: string
+  version?: string
+  rules?: RuleSchedule
+  delay?: number
   target?: string
   role?: number
   id?: number
@@ -182,6 +247,7 @@ export type Preview = {
   params: string
   fee: string
   gas: string
+  attached?: string
   validBefore: number
   at: string
   effectiveAfter: number
@@ -191,13 +257,34 @@ export type Receipt = {
   block: string
   tx: string
   message?: string
+  program?: 'accepted' | 'rejected' | 'unknown'
   state: 'confirmed' | 'pending' | 'partial' | 'failed'
   id?: number
 }
 export type Login = { address: string; expires: number }
-export interface CouncilClient {
+export interface CouncilClient extends Partial<Explorer> {
   close(): void
   snapshot(at?: string): Promise<World>
+  observation?(
+    at: string,
+    point: Point,
+  ): Promise<{
+    time: number
+    day: boolean
+    temperature: number
+    cloud: number
+    code: number
+  } | null>
+  burnOrder?(
+    at: string,
+    proposal: string,
+  ): Promise<{
+    amount: string
+    created: number
+    execute: number
+    closed: number
+    status: number
+  } | null>
   motion(at: string, id: number): Promise<Motion | null>
   change(at: string, id: number): Promise<Change | null>
   land(at: string, point: Point, round: number): Promise<Land>
@@ -205,7 +292,7 @@ export interface CouncilClient {
     at: string,
     end: number,
   ): Promise<{ from: number; end: number; rows: Transfer[]; gaps: number[] }>
-  order(at: string, payer: string, nonce: string): Promise<Order | null>
+  order(at: string, payer: string, nonce: string, ledger?: 3 | 4 | 5): Promise<Order | null>
   inclusion(
     at: string,
     block: string,

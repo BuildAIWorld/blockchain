@@ -1,7 +1,10 @@
 import type { SubmittableExtrinsic } from '@polkadot/api/types'
 import { sortAddresses } from '@polkadot/util-crypto'
 import type { Registry } from './registry.js'
-import { amount, unit } from './registry.js'
+import { amount } from './registry.js'
+import { parseValue } from './councilManagement.js'
+import { foundationTerms, type CouncilFoundation } from './councilFoundationPlan.js'
+export { parseValue } from './councilManagement.js'
 import { account, multi, records } from './councilFinance.js'
 import { encode, governanceReader } from './councilGovernance.js'
 import {
@@ -16,14 +19,6 @@ type Tx = SubmittableExtrinsic<'promise'>
 const weight = { refTime: 10000000000n, proofSize: 500000 }
 function requireThat(value: unknown, reason = 'NOT_AUTHORIZED'): asserts value {
   if (!value) throw Error(reason)
-}
-
-export function parseValue(text: string) {
-  requireThat(/^(0|[1-9]\d{0,26})(\.\d{1,12})?$/.test(text), 'AMOUNT')
-  const [whole, fraction = ''] = text.split('.')
-  const value = BigInt(whole!) * unit + BigInt(fraction.padEnd(12, '0'))
-  requireThat(value > 0n && value < 2n ** 128n, 'AMOUNT')
-  return value
 }
 
 async function nativePlan(reg: Registry, pin: Pin, s: World, signer: string, intent: Intent) {
@@ -149,25 +144,47 @@ export async function gearPlan(
   s: World,
   signer: string,
   intent: Intent,
-  foundation?: {
-    client: import('./foundation.js').Foundation
-    reader: Pick<import('./councilTypes.js').CouncilClient, 'change' | 'motion'>
-  },
+  foundation?: CouncilFoundation,
 ) {
-  const client = foundation?.client
-  const office = client
-    ? {
-        Schedule: client.target(7, 'Offices.Schedule').payload,
-        Finish: client.target(7, 'Offices.Finish').payload,
-      }
-    : legacyOffice
-  const gov = client
-    ? {
-        Propose: client.target(7, 'Governance.Propose').payload,
-        Approve: client.target(7, 'Governance.Approve').payload,
-        Execute: client.target(7, 'Governance.Execute').payload,
-      }
-    : legacyGov
+  if (foundation) {
+    const {
+      call,
+      evidence,
+      value = 0n,
+      effectiveAfter = 0,
+      gas = 65000000000,
+    } = await foundationTerms(reg, pin, s, signer, intent, foundation)
+    const g = s.governance!
+    const tx = reg.api.tx.gear!.sendMessage!(call.program, call.payload, gas, value, true)
+    return {
+      tx,
+      target: call.program,
+      digest: tx.method.hash.toHex(),
+      effectiveAfter,
+      partial: false,
+      gas: String(gas),
+      attached: amount(value),
+      authorization: JSON.stringify({
+        offices: g.offices,
+        stage: g.stage,
+        delivery: g.delivery,
+        latest: g.latest,
+        latestDigest: g.latestDigest,
+        approved: g.approved,
+        workshop: g.workshop,
+        code: pin.workshopCode,
+        manifest: pin.manifest,
+        bound: g.bound,
+        revoked: g.revoked,
+        activated: g.activated,
+        stopped: g.stopped,
+        evidence,
+        reply: call.payload.slice(0, 30) + call.service.toString(16).padStart(2, '0') + '00',
+      }),
+    }
+  }
+  const office = legacyOffice
+  const gov = legacyGov
   const g = s.governance
   requireThat(g && !g.missing.length && g.stage === 1, 'GOVERNANCE')
   const { action, role, id } = intent
@@ -175,12 +192,12 @@ export async function gearPlan(
   requireThat(tech && lead)
   const technical = tech.holder === signer,
     world = lead.holder === signer
-  let target = client?.peers[7] ?? pin.root.address
+  let target = pin.root.address
   let payload: string
   let effectiveAfter = 0
   let evidence: unknown
   const build = (header: string, type: string, args: unknown) => header + encode(reg, type, args)
-  const reader = foundation?.reader ?? governanceReader(reg, pin)
+  const reader = governanceReader(reg, pin)
   if (action === 'appoint' || action === 'resign') {
     const current = g.offices.find((x) => x.role === role)
     requireThat(current?.holder === signer && !current.pending)
@@ -223,16 +240,7 @@ export async function gearPlan(
     payload = build(gov.Propose, '(u8,H256,u64)', [action === 'grant' ? 1 : 2, pin.manifest, 0])
   } else if (action === 'relay') {
     requireThat(g.revoked ? !g.stopped : !!g.delivery && s.gear < g.delivery && !g.activated)
-    if (client) {
-      const { registration } = await import('./foundationRead.js').then(
-        async (mod) => (await mod.councilAt(await client.snapshot(s.hash)))!,
-      )
-      const decision = registration[0]
-      if (decision?.[2] === (g.revoked ? 2 : 1) && !registration[1]) {
-        target = pin.root.address
-        payload = client.target(0, 'Admission.Deliver').payload
-      } else payload = client.target(7, 'Governance.RelayDecision').payload
-    } else if (!g.bound && !g.revoked) {
+    if (!g.bound && !g.revoked) {
       target = g.workshop
       payload = workshopHeaders.Bind
     } else payload = build(admissionHeaders.RelayIssuer, 'u64', 1)
@@ -269,7 +277,7 @@ export async function gearPlan(
       'WORKSHOP',
     )
   }
-  const gas = client && (action === 'execute' || action === 'relay') ? 80000000000 : 65000000000
+  const gas = 65000000000
   const tx = reg.api.tx.gear!.sendMessage!(target, payload, gas, 0, true)
   return {
     tx,
@@ -307,6 +315,7 @@ export async function buildPlan(
   intent: Intent,
   contractPlan: typeof gearPlan,
 ) {
+  if (pin.abi === 28) requireThat(s.governance && pin.deployment === 28, 'GOVERNANCE')
   const native = ['pay', 'rotate', 'vetoGroup', 'removeVeto', 'reject', 'withdraw'].includes(
     intent.action,
   )

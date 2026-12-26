@@ -27,7 +27,7 @@ export function gamePrograms(builds) {
 export async function deploy(
   ctx,
   candidates,
-  { partial = false, charter = null, metering = false, persistent = null } = {},
+  { partial = false, charter = null, metering = false, persistent = null, rehearsal = null } = {},
 ) {
   assert.equal(ctx.api.genesisHash.toHex(), VARA_LOCAL)
   assert.equal((await ctx.api.rpc.system.chainType()).toString(), 'Development')
@@ -58,6 +58,10 @@ export async function deploy(
     assert(!metering && !partial && charter === null)
     assert.deepEqual([...candidates.keys()], [...gamePrograms(candidates).keys()])
   }
+  if (rehearsal) {
+    assert(!persistent && !partial && !metering && charter && candidates.size === 11)
+    assert.equal(candidates.get(10).pkg, 'treasury')
+  }
   const costs = persistent
     ? {
         execute: (tx, pair, label) =>
@@ -85,9 +89,9 @@ export async function deploy(
   const head = (role, key) => candidates.get(role).headers[key]
   const spec = [
     api.genesisHash.toHex(),
-    persistent?.nonce ?? u8aToHex(randomBytes(32)),
+    persistent?.nonce ?? rehearsal?.nonce ?? u8aToHex(randomBytes(32)),
     codes,
-    persistent?.project ?? u8aToHex(aurora.publicKey),
+    persistent?.project ?? rehearsal?.project ?? u8aToHex(aurora.publicKey),
     charter,
     abi,
     head(0, 'Directory.Attest'),
@@ -169,7 +173,7 @@ export async function deploy(
   const start = await root()
   assert.equal(start[1], u8aToHex(salt))
   const mask = codes.reduce((v, c, i) => (c === zero ? v : v | (1 << i)), 0)
-  assert.deepEqual(start[0], spec)
+  assert.equal(encode(specType, start[0]), bytes)
   assert.equal(start[3], mask)
   if (!persistent) assert.deepEqual(start.slice(3), [mask, 1, [0, 0]])
   for (const role of candidates.keys()) assert.equal(start[2][role], address(role))

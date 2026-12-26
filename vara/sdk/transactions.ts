@@ -58,9 +58,10 @@ export function connectDev(player: PlayerSession, program: string) {
 export async function connectReader(
   player: Pick<PlayerSession, 'network' | 'genesis'> & { address?: string },
   program: string,
-  game = false,
+  game: boolean | 'council-rehearsal' = false,
 ) {
-  const expected = game ? network : { rpc: 'ws://127.0.0.1:9944', local: true, genesis: VARA_LOCAL }
+  const rpc = game === 'council-rehearsal' ? 'ws://127.0.0.1:19946' : 'ws://127.0.0.1:9944'
+  const expected = game === true ? network : { rpc, local: true, genesis: VARA_LOCAL }
   if (!expected.local) verifyTarget()
   if (player.network !== 'vara' || player.genesis !== expected.genesis) throw Error('DEV_ONLY')
   if (player.address === '') throw Error('INVALID_ADDRESS')

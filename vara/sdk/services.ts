@@ -247,6 +247,8 @@ export async function residentServices(reg: Registry, s: ServiceSnapshot, lookup
       lead,
       bond,
       bondProgram: mandate[2],
+      bondAmount: unit,
+      bondBlocks: 300,
       voter,
       delivery: mandate[6],
       term: mandate[8],
@@ -359,6 +361,8 @@ export async function residentServices(reg: Registry, s: ServiceSnapshot, lookup
         : undefined
     return {
       shop,
+      cycle: 10,
+      limit: 32,
       held: Number(grant[1]),
       issued: Number(grant[2]),
       since: grant[3],
@@ -389,7 +393,7 @@ export function actions(state: Services): ServiceAction[] {
   const { charter, workshop: w, block, version, resident, locked } = state
   const list: ServiceAction[] = []
   if (locked) return list
-  if (charter) {
+  if (charter && charter.bondAmount > 0n && charter.bondBlocks > 0) {
     if (!charter.bond) list.push('lock')
     else if (block >= charter.bond[1]) list.push('withdraw')
   }
@@ -399,7 +403,8 @@ export function actions(state: Services): ServiceAction[] {
   if (!writer.address) return list
   if (order?.state === 2) {
     if (!order.source && writer.address === w.shop) list.push('make')
-    if (order.source && order.period > order.source[2] && order.source[3] < 32) list.push('collect')
+    if (order.source && order.period > order.source[2] && order.source[3] < w.limit)
+      list.push('collect')
   }
   if (!w.closed && writer.address === w.shop) {
     if (order?.state === 1 && order.epoch === version && block < order.until) list.push('make')
@@ -427,7 +432,7 @@ export function serviceCall(reg: Registry, state: Services, action: ServiceActio
     return call(
       charter!.bondProgram,
       action === 'lock' ? stake.Lock : stake.Withdraw,
-      action === 'lock' ? unit : 0n,
+      action === 'lock' ? charter!.bondAmount : 0n,
       10000000000,
     )
   if (action === 'reserve') {

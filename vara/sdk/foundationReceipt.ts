@@ -147,7 +147,8 @@ export async function orderAt(
   const [action, state, round, ids, charged, returned, rules] = receipt
   // A rejected authorization never opens a trip. Only this exact full refund
   // can omit the journey terms. A failed survey after arrival still owes the fare.
-  const refused = (action === 23 || action === 24) && state === 0 && BigInt(charged) === 0n
+  const refused =
+    (action === 23 || action === 24) && state === 0 && BigInt(charged) === 0n && !ready
   if (
     refused &&
     (row.role !== 4 ||
@@ -185,5 +186,6 @@ export async function orderAt(
     },
     !refused,
     row.role === 5 ? await purchaseResult(s, key, row.terms, receipt, row.order) : undefined,
+    true,
   )
 }

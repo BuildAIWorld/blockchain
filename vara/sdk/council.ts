@@ -1,4 +1,8 @@
 import { stringToHex, u8aToHex } from '@polkadot/util'
+import { findReply, managementEffect } from './councilEffects.js'
+import { transitionAt } from './councilFoundationPlan.js'
+import type { Foundation } from './foundation.js'
+import type { Registry } from './registry.js'
 import { varaIdentity } from './identity.js'
 import { account, multi } from './councilFinance.js'
 import { plan, samePreview, parseValue } from './councilPlan.js'
@@ -90,6 +94,8 @@ async function confirm(
   intent: Intent,
   preview: Preview,
   result: Receipt,
+  reg: Registry,
+  foundation?: Foundation,
 ) {
   if (result.state !== 'pending') return result
   const after = await client.snapshot()
@@ -100,12 +106,26 @@ async function confirm(
     state: ok ? 'confirmed' : 'pending',
     id: seq,
   })
+  const expected = JSON.parse(preview.authorization)
+  const proof = expected.reply ? await findReply(reg, result, preview, after.native) : undefined
+  if (expected.reply) {
+    result = { ...result, program: proof?.program ?? 'unknown' }
+    if (!proof) return result
+    if (proof.program === 'rejected') return { ...result, state: 'failed' as const }
+    if (foundation) {
+      const effect = await managementEffect(foundation, before, after, preview, intent).catch(
+        () => false,
+      )
+      if (effect !== undefined) return receipt(effect)
+    }
+  }
   if (result.message && g && before.governance) {
-    if (action === 'appoint' || action === 'resign') {
+    if (action === 'appoint' || action === 'resign' || action === 'transferReview') {
       const change = g.changes.find(
         (c) =>
           c.id > before.governance!.latestChange &&
-          c.role === intent.role &&
+          (!proof?.id || c.id === proof.id) &&
+          c.role === (action === 'transferReview' ? 1 : intent.role) &&
           c.from === preview.signer &&
           c.to === account(intent.target!) &&
           c.resign === (action === 'resign'),
@@ -123,19 +143,27 @@ async function confirm(
         id,
       )
     }
-    if (action === 'grant' || action === 'revoke') {
+    if (action === 'grant' || action === 'revoke' || action === 'replaceWorkshop') {
       const m = g.motions.find(
         (row) =>
           row.id === before.governance!.latest + 1 &&
-          row.action === (action === 'grant' ? 1 : 2) &&
+          row.action === (action === 'grant' ? 1 : action === 'revoke' ? 2 : 3) &&
+          (!proof?.digest || row.digest === proof.digest) &&
           row.manifest === JSON.parse(preview.authorization).manifest &&
           g.latest === row.id,
       )
       return receipt(!!m, m?.id)
     }
     if (action === 'relay') return receipt(g.revoked ? !!g.stopped : !!g.activated)
+    if (!id || !['execute', 'technical', 'joint', 'approve'].includes(action)) return result
     const m = await client.motion(after.hash, id!)
     if (!m) return result
+    if (action === 'execute' && m.action === 3 && foundation)
+      return receipt(
+        !!m.executed &&
+          (await transitionAt(await foundation.snapshot(after.hash)))?.[0] === m.digest,
+        id,
+      )
     if (action === 'execute')
       return receipt(!!m.executed && (m.action === 1 ? !!g.activated : !!g.stopped), id)
     return receipt(
@@ -186,6 +214,7 @@ export function councilSession(
   reg: Awaited<ReturnType<typeof connectCouncil>>,
   reader: CouncilReader,
   plan: typeof import('./councilPlan.js').plan,
+  foundation?: Foundation,
 ): CouncilClient {
   if (site !== origin()) throw Error('LOCAL_ONLY')
   let provider: Provider | undefined,
@@ -286,9 +315,10 @@ export function councilSession(
     logout,
     async preview(input) {
       pending = undefined
-      const ticket = revision,
+      if (busy) throw Error('SESSION')
+      const ticket = ++revision,
         address = session?.address
-      if (!address || busy) throw Error('SESSION')
+      if (!address) throw Error('SESSION')
       const intent = structuredClone(input)
       const { preview } = await plan(reg, pin, await reader.snapshot(), account(address), intent)
       await check(ticket, address)
@@ -328,7 +358,9 @@ export function councilSession(
           throw Error('STALE')
         if (ticket !== revision || !session || Date.now() >= session.expires) throw Error('SESSION')
         const result = await send(tx, queued)
-        return await confirm(reader, snapshot, intent, preview, result).catch(() => result)
+        return await confirm(reader, snapshot, intent, preview, result, reg, foundation).catch(
+          () => result,
+        )
       } finally {
         busy = false
       }

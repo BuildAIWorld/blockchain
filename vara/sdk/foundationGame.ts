@@ -17,7 +17,8 @@ import { mapReader, paymentAt, protectionAt } from './foundationMap.js'
 import { orderAt } from './foundationReceipt.js'
 import { residentAt } from './foundationRead.js'
 import { gameQuote } from './foundationActions.js'
-import { amount, unit } from './registry.js'
+import { offerAt, rulesAt } from './foundationRules.js'
+import { amount } from './registry.js'
 import { varaAddress } from './identity.js'
 import { VARA_LOCAL } from './config.js'
 import type {
@@ -75,12 +76,11 @@ export function gameClient(
   if (player && (!player.address || u8aToHex(decodeAddress(player.address)) !== owner))
     throw Error('WALLET_MISMATCH')
   requireCurrent(owner === client.owner)
-  // The directory has already authenticated every committed peer. Only a
-  // deliberately unchartered game may omit the three governance/economy roles.
+  // Slot 10 is an optional treasury. Without it the manifest routes proceeds to the project.
   const required = client.charter ? 10 : 7
   if (
     client.peers.length !== 11 ||
-    client.peers.some((address, role) => (address === zero) !== role >= required)
+    client.peers.slice(0, 10).some((address, role) => (address === zero) !== role >= required)
   )
     throw Error('WORLD_BINDING')
   const read = mapReader(client)
@@ -109,6 +109,7 @@ export function gameClient(
   ) {
     const now = await snapshot()
     const { person, position } = now
+    const { rules } = now.protocol
     requireCurrent(
       person &&
         position &&
@@ -118,12 +119,15 @@ export function gameClient(
         position.id === displayed.position?.id &&
         position.revision === displayed.position.revision &&
         route[0] === position.id &&
-        displayed.protocol?.world === now.protocol.world,
+        displayed.protocol?.world === now.protocol.world &&
+        displayed.protocol.rules.version === rules.version &&
+        displayed.protocol.rules.travel === rules.travel,
     )
     const path = [...route],
       targets = [...selection],
       validBefore = now.block + 120
     if (mode === 'buy') {
+      requireCurrent(rules.buy !== undefined && displayed.protocol.rules.buy === rules.buy)
       const priority = targets.reduce((mask, id, i) => {
         const p = now.plots.find((row) => row.id === id)
         requireCurrent(p?.sale && !p.owner && (now.block >= p.until || p.discoverer === owner))
@@ -131,53 +135,62 @@ export function gameClient(
           requireCurrent(displayed.block < p.until === now.block < p.until)
         return mask | ((now.block < p.until ? 1 : 0) << i)
       }, 0)
-      const tx = await payment({
-        kind: 'buy',
-        nonce: nonce(),
-        until: validBefore,
-        token: person.serial,
-        epoch: person.controllerVersion,
-        path,
-        revision: BigInt(position.revision),
-        ids: targets,
-        priority,
-        fare,
-      })
+      const tx = await payment(
+        {
+          kind: 'buy',
+          nonce: nonce(),
+          until: validBefore,
+          token: person.serial,
+          epoch: person.controllerVersion,
+          path,
+          revision: BigInt(position.revision),
+          ids: targets,
+          priority,
+          fare,
+        },
+        rules,
+      )
       return {
         ...tx,
         path,
         targets,
         origin: position,
         fare: amount(fare),
-        deposit: amount(BigInt(targets.length) * unit),
+        deposit: amount(BigInt(targets.length) * rules.buy),
         validBefore,
       }
     }
+    const price = targets.length ? rules.explore : 0n
+    requireCurrent(price !== undefined)
     if (targets.length)
       requireCurrent(
-        !now.pending.length &&
+        displayed.protocol.rules.explore === price &&
+          !now.pending.length &&
           now.round === displayed.round &&
           (!now.deadline || now.block < now.deadline),
       )
-    const tx = await payment({
-      kind: 'travel',
-      nonce: nonce(),
-      until: validBefore,
-      token: person.serial,
-      epoch: person.controllerVersion,
-      path,
-      revision: BigInt(position.revision),
-      targets,
-      round: now.round,
-      fare,
-    })
+    const tx = await payment(
+      {
+        kind: 'travel',
+        nonce: nonce(),
+        until: validBefore,
+        token: person.serial,
+        epoch: person.controllerVersion,
+        path,
+        revision: BigInt(position.revision),
+        targets,
+        round: now.round,
+        fare,
+      },
+      rules,
+    )
     return {
       ...tx,
       path,
       targets,
       origin: position,
       fare: amount(fare),
-      deposit: amount(BigInt(targets.length) * now.protocol.rules.explore),
+      deposit: amount(BigInt(targets.length) * price),
       validBefore,
     }
   }
@@ -189,10 +202,15 @@ export function gameClient(
     displayed?: Parameters<GenesisClient['quote']>[4],
   ) {
     const now = await snapshot()
+    if (action === 'birth' || action === 'buy' || action === 'explore') requireCurrent(displayed)
     if (displayed)
       requireCurrent(
         displayed.protocol?.world === now.protocol.world &&
-          displayed.protocol.rules.version === now.protocol.rules.version,
+          displayed.protocol.rules.version === now.protocol.rules.version &&
+          (action !== 'birth' || displayed.protocol.rules.birth === now.protocol.rules.birth) &&
+          (action !== 'explore' ||
+            displayed.protocol.rules.explore === now.protocol.rules.explore) &&
+          (action !== 'buy' || displayed.protocol.rules.buy === now.protocol.rules.buy),
       )
     const n = nonce(),
       until = now.block + 120
@@ -200,16 +218,19 @@ export function gameClient(
     const tile = now.plots.find((p) => p.id === ids[0])
     if (action === 'birth') {
       requireCurrent(!now.person && !now.transfers.minted && tile && ids.length === 1 && profile)
-      return payment({
-        kind: 'birth',
-        nonce: n,
-        tile: tile.id,
-        name: profile.name,
-        model: profile.model,
-        gender: profile.gender,
-        until,
-        edition: profile.edition ? [profile.edition.revision, profile.edition.digest] : undefined,
-      })
+      return payment(
+        {
+          kind: 'birth',
+          nonce: n,
+          tile: tile.id,
+          name: profile.name,
+          model: profile.model,
+          gender: profile.gender,
+          until,
+          edition: profile.edition ? [profile.edition.revision, profile.edition.digest] : undefined,
+        },
+        now.protocol.rules,
+      )
     }
     const person = now.person
     requireCurrent(person && now.position && !now.transfers.outgoing)
@@ -244,7 +265,7 @@ export function gameClient(
   }
   async function quoteHandover(req: Handover, displayedVersion?: number) {
     const now = await snapshot()
-    if (displayedVersion !== undefined)
+    if (req.action === 'offer' || displayedVersion !== undefined)
       requireCurrent(displayedVersion === now.protocol.rules.version)
     const { serial, action } = req,
       target = u8aToHex(decodeAddress(req.target))
@@ -275,16 +296,23 @@ export function gameClient(
       if (action === 'accept') requireCurrent(!now.person)
     }
     const ticket = action === 'offer' ? 0 : req.ticket
-    const tx = await payment({
-      kind: 'handover',
-      nonce: nonce(),
-      token: serial,
-      epoch: BigInt(subject.controller[1]),
-      action: handovers[action],
-      ticket: BigInt(ticket),
-      target,
-      until: now.block + 120,
-    })
+    const deposit =
+      action === 'offer' ? undefined : await offerAt(get(now.at), serial, BigInt(ticket))
+    const tx = await payment(
+      {
+        kind: 'handover',
+        escrow: deposit?.escrow,
+        offerVersion: deposit?.version,
+        nonce: nonce(),
+        token: serial,
+        epoch: BigInt(subject.controller[1]),
+        action: handovers[action],
+        ticket: BigInt(ticket),
+        target,
+        until: now.block + 120,
+      },
+      now.protocol.rules,
+    )
     const bundle = {
       name: subject.birth[3][5],
       wood: Number(subject.inventory[1]),
@@ -300,8 +328,8 @@ export function gameClient(
       serial,
       ticket,
       bundle,
-      escrow: amount(unit),
-      share: amount(unit / 2n),
+      escrow: amount(deposit?.escrow ?? now.protocol.rules.transfer),
+      share: deposit ? deposit.share : now.handoverShare,
       target: varaAddress(target),
       from: varaAddress(from),
     }
@@ -407,18 +435,25 @@ export function gameClient(
       '(u64,u32)',
       client.encode('u64', serial),
     )) as [number, number]
-    const until = s.block + 90
+    const { rules } = await rulesAt(get(s.at))
+    requireCurrent(rules.speechProofTtl)
+    const until = s.block + Math.min(90, rules.speechProofTtl)
     const tx = await estimate((snap) =>
-      gameQuote(client, snap, {
-        kind: 'say',
-        token: serial,
-        epoch,
-        id: plot,
-        revision: BigInt(revision),
-        previous: BigInt(last),
-        text,
-        until,
-      }),
+      gameQuote(
+        client,
+        snap,
+        {
+          kind: 'say',
+          token: serial,
+          epoch,
+          id: plot,
+          revision: BigInt(revision),
+          previous: BigInt(last),
+          text,
+          until,
+        },
+        rules,
+      ),
     )
     return { ...tx, until, plot, text, serial, revision, epoch, last }
   }

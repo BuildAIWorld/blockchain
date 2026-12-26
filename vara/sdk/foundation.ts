@@ -236,6 +236,7 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
     at,
     project: spec[3],
     charter: spec[4],
+    timing: Object.freeze(spec[8]),
     target,
     encode,
     snapshot,

@@ -10,7 +10,7 @@ export async function councilSession(ctx, world, pin) {
   const site = 'http://127.0.0.1:4178'
   globalThis.location = { origin: site }
   const council = bindCouncil(site, pin, { api, ws, owner, program: world.registry }, world)
-  let preview
+  let preview, expectedRole, expectedValue
   const signer = {
     async signRaw({ data, address }) {
       const message = hexToU8a(data)
@@ -32,8 +32,8 @@ export async function councilSession(ctx, world, pin) {
       assert.equal(call.hash.toHex(), preview.call)
       assert.equal(call.section, 'gear')
       assert.equal(call.method, 'sendMessage')
-      assert.equal(call.args[0].toHex(), world.peers[7])
-      assert.equal(call.args[3].toBigInt(), 0n)
+      assert.equal(call.args[0].toHex(), world.peers[expectedRole])
+      assert.equal(call.args[3].toBigInt(), expectedValue)
       return {
         id: 2,
         ...api.registry.createType('ExtrinsicPayload', data, { version: data.version }).sign(alice),
@@ -47,17 +47,19 @@ export async function councilSession(ctx, world, pin) {
   }
   await council.connect('fixture', () => {})
   assert.equal((await council.login(alice.address)).address, owner)
-  async function act(action, id) {
-    preview = await council.preview({ action, id })
-    assert.equal(preview.target, world.peers[7])
+  async function act(action, id, fields = {}) {
+    expectedRole = action === 'deposit' || action === 'confirmBurn' ? 10 : 7
+    expectedValue = action === 'deposit' ? 1_000_000_000_000n : 0n
+    preview = await council.preview({ ...fields, action, id })
+    assert.equal(preview.target, world.peers[expectedRole])
     const result = await council.submit(preview, () => {})
     console.log('Council', action, result)
     const evidence = await council.inclusion(result.block, result.block, result.tx)
     assert.equal(evidence.signer, owner)
     assert.equal(evidence.call, preview.call)
     const current = await council.snapshot()
-    if (result.state !== 'confirmed') console.log('Governance', current.governance)
-    assert.equal(result.state, 'confirmed')
+    assert.equal(result.program, 'accepted')
+    assert.equal(result.state, action === 'scheduleRules' ? 'pending' : 'confirmed')
     return current
   }
   async function decide(action, id) {
@@ -72,5 +74,44 @@ export async function councilSession(ctx, world, pin) {
     assert((await council.motion(done.hash, id)).executed >= ready)
     assert.equal((await council.motion(proposed.hash, id)).executed, 0)
   }
-  return { council, decide }
+  async function verifyTreasury() {
+    const hash = world.world
+    const initial = await council.snapshot()
+    assert.equal(initial.vault.available, '0')
+    const funded = await act('deposit', undefined, { value: '1' })
+    assert.equal(funded.vault.available, '1')
+    const pending = await act('scheduleBurn', undefined, { hash, value: '0.25', delay: 60 })
+    assert.equal(pending.vault.pending, '0.25')
+    const done = await act('confirmBurn', undefined, { hash })
+    assert.equal(done.vault.locked, '0.25')
+    assert.equal(done.vault.available, '0.75')
+    assert.equal(done.vault.burned, '0')
+    assert.equal((await council.burnOrder(done.hash, hash)).status, 2)
+    assert.equal((await council.snapshot(initial.hash)).vault.available, '0')
+  }
+  async function verifyRules() {
+    const current = await council.snapshot()
+    const start = current.gear + world.timing[6] + 10
+    const next = await act('scheduleRules', undefined, {
+      hash: pin.block,
+      rules: {
+        parent: 1,
+        start,
+        prices: ['0.01', '1', '2', '1', '0.0001'],
+        burns: [10000, 5000, 5000, 5000, 10000],
+        windows: [200, 9, 600, 5, 120],
+      },
+    })
+    assert.equal(next.rules.next, start)
+    for (let i = 0; i < 60 && (await council.snapshot()).gear < start; i++) await wait(1500)
+    const active = await council.snapshot()
+    assert.equal(active.rules.version, 2)
+    assert.equal(active.rules.birth, '2')
+    assert.equal(active.rules.window, 9)
+    assert.equal(active.rules.buy, '')
+    assert.equal(active.rules.explore, '')
+    assert.equal((await council.snapshot(current.hash)).rules.birth, '1')
+    console.log('Rule transition observed at', start, active.rules)
+  }
+  return { council, decide, verifyTreasury, verifyRules }
 }

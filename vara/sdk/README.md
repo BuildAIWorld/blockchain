@@ -60,10 +60,22 @@ Local weather reuses Land stock from the last fully validated map page on the sa
 
 For a combined move, a rejected receipt with a positive fare confirms arrival only. With a zero fare it means the entire move was refused. [Order reconciliation](foundationReceipt.ts) checks the latter against the original attachment, empty journey terms and refund recipient. A payer and nonce search checks every ledger for orders and terms before reading the unique matching receipt. Use `gameReceipt` with a specific ledger for outstanding requests.
 
-The [static game adapter](foundationGame.ts) accepts six committed base programs plus Message in an unchartered world, or the complete ten-program deployment. The directory must verify every selected peer first. An absent charter yields no staking or manufacturing actions. Missing committed programs, incomplete charter configurations and a missing Message program fail closed. The combined browser build still requires the complete local Council pin.
+The [static game adapter](foundationGame.ts) accepts six committed base programs plus Message in an unchartered world, or ten chartered programs with an optional eleventh Treasury. The World v4 descriptor always has eleven slots and a verified Timing tuple. The directory must verify every selected peer first. An absent charter yields no staking or manufacturing actions. Missing committed programs, incomplete charter configurations and a missing Message program fail closed. The combined browser build uses the game pin for read-only Council access or the complete chartered pin for signing.
 
 In the [foundation wallet](foundationWallet.ts), `varaWallet.atlas(genesis, address)` exposes only the native balance reader. It checks the DEV chain and first block. Call `availableBalance()` for the exact decimal TVARA available to the selected wallet, including before birth. Call `close()` on account change or dismissal. Country lists, country snapshots, land and passport clients remain unavailable.
 
 ## Survey and purchase APIs
 
 Deployment 28 uses surveyEvidence for the two samples, ordered activity and closed-round inputs. Request only revealed WorldSurface data. Purchase quotes bind the finalized start, revision, path, targets, priority mask, amount and controller. Use the purchase field on the original receipt for arrival, fare, unit price and per-cell reasons. A missing reply after authorization can use resumePurchase with the same nonce and no new deposit. Keep the original wallet and distinguish refund credit from a pending transfer.
+
+## World v4 game snapshots
+
+[Rule reads](foundationRules.ts) pin round terms, birth rules, transfer fee and expiry, travel manifest and survey limits to one finalized frame. The wallet distinguishes `worldVersion: 4` from `deployment: 28`. The SDK verifies the active travel weights, compares the final route with `QuoteRoute` and rechecks the quote before signing. A zero total cannot open a trip or purchase. Existing offers use their original `OfferTerms`.
+
+The settlement ABI exposes scheduling but not a complete rule getter. Only the matching genesis schedule supplies known survey and sale prices and split rates. Unavailable prices yield empty total arrays. Unavailable splits and aggregate locks are undefined. `Settlement.Money` supplies actual locked funds across three ledgers, not proof of a chain burn. [Resident services](foundationServices.ts) compare `Stake.Terms` with the genesis timing and verify the workshop policy on the same frame.
+
+## Council management
+
+[Foundation Council](foundationCouncil.ts) exposes `snapshot`, `observation`, `burnOrder`, `catalog` and `inspect` on verified local DEV. The [catalog](councilExplorer.ts) derives routes from the reviewed selectors and [Rust signatures](councilExplorerAbi.ts). Only immutable public entries accept [typed fields](councilExplorerInputs.ts); integer results preserve full width. Match both declaration files in Council. No wallet capability is available in the seven-role profile.
+
+[Management](councilManagement.ts), [routing](councilFoundationPlan.ts) and [recovery](councilRecovery.ts) produce typed operations only. Recheck authorization, current epoch and transaction terms before signing and submission. [Effects](councilEffects.ts) link program replies to source, signer and message, then compare the target ledger. Rule dispatch stays pending when delivery to all ledgers cannot be proven. Locked tokens and native destruction are separate values.
