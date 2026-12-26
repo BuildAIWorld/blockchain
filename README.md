@@ -125,7 +125,7 @@ Assume players can replace their client and send messages directly. Contracts mu
 
 Read [AGENTS.md](AGENTS.md) before changing a program. Keep local state in `vara/.local` and configuration in the repository's ignored `.env` or explicit environment variables. Never commit keys, recovery phrases, or node databases.
 
-The [lockfile](package-lock.json) pins the bundled Protocol 0.2.0 archive built with TypeScript and `npm pack` from `packages/protocol` at original workspace commit `81632d086cff034dab05a90b2ad9091c44bda26a`. Rebuild and verify the version and integrity from source when updating it. Do not edit the archive by hand.
+The [Vara workspace](vara/package.json) depends on the public npm package [@myaiworld/protocol@0.2.0](https://www.npmjs.com/package/@myaiworld/protocol/v/0.2.0). The [lockfile](package-lock.json) pins the registry URL and integrity hash. Use `npm ci` from this repository root; no bundled archive or sibling checkout is required.
 
 ## License
 

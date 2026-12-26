@@ -10,9 +10,6 @@
     "check:docs": "npm run check:docs -w @myaiworld/vara --",
     "check:foundations": "npm run check:foundations -w @myaiworld/vara"
   },
-  "dependencies": {
-    "@myaiworld/protocol": "file:./myaiworld-protocol-0.2.0.tgz"
-  },
   "devDependencies": {
     "esbuild": "0.28.2",
     "playwright-core": "1.66.1",
