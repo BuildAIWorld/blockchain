@@ -78,7 +78,7 @@ await withProjectNode(async (ctx) => {
   let frame = await game.snapshot()
   const c = frame.centers[0],
     start = c + 1
-  assert.equal(frame.deployment, 28)
+  assert.equal(frame.deployment, 29)
   assert.equal(frame.plots.length, 108)
   await game.send(
     3,

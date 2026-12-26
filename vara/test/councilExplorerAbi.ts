@@ -11,7 +11,7 @@ const aliases: Record<string, string> = {
   Terms: '(u8,u64,u64,u32,u32,u128)', Receipt: '(u8,u8,u32,Vec<u64>,u128,u128,u32)',
 }
 function scale(type: string) {
-  return type.replace(/\s/g, '').replaceAll(',)', ')').replaceAll('[u8;32]', 'H256')
+  return type.replaceAll('rules::RuleRecord', '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))').replace(/\s/g, '').replaceAll(',)', ')').replaceAll('[u8;32]', 'H256')
     .replace(/\b\w+\b/g, name => aliases[name] ?? name)
 }
 export function rustInventory() {

@@ -108,8 +108,8 @@ export async function councilSession(ctx, world, pin) {
     assert.equal(active.rules.version, 2)
     assert.equal(active.rules.birth, '2')
     assert.equal(active.rules.window, 9)
-    assert.equal(active.rules.buy, '')
-    assert.equal(active.rules.explore, '')
+    assert.equal(active.rules.buy, '1')
+    assert.equal(active.rules.explore, '0.01')
     assert.equal((await council.snapshot(current.hash)).rules.birth, '1')
     console.log('Rule transition observed at', start, active.rules)
   }

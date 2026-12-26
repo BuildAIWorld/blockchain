@@ -1,3 +1,4 @@
+import { ruleByVersion } from './foundationRules.js'
 import { recovery, recoveryEffect } from './councilRecovery.js'
 import type { Intent, Preview, Receipt, World } from './councilTypes.js'
 import type { Foundation } from './foundation.js'
@@ -131,9 +132,24 @@ export async function managementEffect(
         (await writerAt(s))?.[2]?.[0] === intent.hash ||
         (action === 'relayWorkshop' && !(await transitionAt(s)) && !evidence.state[4])
       )
-    case 'scheduleRules':
-      // No ABI 28 getter proves all three ledgers accepted the same schedule.
-      return false
+    case 'scheduleRules': {
+      const requested = intent.rules!
+      const rows = await Promise.all(
+        ([3, 4, 5] as const).map((role) => ruleByVersion(s, role, requested.parent + 1)),
+      )
+      const row = rows[0]
+      return (
+        !!row &&
+        rows.every((r) => r?.key === row.key) &&
+        row.proposal === intent.hash &&
+        row.start === requested.start &&
+        row.amounts.every((n, i) => n === parseValue(requested.prices[i]!, true)) &&
+        row.burns.join() === requested.burns.join() &&
+        row.windows.join() === requested.windows.join() &&
+        after.rules.version === row.version &&
+        after.rules.digest === row.digest
+      )
+    }
     default:
       return undefined
   }

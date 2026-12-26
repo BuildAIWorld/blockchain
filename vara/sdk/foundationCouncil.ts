@@ -34,8 +34,8 @@ function sequence(id: number) {
 export function verifyCouncil(reg: Registry, pin: Pin, client: Foundation) {
   const { root } = pin
   valid(
-    pin.deployment === 28 &&
-      pin.abi === 28 &&
+    pin.deployment === 29 &&
+      pin.abi === 29 &&
       pin.network === VARA_LOCAL &&
       root.address === client.registry &&
       root.origin === client.world &&
@@ -326,7 +326,23 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
       initial: 65536,
       population,
       origins: centers.map((id, i) => ({ ...worldPoint(id), residents: origins[i]! })),
+      capabilities: {
+        management: !!client.charter && !!decisions,
+        scheduleRules: !!client.charter && rules.capabilities.governance && !nextRuleBlock,
+        reason: !client.charter
+          ? 'READ_ONLY_WORLD'
+          : !rules.capabilities.governance
+            ? 'WORLD_RULES'
+            : undefined,
+      },
       rules: {
+        digest: rules.digest,
+        burns: rules.capabilities.governance ? rules.ledgers.world?.burns : undefined,
+        windows: rules.capabilities.governance ? rules.ledgers.world?.windows : undefined,
+        actualSpeech:
+          rules.speechCooldown && rules.speechProofTtl
+            ? ([rules.speechCooldown, rules.speechProofTtl] as [number, number])
+            : undefined,
         version: rules.version,
         buy: rules.buy === undefined ? '' : amount(rules.buy),
         birth: amount(rules.birth),
@@ -415,10 +431,12 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
     transfers: async (at: string, end: number) => transfers(reg, pin, (await frame(at)).at, end),
   }
 }
-export async function open(source: Pin): Promise<CouncilClient & Explorer> {
+export async function open(
+  source: import('./councilTypes.js').CouncilPin,
+): Promise<CouncilClient & Explorer> {
   const site = globalThis.location.origin
   if (!['http://127.0.0.1:4178', 'http://127.0.0.1:5178'].includes(site)) throw Error('LOCAL_ONLY')
-  const pin = structuredClone(source)
+  const pin = structuredClone(source) as Pin
   const rehearsal = typeof __councilRehearsal !== 'undefined' && __councilRehearsal
   const reader = await connectReader(
     { network: 'vara', genesis: pin.network },

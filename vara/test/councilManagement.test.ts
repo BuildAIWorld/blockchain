@@ -22,8 +22,8 @@ function fixture() {
   const peers = Array.from({ length: 11 }, (_, i) => key(i + 1))
   const charter = { founder: leader, committee: [key(60), key(61)] }
   const pin = {
-    abi: 28,
-    deployment: 28,
+    abi: 29,
+    deployment: 29,
     codes: peers.slice(),
     root: { charter, origin: key(63) },
   } as Pin
@@ -41,7 +41,8 @@ function fixture() {
         { role: 2, holder: leader, epoch: 3 },
       ],
     },
-    rules: { version: 1, next: null },
+    capabilities: { management: true, scheduleRules: true },
+    rules: { version: 1, next: null, explore:'0.01', buy:'1',birth:'1',transfer:'1',travel:'0.0001',burns:[10000,5000,5000,5000,10000],windows:[200,8,600,5,120] },
     vault: { finance, received: '4', deposited: '4', available: '3' },
   } as World
   const reads: Record<string, unknown> = {

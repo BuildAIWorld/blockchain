@@ -1,6 +1,6 @@
 import type { Explorer } from './councilExplorerTypes.js'
 
-// Public browser contract. Keep Council's independent type-only copy identical.
+// Managed deployments include charter and native control evidence.
 export type Pin = {
   network: string
   block: string
@@ -20,6 +20,13 @@ export type Pin = {
   workshopCode: string
   groups?: string[][]
 }
+export type ReadOnlyPin = Pick<
+  Pin,
+  'network' | 'block' | 'abi' | 'deployment' | 'codes' | 'birth'
+> & {
+  root: Omit<Pin['root'], 'charter'> & { charter?: never }
+}
+export type CouncilPin = Pin | ReadOnlyPin
 export type Point = { x: number; z: number }
 export type Office = {
   role: number
@@ -60,7 +67,13 @@ export type Motion = {
   executed: number
   stale: boolean
 }
-export type Group = { delegate: string; members: string[]; delay: number; proxy: string }
+export type Group = {
+  threshold?: number
+  delegate: string
+  members: string[]
+  delay: number
+  proxy: string
+}
 export type Finance = {
   free: string
   reserved: string
@@ -68,10 +81,11 @@ export type Finance = {
   frozen: string
   groups: Group[]
   policy: boolean
-  announcements: { delegate: string; hash: string; height: number }[]
+  announcements: { ready?: number; delegate: string; hash: string; height: number }[]
   approvals: { group: string; hash: string; signers: string[] }[]
 }
 export type World = {
+  capabilities?: { management: boolean; scheduleRules: boolean; reason?: string }
   hash: string
   native: number
   gear: number
@@ -92,6 +106,10 @@ export type World = {
     travel?: string
     window?: number
     next?: number | null
+    digest?: string
+    burns?: Five<number>
+    windows?: Five<number>
+    actualSpeech?: [number, number]
   }
   vault?: { finance: string; available: string; [key: string]: string }
   funds: Record<
@@ -252,6 +270,26 @@ export type Preview = {
   at: string
   effectiveAfter: number
   authorization: string
+  intent?: Intent
+  details?: {
+    group?: Group
+    workshop?: string
+    spendable?: string
+    evidence?: {
+      to?: string
+      action?: number
+      round?: number
+      digest?: string
+      recipient?: string
+      amount?: string
+      hold?: number
+      bond?: string
+      vault?: World['vault']
+      order?: number[]
+      burnValue?: string
+      rules?: World['rules']
+    }
+  }
 }
 export type Receipt = {
   block: string
@@ -312,5 +350,5 @@ export interface CouncilClient extends Partial<Explorer> {
   submit(preview: Preview, queued: (hash: string) => void): Promise<Receipt>
 }
 export interface CouncilSDK {
-  open(pin: Pin): Promise<CouncilClient>
+  open(pin: CouncilPin): Promise<CouncilClient>
 }

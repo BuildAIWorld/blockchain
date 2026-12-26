@@ -78,16 +78,15 @@ export async function scheduledRules(
       start + windows[2] <= maxBlock,
     'START',
   )
-  // Only the genesis version exposes enough information to reconstruct every field.
-  if (parent === 1) {
-    const defaults = [unit / 100n, unit, unit, unit, unit / 10000n]
-    check(
-      prices.some((n, i) => n !== defaults[i]) ||
-        burns.join() !== '10000,5000,5000,5000,10000' ||
-        windows.join() !== '200,8,600,5,120',
-      'UNCHANGED',
-    )
-  }
+  const current = world.rules
+  check(world.capabilities?.scheduleRules && current.burns && current.windows, 'WORLD_RULES')
+  const existing = [current.explore, current.buy, current.birth, current.transfer, current.travel]
+  check(
+    prices.some((n, i) => n !== parseValue(existing[i]!, true)) ||
+      burns.join() !== current.burns.join() ||
+      windows.join() !== current.windows.join(),
+    'UNCHANGED',
+  )
   return {
     args: s.encode(
       '(H256,u32,u32,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))',

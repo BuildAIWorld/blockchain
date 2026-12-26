@@ -40,7 +40,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
   ])
   const { version } = rules
   const [now, round, deadline, , , pending] = status
-  if (shown) check(shown.version === version)
+  if (shown) check(shown.version === version && shown.digest === rules.digest)
   if ('until' in a) check(valid(a.until) && a.until > now && a.until <= 0xffffffff)
   if ('epoch' in a) {
     const control = (await s.read(
@@ -69,6 +69,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
   }
   switch (a.kind) {
     case 'birth': {
+      check(rules.capabilities.birth)
       if (shown) check(shown.birth === rules.birth && shown.birthBurnBps === rules.birthBurnBps)
       check(
         valid(a.tile) &&
@@ -127,6 +128,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
       check(key.test(a.target) && [7, 8, 9, 10].includes(a.action))
       if (a.action === 8 || a.action === 10) check(a.target === s.owner)
       if (a.action === 7) {
+        check(rules.capabilities.handover)
         if (shown) check(shown.transfer === rules.transfer && shown.ttl === rules.ttl)
       } else {
         const offer = await offerAt(s, token, a.ticket)
@@ -195,7 +197,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
           number,
         ]
         const { speechCooldown, speechProofTtl } = rules
-        check(speechCooldown && speechProofTtl && nextRuleBlock === null)
+        check(speechCooldown && speechProofTtl)
         if (a.previous && now - at < speechCooldown) throw Error('SPEECH_COOLDOWN')
         check(a.id === pos[0] && BigInt(last) === a.previous && a.until - now <= speechProofTtl)
         check(
@@ -220,6 +222,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
           ),
         )
       }
+      check(rules.capabilities.travel)
       if (shown) check(shown.travel === rules.travel && shown.travelBurnBps === rules.travelBurnBps)
       const { start, steps, packed } = encodeRoute(a.path)
       const n = a.kind === 'buy' ? a.ids.length : a.targets.length

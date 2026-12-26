@@ -11,12 +11,12 @@ export async function browserBundles(directory = 'dist') {
   assert(Array.isArray(council) && council.length === (gameOnly ? 0 : 1))
   const pin = gameOnly ? world.game : council[0]
   assert.equal(Boolean(pin.root.charter), !gameOnly)
-  assert.equal(pin.deployment, 28)
+  assert.equal(pin.deployment, 29)
   assert.equal(pin.network, VARA_LOCAL)
   assert.equal(pin.root.address, world.registry)
   assert.equal(pin.root.origin, world.world)
   assert.equal(pin.block, world.first)
-  assert.equal(pin.abi, 28)
+  assert.equal(pin.abi, 29)
   assert(gameOnly ? pin.codes.length === 7 : [10, 11].includes(pin.codes.length))
   assert.deepEqual(
     pin.codes,

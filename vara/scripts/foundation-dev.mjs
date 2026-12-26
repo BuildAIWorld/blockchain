@@ -113,8 +113,8 @@ async function create(ctx, programs, isolated = false) {
   const pin = {
     network: VARA_LOCAL,
     block: first,
-    abi: 28,
-    deployment: 28,
+    abi: 29,
+    deployment: 29,
     root: {
       address: client.registry,
       code: programs.get(0).codeId,

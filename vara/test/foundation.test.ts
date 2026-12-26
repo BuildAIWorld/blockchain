@@ -194,6 +194,9 @@ import { u8aToHex } from '@polkadot/util'
 const unit = 1_000_000_000_000
 function ruleRows(): Record<string, unknown> {
   return {
+    'Settlement.RuleStatus': [[1,0,zero,zero,[1e10,unit,unit,unit,1e8],[10000,5000,5000,5000,10000],[200,8,600,5,120]],null],
+    'Settlement.RuleByVersion': [1,0,zero,zero,[1e10,unit,unit,unit,1e8],[10000,5000,5000,5000,10000],[200,8,600,5,120]],
+    'Conversation.Windows': [5,120],
     'Rounds.RoundTerms': [1, 8, null],
     'Residents.BirthRules': [unit, Array(12).fill(0)],
     'Residents.HandoverFee': unit,
@@ -244,7 +247,8 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   const divergent = await read(snap)
   assert.equal(divergent.burn, undefined)
   assert.equal(divergent.handoverShare, undefined)
-  assert.equal(divergent.protocol.rules.buy, undefined)
+  assert.equal(divergent.protocol.rules.buy, BigInt(unit))
+  assert.equal(divergent.protocol.rules.capabilities.handover, false)
   rows['Rounds.RoundTerms'] = [2, 9, 80]
   rows['Residents.BirthRules'] = [0, Array(12).fill(0)]
   rows['Residents.HandoverFee'] = 3 * unit
@@ -349,8 +353,9 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
   rows['Rounds.RoundTerms'] = [1, 8, 32]
   await assert.rejects(gameQuote(c, snap, trip, rules), /QUOTE_CHANGED/)
   rows['Rounds.RoundTerms'] = [2, 8, null]
+  rows['Settlement.RuleStatus'] = [[2,20,owner,owner,[1e10,unit,unit,unit,200],[10000,5000,5000,5000,10000],[200,8,600,5,120]],null]
   rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 200, '0x0a0f1e321e3250050f']
-  await assert.rejects(gameQuote(c, snap, trip), /QUOTE_CHANGED/)
+  assert.equal((await gameQuote(c, snap, trip)).value, 10_000_000_200n)
   const move = { ...trip, targets: [] }
   await assert.rejects(gameQuote(c, snap, move, rules), /QUOTE_CHANGED/)
   assert.equal((await gameQuote(c, snap, move)).value, 200n)
@@ -358,6 +363,7 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
   rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
   rows['WorldMobility.QuoteRoute'] = [46, 0]
   await assert.rejects(gameQuote(c, snap, { ...move, fare: 0n }), /QUOTE_CHANGED/)
+  rows['Conversation.Windows'] = undefined
   await assert.rejects(gameQuote(c, snap, say), /WORLD_QUOTE/)
 })
 test('pending birth and closed payments are scoped to the exact payer order', async () => {
@@ -564,4 +570,32 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.state, 1)
   assert.equal(result?.purchase, undefined)
   assert.equal(result?.paid, '0')
+})
+
+test('ABI 29: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+  const rows = ruleRows()
+  const initial = rows['Settlement.RuleByVersion'] as unknown[]
+  const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150]]
+  const ledgers: Record<number, unknown> = {3:[next,null],4:[next,null],5:[initial,null]}
+  rows['Rounds.RoundTerms']=[2,8,null]
+  rows['Conversation.Windows']=[7,120]
+  const snap = {
+    owner:zero,encode:()=>'',read:async(role:number,key:string)=> key==='Settlement.RuleStatus'?ledgers[role]:rows[key],
+  } as unknown as Snapshot
+  const partial = (await rulesAt(snap)).rules
+  assert.equal(partial.explore,0n)
+  assert.equal(partial.buy,undefined)
+  assert.equal(partial.capabilities.travel,true)
+  assert.equal(partial.birthBurnBps,0)
+  assert.equal(partial.speechCooldown,7)
+  ledgers[5]=[next,null]
+  assert.equal((await rulesAt(snap)).rules.buyBurnBps,10000)
+  rows['Residents.OfferTerms']=[4,1,unit]
+  assert.equal((await offerAt(snap,2,4n)).share,'0.5')
+  rows['Settlement.RuleByVersion']=null
+  assert.equal((await offerAt(snap,2,4n)).share,undefined)
+  ledgers[4]=null
+  const unavailable=(await rulesAt(snap)).rules
+  assert.equal(unavailable.capabilities.travel,false)
+  assert.equal(unavailable.capabilities.say,true)
 })

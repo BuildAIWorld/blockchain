@@ -15,6 +15,62 @@ function price(raw: Price) {
   return n
 }
 
+type Five<T> = [T, T, T, T, T]
+type RecordData = [number, number, string, string, Five<Price>, Five<number>, Five<number>]
+const recordType =
+  '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))'
+const positive = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 0xffffffff
+function decode(data: unknown) {
+  if (!Array.isArray(data) || data.length !== 7) return
+  const [version, start, proposal, digest, prices, burns, windows] = data as RecordData
+  if (
+    !positive(version) ||
+    !(start === 0 || positive(start)) ||
+    ![proposal, digest].every(
+      (x) => /^0x[0-9a-f]{64}$/.test(x) && (BigInt(x) === 0n) === (version === 1),
+    ) ||
+    (version === 1) !== (start === 0) ||
+    ![prices, burns, windows].every((a) => Array.isArray(a) && a.length === 5) ||
+    !burns.every((n) => Number.isInteger(n) && n >= 0 && n <= 10000) ||
+    !windows.every(positive)
+  )
+    return
+  const amounts = prices.map(price) as Five<bigint>
+  if (amounts[4] % 10n) return
+  const key = JSON.stringify([
+    version,
+    start,
+    proposal,
+    digest,
+    amounts.map(String),
+    burns,
+    windows,
+  ])
+  return { version, start, proposal, digest, amounts, burns, windows, key }
+}
+export async function ruleByVersion(s: Snapshot, role: 3 | 4 | 5, version: number) {
+  if (!positive(version)) return
+  const data = decode(
+    await s.read(
+      role,
+      'Settlement.RuleByVersion',
+      'Option<' + recordType + '>',
+      s.encode('u32', version),
+    ),
+  )
+  return data?.version === version ? data : undefined
+}
+async function active(s: Snapshot, role: 3 | 4 | 5) {
+  const [raw, next] = (await s.read(
+    role,
+    'Settlement.RuleStatus',
+    '(' + recordType + ',Option<u32>)',
+  )) as [unknown, number | null]
+  const data = decode(raw)
+  if (!data || (next !== null && (!positive(next) || next <= data.start))) return
+  return { ...data, next }
+}
+
 export function burnAmount(value: bigint, bps?: number) {
   return bps === undefined ? undefined : amount((value * BigInt(bps)) / 10_000n)
 }
@@ -29,10 +85,11 @@ export async function offerAt(s: Snapshot, serial: number, ticket: bigint) {
   if (!row || BigInt(row[0]) !== ticket || !Number.isSafeInteger(row[1]) || row[1] < 1)
     throw Error('WORLD_QUOTE_CHANGED')
   const escrow = price(row[2])
+  const original = await ruleByVersion(s, 3, row[1]).catch(() => undefined)
   return {
     version: row[1],
     escrow,
-    share: burnAmount(escrow, row[1] === 1 && escrow === unit ? 5000 : undefined),
+    share: burnAmount(escrow, original?.amounts[3] === escrow ? original.burns[3] : undefined),
   }
 }
 
@@ -85,31 +142,56 @@ export async function rulesAt(s: Snapshot) {
     travel % 10n !== 0n
   )
     throw Error('WORLD_RULES')
-  // Settlement exports ScheduleRules, not a ledger getter. Only the pinned
-  // genesis schedule has known splits, survey and sale prices and windows.
-  const initial =
-    version === 1 &&
-    window === 8 &&
-    ttl === 600 &&
-    birth === unit &&
-    transfer === unit &&
-    travel === 100_000_000n
+  const [resident, world, land, speech] = await Promise.all([
+    active(s, 3).catch(() => undefined),
+    active(s, 4).catch(() => undefined),
+    active(s, 5).catch(() => undefined),
+    s.read(6, 'Conversation.Windows', '(u32,u32)').catch(() => undefined) as Promise<
+      [number, number] | undefined
+    >,
+  ])
+  const round =
+    world?.version === version && world.windows[1] === window && world.next === nextRuleBlock
+      ? world
+      : undefined
+  const local =
+    resident?.version === version && (!world || world.key === resident.key) ? resident : undefined
+  const canBirth = local?.amounts[2] === birth
+  const canTransfer = local?.amounts[3] === transfer && local.windows[2] === ttl
+  const movement = round && round.amounts[4] === travel ? round : undefined
+  const sale =
+    movement && movement.key === land?.key && movement.next === land.next ? movement : undefined
+  const talking = speech?.length === 2 && speech.every(positive) ? speech : undefined
   const rules = {
     version,
-    explore: initial ? unit / 100n : undefined,
-    buy: initial ? unit : undefined,
+    digest: round?.digest,
+    start: round?.start,
+    explore: movement?.amounts[0],
+    buy: sale?.amounts[1],
     birth,
     transfer,
     travel,
-    exploreBurnBps: initial ? 10000 : undefined,
-    buyBurnBps: initial ? 5000 : undefined,
-    birthBurnBps: initial ? 5000 : undefined,
-    transferBurnBps: initial ? 5000 : undefined,
-    travelBurnBps: initial ? 10000 : undefined,
-    priority: initial ? 200 : undefined,
-    speechCooldown: initial && nextRuleBlock === null ? 5 : undefined,
-    speechProofTtl: initial && nextRuleBlock === null ? 120 : undefined,
+    exploreBurnBps: movement?.burns[0],
+    buyBurnBps: sale?.burns[1],
+    birthBurnBps: canBirth ? local.burns[2] : undefined,
+    transferBurnBps: canTransfer ? local.burns[3] : undefined,
+    travelBurnBps: movement?.burns[4],
+    priority: sale?.windows[0],
+    speechCooldown: talking?.[0],
+    speechProofTtl: talking?.[1],
+    capabilities: {
+      birth: canBirth,
+      handover: canTransfer,
+      travel: !!movement,
+      explore: !!movement,
+      buy: !!sale,
+      say: !!talking,
+      governance:
+        canBirth && canTransfer && !!sale && local?.key === sale.key && local.next === sale.next,
+    },
+    ledgers: { resident, world, land },
     window,
+    stepLimit: steps,
     batch: 4,
     players,
     ttl,

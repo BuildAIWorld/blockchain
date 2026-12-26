@@ -315,7 +315,7 @@ export async function buildPlan(
   intent: Intent,
   contractPlan: typeof gearPlan,
 ) {
-  if (pin.abi === 28) requireThat(s.governance && pin.deployment === 28, 'GOVERNANCE')
+  if (pin.abi === 29) requireThat(s.governance && pin.deployment === 29, 'GOVERNANCE')
   const native = ['pay', 'rotate', 'vetoGroup', 'removeVeto', 'reject', 'withdraw'].includes(
     intent.action,
   )
@@ -333,6 +333,8 @@ export async function buildPlan(
     action: intent.action,
     call: tx.method.hash.toHex(),
     params: JSON.stringify(intent),
+    intent: structuredClone(intent),
+    details: JSON.parse(terms.authorization),
     fee: amount(info.partialFee.toBigInt()),
     validBefore: s.native + 16,
     at: s.hash,

@@ -323,7 +323,7 @@ export function councilSession(
       const { preview } = await plan(reg, pin, await reader.snapshot(), account(address), intent)
       await check(ticket, address)
       pending = { intent, preview }
-      return { ...preview }
+      return structuredClone(preview)
     },
     async submit(input, queued) {
       const ticket = revision,

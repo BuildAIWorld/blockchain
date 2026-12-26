@@ -63,8 +63,10 @@ The lazy-page fixture covers relocation to logical page numbers, read-only acces
 
 The World v4 cases in [foundation.test.ts](foundation.test.ts) check descriptor timing, optional treasury, travel manifest, survey limits, repricing and receipt evidence. [services.test.ts](services.test.ts) checks non-default stake terms and invalidated quotes. Run `node --import tsx --test test/foundation.test.ts test/services.test.ts` from `vara/`.
 
-## Council ABI 28
+## Council ABI 29
 
 Run `node --import tsx --test test/council*.test.ts` in `vara/`. [Explorer coverage](councilExplorer.test.ts) compares generated headers with [the Rust signature reader](councilExplorerAbi.ts), checks typed queries and disallows direct callback signing. [Management tests](councilManagement.test.ts) exercise rule changes, treasury, stake, voting, authorization, reply binding and recovery. [Session tests](council.test.ts) include read-only worlds and pin mismatches. See the [isolated check](../scripts/README.md#council-management-rehearsal) for on-chain verification.
 
 [Contract metadata tests](foundation-abi.test.mjs) reject altered code IDs, lengths, method selectors, missing methods and incorrect service ordering without requiring a running node.
+
+[Public SDK tests](publicSdk.test.ts) exercise capability expiry, role names and unsupported actions. Run npm test at the chain repository root, then follow the [package checks](../scripts/README.md#public-sdk).

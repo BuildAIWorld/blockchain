@@ -259,7 +259,15 @@ export function mapReader(client: Foundation) {
     return {
       at: s.at,
       program: client.registry,
-      deployment: 28,
+      deployment: 29,
+      capabilities: {
+        ...rules.capabilities,
+        climate: true,
+        neighbors: true,
+        roundStatus: true,
+        purchaseReceipt: true,
+        reason: rules.capabilities.governance ? undefined : 'WORLD_RULES',
+      },
       worldVersion: 4,
       schema: protocol.schema,
       protocol,
@@ -312,6 +320,6 @@ export function mapReader(client: Foundation) {
       birthShare: burnAmount(rules.birth, rules.birthBurnBps),
       handoverFee: amount(outgoing?.escrow ?? rules.transfer),
       handoverShare: outgoing ? outgoing.share : burnAmount(rules.transfer, rules.transferBurnBps),
-    } satisfies GenesisSnapshot
+    } satisfies GenesisSnapshot & { capabilities: Record<string, boolean | string | undefined> }
   }
 }

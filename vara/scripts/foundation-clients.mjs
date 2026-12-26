@@ -11,8 +11,14 @@ import { openFoundation, selector } from '../dist/foundation.js'
 import { measureReads } from './foundation-reads.mjs'
 import { verifyLogin } from './council-chrome.mjs'
 
-const world = JSON.parse(readFileSync('dist/foundation.world.json'))
-const pins = JSON.parse(readFileSync('dist/foundation.council.json'))
+import { validateDeployment } from '../dist/publicDeployment.js'
+
+const input = process.env.MAW_GAME_PIN
+const released = input && validateDeployment(JSON.parse(readFileSync(input)), 'game')
+const world = released
+  ? { ...released.world, game: released.pin }
+  : JSON.parse(readFileSync('dist/foundation.world.json'))
+const pins = released ? [] : JSON.parse(readFileSync('dist/foundation.council.json'))
 const gameOnly = Object.hasOwn(world, 'game')
 assert.equal(pins.length, gameOnly ? 0 : 1)
 const pin = gameOnly ? world.game : pins[0]
@@ -110,7 +116,7 @@ try {
   await page.locator('.world-clock').waitFor()
   await page.locator('.atlas-tools button').first().click()
   const stats = await page.locator('.wild-stats').innerText()
-  assert.match(stats, /DEV v28 · schema/)
+  assert(stats.includes('DEV v' + pin.deployment + ' · schema'))
   console.log('Web', stats)
   const frames = [...webBlocks]
   assert(frames.length > 0)

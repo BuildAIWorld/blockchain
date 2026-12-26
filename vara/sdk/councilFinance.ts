@@ -73,7 +73,13 @@ export async function finance(view: View, pin: Pin): Promise<Finance> {
     const members =
       pin.groups?.find((list) => multi(list) === delegate)?.map(account) ??
       (delegate === creator && pin.deployment === 23 ? [creator] : [])
-    return { delegate, members, proxy: String(row.proxyType), delay: Number(row.delay) }
+    return {
+      delegate,
+      members,
+      threshold: members.length === 3 ? 2 : members.length === 1 ? 1 : undefined,
+      proxy: String(row.proxyType),
+      delay: Number(row.delay),
+    }
   })
   const financial = groups.filter((g) => g.proxy === 'Any' && g.delay === 30)
   const veto = groups.filter((g) => g.proxy === 'CancelProxy' && g.delay === 0)
@@ -99,7 +105,12 @@ export async function finance(view: View, pin: Pin): Promise<Finance> {
     announcements: history.flatMap(({ delegate, notices }) =>
       notices
         .filter((n) => n.real.toHex() === pure)
-        .map((n) => ({ delegate, hash: n.callHash.toHex(), height: Number(n.height) })),
+        .map((n) => ({
+          delegate,
+          hash: n.callHash.toHex(),
+          height: Number(n.height),
+          ready: Number(n.height) + groups.find((g) => g.delegate === delegate)!.delay,
+        })),
     ),
     approvals: history.flatMap((r) => r.approvals),
   }

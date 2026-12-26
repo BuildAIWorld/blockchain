@@ -28,7 +28,25 @@ export function inputs(signature: string): ExplorerField[] {
       name && type && /^(?:u8|u32|i32|u64|u128|H256|Option<u32>|bool|plots|route)$/.test(type),
       part,
     )
-    return { name, type: type as ExplorerField['type'] }
+    const input =
+      type === 'bool'
+        ? 'boolean'
+        : type === 'H256'
+          ? 'account'
+          : type === 'plots' || type === 'route'
+            ? type
+            : name === 'role'
+              ? 'office'
+              : 'integer'
+    return {
+      name,
+      type: type as ExplorerField['type'],
+      input,
+      optional: type === 'Option<u32>',
+      initial: ['before', 'after', 'start'].includes(name) ? '0' : '',
+      maxLength: type === 'plots' ? 4096 : type === 'route' ? 256 : type === 'H256' ? 66 : 40,
+      numeric: type.startsWith('u') || type === 'Option<u32>',
+    } satisfies ExplorerField
   })
 }
 

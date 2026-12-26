@@ -88,8 +88,8 @@ export async function foundationTerms(
       client.peers.length === 11 &&
       [10, 11].includes(pin.codes.length) &&
       client.peers.every((p, i) => (i < pin.codes.length ? !!p && p !== zero : p === zero)) &&
-      pin.abi === 28 &&
-      pin.deployment === 28,
+      pin.abi === 29 &&
+      pin.deployment === 29,
     'WORLD_BINDING',
   )
   if (recovery(intent)) return recoveryTerms(client, s, w.gear, intent)

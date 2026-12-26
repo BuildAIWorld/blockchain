@@ -1,3 +1,4 @@
+import { columns } from './councilColumns.js'
 import { getTypeDef } from '@polkadot/types/create'
 import type { Foundation, Role } from './foundation.js'
 import type { Action } from './councilTypes.js'
@@ -132,6 +133,27 @@ export function explorer(client: Foundation): Explorer {
         signature,
         fields: Object.freeze(fields),
         output: output || null,
+        columns: columns[method],
+        list: output.startsWith('Vec<'),
+        wideAmounts: output.includes('u128'),
+        preferred:
+          [
+            'Directory.Descriptor',
+            'Offices.Current',
+            'Governance.Latest',
+            'Vault.Summary',
+            'Residents.Census',
+            'Conversation.Messages',
+          ][sectionFor(method, role)] === method,
+        hint:
+          method === 'WorldClimate.ProjectCover'
+            ? 'projection'
+            : method === 'Conversation.Messages'
+              ? 'conversation'
+              : undefined,
+        domain: ['world', 'offices', 'governance', 'finance', 'land', 'messages'][
+          sectionFor(method, role)
+        ],
       } satisfies ExplorerMethod)
     })
   })
