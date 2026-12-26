@@ -12,7 +12,7 @@ Source-level modules included by the ten active foundation programs via `#[path 
 | [permits.rs](permits.rs) | Scoped permit helpers shared by Resident and World protocol tests |
 | [action.rs](action.rs) | One-use signed request lifecycle, `inflight` guard, and timeout `Recovery` |
 | [funds.rs](funds.rs) | Per-ledger payment accounting, revenue splitting, and idempotent refunds (`Settlement`) |
-| [rules.rs](rules.rs) | Versioned fee and window schedules |
+| [rules.rs](rules.rs) | Append-only fee and window schedules. Settlement.RuleStatus reads active terms and the next height. RuleByVersion reads a specific version, including pending terms, or None. Records retain the proposal, digest, prices, burn basis points and block windows. |
 | [lifecycle.rs](lifecycle.rs) | Program pause, drain, and stop-condition checks |
 | [store.rs](store.rs) / [log.rs](log.rs) | Paged key-indexed storage and append-only record logs |
 | [coordinates.rs](coordinates.rs) | Canonical plot numbering and coordinate conversions |

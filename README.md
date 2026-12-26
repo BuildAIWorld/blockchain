@@ -23,7 +23,7 @@ This compiles the SDK and runs the [offline tests](vara/test/README.md). For add
 | --- | --- | --- |
 | SDK compilation | `npm run build` | Locked Node.js dependencies |
 | Interface snapshots | `npm run check:docs` | A local sibling `docs` checkout. For a custom location, append `-- /absolute/path/to/docs/development/blockchain/vara`. |
-| Rust and Wasm | `npm run check:foundations` | [Vara toolchain](vara/README.md#build-and-interface-checks) and Cargo dependencies. Checks ten program artifacts and generated headers. |
+| Rust and Wasm | `npm run check:foundations` | [Vara toolchain](vara/README.md#build-and-interface-checks) and Cargo dependencies. Checks eleven program artifacts and generated headers. |
 
 ## Repository map
 
@@ -135,4 +135,4 @@ The [Vara workspace](vara/package.json) depends on the public npm package [@myai
 
 ## Local ten-program build
 
-The [Vara DEV client build](vara/README.md#local-foundation-clients) uses a fresh local commitment and its own public pins. It does not migrate balances or select historic addresses. Run `npm run check:foundations` to verify the ten optimized artifacts and generated interfaces.
+The [Vara DEV client build](vara/README.md#local-foundation-clients) uses a fresh local commitment and its own public pins. It does not migrate balances or select historic addresses. Run `npm run check:foundations` to verify the eleven optimized artifacts and generated interfaces.

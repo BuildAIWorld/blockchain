@@ -22,8 +22,8 @@ const DECISION: Header = 0x474d011061671a72810b729400000000u128.to_be_bytes();
 const PLAN: Header = 0x474d011061671a72810b729402000000u128.to_be_bytes();
 const SCHEDULE_BURN: Header = 0x474d0110c4fc9bd6c38af7bc05000000u128.to_be_bytes();
 const CANCEL_BURN: Header = 0x474d0110c4fc9bd6c38af7bc01000000u128.to_be_bytes();
-const SCHEDULE_RULES: Header = 0x474d0110a0c61246a5228ccd05000000u128.to_be_bytes();
-const SET_WINDOWS: Header = 0x474d011087d02a0ae11fbe3e04000000u128.to_be_bytes();
+const SCHEDULE_RULES: Header = 0x474d011056027076b66de82707000000u128.to_be_bytes();
+const SET_WINDOWS: Header = 0x474d0110381eab30643fa67704000000u128.to_be_bytes();
 
 async fn lookup<T: Decode>(target: ActorId, header: Header, arg: impl Encode) -> Option<T> {
     calls::ask(target, header, 2, arg).await?

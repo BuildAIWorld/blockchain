@@ -49,7 +49,19 @@ pub struct Version {
     pub speech_cooldown: u32,
     pub speech_proof_ttl: u32,
 }
+pub type RuleRecord = (u32, u32, Hash, Hash, Prices, Burns, Windows);
 impl Version {
+    pub fn record(self) -> RuleRecord {
+        (
+            self.id,
+            self.start,
+            self.proposal,
+            self.digest,
+            self.prices(),
+            self.burns(),
+            self.windows(),
+        )
+    }
     pub fn prices(self) -> Prices {
         (
             self.explore,
@@ -207,5 +219,50 @@ impl State {
             speech_proof_ttl,
         });
         true
+    }
+}
+
+#[cfg(test)]
+mod query_tests {
+    use super::*;
+
+    #[test]
+    fn records_preserve_scheduled_and_original_terms() {
+        let mut ledger = Ledger::default();
+        let initial = ledger.at(0);
+        let next = Version {
+            id: initial.id + 1,
+            start: 500,
+            proposal: [1; 32],
+            digest: [2; 32],
+            explore: 0,
+            travel: 200_000_000,
+            buy_burn_bps: 0,
+            birth_burn_bps: 10_000,
+            speech_cooldown: 9,
+            speech_proof_ttl: 150,
+            ..initial
+        };
+        ledger.0.push(next);
+        assert!(ledger.get(0).is_none());
+        assert!(ledger.get(next.id + 1).is_none());
+        assert_eq!(ledger.pending(499), Some(500));
+        assert_eq!(ledger.at(499).record(), initial.record());
+        let record = ledger.get(next.id).unwrap().record();
+        assert_eq!(
+            (record.0, record.1, record.2, record.3),
+            (next.id, 500, [1; 32], [2; 32])
+        );
+        assert_eq!(
+            record.4,
+            (0, PRICE, initial.birth, initial.transfer, 200_000_000)
+        );
+        assert_eq!((record.5.1, record.5.2), (0, 10_000));
+        assert_eq!((record.6.3, record.6.4), (9, 150));
+        for now in [500, 501] {
+            assert_eq!(ledger.pending(now), None);
+            assert_eq!(ledger.at(now).record(), record);
+        }
+        assert_eq!(ledger.get(initial.id).unwrap().record(), initial.record());
     }
 }

@@ -59,3 +59,7 @@ With the offline Rust toolchain and Gear installed, run `npm run foundation:dev`
 The [browser verification](scripts/README.md#foundation-clients) checks Web and checks chartered Council actions separately. Current game-only worlds can be inspected without signing in Council. Neither public deployment nor historical state import is supported.
 
 Deployment and ABI 28 use the seven game roles, surface 4 and schema 1. Generate the browser distribution against the same fresh installation. The [survey and purchase checks](scripts/README.md#survey-and-purchase-checks) use an isolated world for signed workloads.
+
+## Independent contract verification
+
+Run `npm run check:foundations` to compare the eleven programs to the reviewed contract baseline. See [deployment verification](scripts/README.md#contract-release) for isolated local checks. The contract revision and the browser SDK may differ until the SDK has been released.

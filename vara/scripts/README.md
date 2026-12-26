@@ -123,7 +123,7 @@ The foundation build also compiles Resident, World movement and Message, validat
 
 [foundation-deploy.mjs](foundation-deploy.mjs) preflights all selected constructors, checks the network, validates acknowledgments and reconciles 108 starting parcels. [foundation-game.mjs](foundation-game.mjs) exercises the seven game programs on a temporary Development node. Run from vara after the SDK build. The pre-split ABI tests use the local Git object 6852d7b as an immutable comparison input. Only that historical checkout supports the five-program and social reference build commands.
 
-[foundation-abi.mjs](foundation-abi.mjs) locks optimized binaries and generated Sails headers to the SDK. Run `npm run check:foundations` to compare all ten. The earlier five-program reference requires the archived revision.
+[foundation-abi.mjs](foundation-abi.mjs) checks eleven optimized binaries, service order and Sails headers against [the reviewed contract manifest](foundation-contracts.json). Run `npm run check:foundations` to compare. To review a change, run `node scripts/foundation-abi.mjs --candidate` and inspect stdout separately. Neither command rewrites the baseline or SDK. The earlier five-program reference requires the archived revision.
 
 Run `node scripts/foundation-council.mjs` after the SDK build for a disposable ten-program charter, notice, decision delivery, duplicate manufacturing and revocation. [Succession checks](foundation-succession.mjs) exercise resident voting, the finite production book and withdrawal after maturity. The test waits for actual Gear blocks. It never writes a default deployment.
 
@@ -258,3 +258,11 @@ Use [fault recovery](#fault-recovery) for a separate interrupted order. Run `npm
 Run `npm run council:sandbox` in `vara/`. [The launcher](council-sandbox.mjs) rebuilds all programs offline, verifies metadata, starts a temporary Development node on loopback 19946 and sets up a charter and project proxy. It prints the command for the sibling Council checkout. The temporary SDK and pin are separate from `dist/` and expire with the process. Use only local DEV accounts. The shared node on 9944 is not touched.
 
 `npm run council:sandbox -- --check` uses only disposable identities, reads every public query and exercises [treasury, proposal and rule transitions](foundation-session.mjs), then exits. Allow several minutes for deployment and notice periods. A successful dispatch does not prove delivery to every program.
+
+## Contract release
+
+After `npm run build` for the existing network helpers and `npm run check:foundations`, use [contract-release.mjs](contract-release.mjs) from vara with argument `game` on an empty isolated local DEV node at 19945 or `council` at 19946. Both modes sign with local development accounts, create a pure proxy and deploy programs. Council also schedules a real rule transition on that isolated chain. Use separate disposable stores and never use either command on a shared node.
+
+The script checks the Wasm files against the contract manifest, reads three Settlement ledgers and Message windows at finalized hashes, and writes a public deployment journal under .local keyed by block one. It refuses to redeploy with an existing journal. Inspect incomplete journals and chain state before recovery. Only a verified journal is suitable for SDK checks.
+
+Once both isolated nodes have verified journals, run `node scripts/contract-evidence.mjs` to reconcile each upload transaction, code ID, instrumented size and finalized block. The JSON report contains public DEV identifiers only. The older `foundation-dev.mjs` browser workflow checks that the compiled SDK matches the contract manifest before creating a world.

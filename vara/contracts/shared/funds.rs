@@ -267,6 +267,21 @@ impl Settlement<'_> {
                 })
     }
     #[export]
+    pub fn rule_status(&self) -> (rules::RuleRecord, Option<u32>) {
+        let s = self.0.state.borrow();
+        let now = exec::block_height();
+        (s.rules.at(now).record(), s.rules.pending(now))
+    }
+    #[export]
+    pub fn rule_by_version(&self, id: u32) -> Option<rules::RuleRecord> {
+        self.0
+            .state
+            .borrow()
+            .rules
+            .get(id)
+            .map(rules::Version::record)
+    }
+    #[export]
     pub fn schedule_rules(
         &mut self,
         proposal: [u8; 32],

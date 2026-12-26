@@ -66,3 +66,5 @@ The World v4 cases in [foundation.test.ts](foundation.test.ts) check descriptor 
 ## Council ABI 28
 
 Run `node --import tsx --test test/council*.test.ts` in `vara/`. [Explorer coverage](councilExplorer.test.ts) compares generated headers with [the Rust signature reader](councilExplorerAbi.ts), checks typed queries and disallows direct callback signing. [Management tests](councilManagement.test.ts) exercise rule changes, treasury, stake, voting, authorization, reply binding and recovery. [Session tests](council.test.ts) include read-only worlds and pin mismatches. See the [isolated check](../scripts/README.md#council-management-rehearsal) for on-chain verification.
+
+[Contract metadata tests](foundation-abi.test.mjs) reject altered code IDs, lengths, method selectors, missing methods and incorrect service ordering without requiring a running node.

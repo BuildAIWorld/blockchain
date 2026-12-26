@@ -12,10 +12,18 @@ import { onDev } from './chain.mjs'
 import { buildPrograms } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy, gamePrograms } from './foundation-deploy.mjs'
+import reviewed from './foundation-contracts.json' with { type: 'json' }
+import { deployedCode } from '../dist/foundationHeaders.js'
 import { gameClient } from '../dist/foundationGame.js'
 import { setup, verify, save, members } from './project-control.mjs'
 
 async function create(ctx, programs, isolated = false) {
+  // This older browser workflow calls the SDK immediately after deployment.
+  assert.equal(
+    JSON.stringify(deployedCode),
+    JSON.stringify(reviewed),
+    'Update the SDK before deploying browser clients',
+  )
   const { api, alice, operator, solara, ws } = ctx
   const id = (p) => u8aToHex(p.publicKey)
   const owner = id(alice)

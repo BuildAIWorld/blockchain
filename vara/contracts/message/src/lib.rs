@@ -123,6 +123,11 @@ impl Conversation<'_> {
         self.0.history.borrow().rate(serial)
     }
     #[export]
+    pub fn windows(&self) -> (u32, u32) {
+        let h = self.0.history.borrow();
+        (h.cooldown, h.proof_ttl)
+    }
+    #[export]
     pub fn set_windows(&mut self, cooldown: u32, proof_ttl: u32) -> bool {
         assert_eq!(msg::value(), 0);
         let m = &self.0.binding.manifest;

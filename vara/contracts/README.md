@@ -7,7 +7,7 @@ The active Vara implementation consists of **eleven independent foundation progr
 - **Default static game (7 programs)**: `WorldRegistry`, `Environment`, `Catalog`, `Resident`, `World`, `Land`, and `Message`.
 - **Optional governance, treasury, and business extensions (+4 programs)**: `Governance`, `VotingBond`, `Workshop`, and `Treasury`.
 
-Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build all eleven optimized Wasm artifacts, and verify [SDK headers and code IDs](../sdk/foundationHeaders.ts).
+Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build all eleven optimized Wasm artifacts, and verify [contract headers and code IDs](../scripts/foundation-contracts.json).
 
 ## Active foundation programs (slots 0–10)
 
