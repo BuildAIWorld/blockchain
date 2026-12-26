@@ -1,7 +1,7 @@
 // The original payment stays with Land through both authorization and travel.
 // A missing reply is never interpreted as a failed journey.
 use crate::*;
-const VISIT: [u8; 16] = 0x474d01108a8d2d47931ab26206000000u128.to_be_bytes();
+const VISIT: [u8; 16] = 0x474d0110799c19dd6ae9346b06000000u128.to_be_bytes();
 type Ride = ((u64, u64), (u16, Vec<u8>), u128);
 type Decision = (bool, u64, u64, u32);
 pub struct Purchase {
@@ -32,6 +32,7 @@ impl Land {
                 (p.epoch, t.0, 1u16, 1u8, t.1),
                 t.4.clone(),
                 p.ride.2,
+                t.5,
             )
         };
         let Some(out) =

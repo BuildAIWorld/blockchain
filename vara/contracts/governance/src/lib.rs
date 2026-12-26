@@ -2,6 +2,8 @@
 #[path = "../../shared/calls.rs"]
 mod calls;
 mod charter;
+#[path = "../../shared/limits.rs"]
+mod limits;
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
 use blake2::{Blake2b, Digest, digest::typenum::U32};

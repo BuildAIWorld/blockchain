@@ -9,3 +9,5 @@ Reserves a subject and applies only authenticated decisions from the designated 
 [Stock delivery](delivery_stock.rs) forwards up to 32 revealed cells to Land. Anyone can replay immutable rows. A successful send is not a delivery receipt. Check the destination digest and aggregate balances.
 
 [Visit](visit.rs) accepts a signed-order reference from Land through WorldMobility. It validates the exact position revision, known steps, target coverage, end and fare. A repeated message returns the stored decision, including refusals. The only zero-step purchase is the current parcel.
+
+[Capacity](capacity.rs) stores the versioned limits. `WorldExploration.Usage` returns the hard bounds, active, scheduled and round records, then accepted participant and entry counts. `Version` looks up the original schedule. Only the bound governance program can call `UpdateLimits` successfully. A round locks its limits at first registration and delivers at most two 32-row batches. Run `cargo test --locked --lib` in World.

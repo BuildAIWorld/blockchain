@@ -102,9 +102,8 @@ impl Operations<'_> {
         if scope != (0, 1)
             || value == 0
             || ids.is_empty()
-            || ids.len() > MAX_BATCH
+            || !valid_purchase(ids.len(), mask)
             || ids.iter().enumerate().any(|(i, v)| ids[..i].contains(v))
-            || mask >> ids.len() != 0
             || ride.1.1.len() > 64
         {
             return CommandReply::new(false).with_value(value);
@@ -199,4 +198,18 @@ impl Operations<'_> {
         )
         .await
     }
+}
+
+fn valid_purchase(count: usize, mask: u8) -> bool {
+    (1..=MAX_PURCHASE).contains(&count) && (u16::from(mask) >> count) == 0
+}
+
+#[test]
+fn all_eight_priority_bits_are_usable_only_for_full_orders() {
+    for bits in 0..=u8::MAX {
+        assert!(valid_purchase(8, bits));
+        assert_eq!(valid_purchase(7, bits), bits < 128);
+    }
+    assert!(!valid_purchase(0, 0));
+    assert!(!valid_purchase(9, 0));
 }

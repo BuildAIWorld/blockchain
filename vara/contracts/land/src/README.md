@@ -7,3 +7,5 @@
 [Parent guide](../README.md)
 
 [Purchase](purchase.rs) holds one advance while World validates the signed journey. Settle each target against the current sale terms. Keep the fare for a valid trip even if every target has sold. A lost reply leaves a pending receipt. ResumePurchase reuses the order without a second payment. Only an unresolved authorization can use the pre-visit expiry path. Run the parent library tests for partial awards, expired quotes and duplicate completion.
+
+A purchase uses one priority bit per target, including bit 7 for the eighth. Land supplies the original request height to World on every visit and retry. The separate four-cell limit for harvesting and preparation is unchanged.

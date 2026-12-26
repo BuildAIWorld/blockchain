@@ -252,7 +252,9 @@ The standalone launcher and application pin generator have been retired. Use the
 
 ## Contract release
 
-[Release verification](contract-release.mjs) retains historical artifact and transition checks. Its old deployment command is disabled. Use the existing ABI 29 release evidence. [Contract evidence](contract-evidence.mjs) can read the seven uploads from the shared node while archival state is available. A missing block is not a reason to redeploy. Do not create or reset a node to run an SDK build.
+For ABI 30 use the existing shared 9944 DEV only. Run `npm run check:foundations` after comparing candidate bytecode, routes and service order. With explicit deployment authorization, `node scripts/contract-release.mjs --deploy-abi30` checks [the previous DEV](game-dev-v29.json) and creates or resumes the [eleven-program release](contract-release.mjs). The local control and release journals bind the first block, salt and code. It checks all programs, limits, and two G1 activations. Leave the journals in .local. Never start or reset a node for a release.
+
+[Contract evidence](contract-evidence.mjs) reads finalized uploads and limit transitions without signing. Run `node scripts/contract-evidence.mjs` during archive availability. With workload authorization run `node scripts/capacity-check.mjs STEP` for `birth`, `survey`, `conflict`, `purchase`, `report` in order. [The workload](capacity-check.mjs) signs with public development accounts in the verified ABI 30 world. It checks receipts, stock, replay, fares, refunds and block costs. A missing historical block requires investigation. Do not replay transactions to recover evidence.
 
 ## Public SDK
 

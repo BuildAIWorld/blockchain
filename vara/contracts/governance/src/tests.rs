@@ -211,3 +211,125 @@ fn stage_is_never_time_driven_and_control_versions_are_not_votes() {
     assert!(replacement.sign(&p, a(1), TECH, 74));
     assert_eq!(replacement.ready, 80);
 }
+
+#[test]
+fn capacity_proposal_binds_limits_quorum_notice_and_epoch() {
+    let mut p = new();
+    let mut subject = [0; 32];
+    subject[..12].copy_from_slice(&(1u32, 70u32, (20u8, 64u8, 8u8, 8u8)).encode());
+    assert!(p.open(WORLD_KEY, LIMITS, subject, 1, false).is_none());
+    p.stage = 2;
+    for (index, value) in [(8, 21), (9, 65), (10, 9), (11, 9), (12, 1)] {
+        let mut invalid = subject;
+        invalid[index] = value;
+        assert!(p.open(WORLD_KEY, LIMITS, invalid, 1, false).is_none());
+    }
+    let hash = p.open(WORLD_KEY, LIMITS, subject, 1, false).unwrap();
+    let mut m = p.motions[&hash].clone();
+    assert!(m.sign(&p, a(2), WORLD, 2));
+    assert!(!m.sign(&p, a(2), WORLD, 2));
+    assert!(m.sign(&p, a(3), WORLD, 2));
+    assert!(!m.quorum());
+    assert!(m.sign(&p, a(1), TECH, 3));
+    assert!(m.quorum());
+    assert_eq!(m.ready, 9);
+    assert!(!m.live(&p, m.until));
+    p.leader_epoch += 1;
+    assert!(!m.live(&p, 10));
+    p.stage = 3;
+    let hash = p.open(WORLD_KEY, LIMITS, subject, 10, false).unwrap();
+    let mut m = p.motions[&hash].clone();
+    assert!(m.sign(&p, a(1), TECH, 10));
+    p.motions.insert(hash, m);
+    for token in [4u64, 5] {
+        let who = a(token as u8);
+        p.enrollment.insert(token, (who, 1, 1, 250));
+        assert!(p.cast(3, 0, hash, token, who, 1, 12));
+        assert!(!p.cast(3, 0, hash, token, who, 1, 13));
+    }
+    let m = &p.motions[&hash];
+    assert!(m.quorum());
+    assert_eq!(m.ready, 18);
+    assert_eq!(limit_terms(m.manifest), Some((1, 70, (20, 64, 8, 8))));
+    assert_eq!(p.manifest, [0; 32]);
+}
+
+// Exercise the actual service branch with an in-memory clock and outbox.
+// There is no second deployment or irreversible change of the DEV charter.
+#[allow(dead_code)]
+mod execution {
+    include!("decisions.rs");
+
+    pub struct Council {
+        binding: Binding,
+        polity: cell::RefCell<Polity>,
+        now: cell::Cell<u32>,
+    }
+
+    impl Council {
+        fn clean(&self) -> u32 {
+            self.now.get()
+        }
+        fn reserved(&self, _: ActorId) -> bool {
+            unreachable!()
+        }
+    }
+
+    std::thread_local! {
+        static OUTBOX: cell::RefCell<Vec<(ActorId, Header, Vec<u8>)>> = Default::default();
+    }
+    fn dispatch(to: ActorId, header: Header, args: impl Encode) -> bool {
+        OUTBOX.with(|log| log.borrow_mut().push((to, header, args.encode())));
+        true
+    }
+
+    #[test]
+    fn committee_and_residents_execute_only_the_reviewed_terms_once() {
+        for stage in [2, 3] {
+            let mut p = new();
+            p.stage = stage;
+            let values = (14u8, 58u8, 7u8, 6u8);
+            let mut subject = [0; 32];
+            subject[..12].copy_from_slice(&(3u32, 80u32, values).encode());
+            let hash = p.open(WORLD_KEY, LIMITS, subject, 10, false).unwrap();
+            let mut m = p.motions[&hash].clone();
+            assert!(m.sign(&p, a(1), TECH, 11));
+            if stage == 2 {
+                assert!(m.sign(&p, a(2), WORLD, 12));
+                assert!(m.sign(&p, a(3), WORLD, 12));
+            }
+            p.motions.insert(hash, m);
+            if stage == 3 {
+                for token in [4, 5] {
+                    let wallet = a(token as u8);
+                    p.enrollment.insert(token, (wallet, 1, 1, 250));
+                    assert!(p.cast(3, 0, hash, token, wallet, 1, 12));
+                }
+            }
+            let council = Council {
+                binding: Binding::test_binding(manifest::WORLD),
+                polity: cell::RefCell::new(p),
+                now: cell::Cell::new(17),
+            };
+            use sails_rs::gstd::services::Service;
+            let mut service = Governance(&council).expose(2);
+            assert!(!service.execute(hash));
+            council.now.set(18);
+            assert!(service.execute(hash));
+            assert!(!service.execute(hash));
+            let state = council.polity.borrow();
+            assert_eq!(state.motions[&hash].done, 18);
+            assert_eq!(
+                (state.last, state.manifest, state.delivery),
+                ([0; 32], [0; 32], 0)
+            );
+            let target = council.binding.manifest.peers[manifest::WORLD];
+            OUTBOX.with(|log| {
+                assert_eq!(
+                    log.take(),
+                    vec![(target, UPDATE_LIMITS, (hash, 3u32, 80u32, values).encode())]
+                )
+            });
+        }
+    }
+}

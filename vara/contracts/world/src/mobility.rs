@@ -199,12 +199,13 @@ impl WorldMobility<'_> {
         quote: (u64, u32, u16, u8, u32),
         ids: Vec<u64>,
         fare: u128,
+        opened: u32,
     ) -> (bool, u64, u64, u32) {
         require_zero_value();
         let b = &self.0.binding;
         assert!(b.active() && b.manifest.matches(manifest::LAND, msg::source()));
         self.0.state.borrow_mut().visit(
-            (source, key, token, origin, route, quote, ids, fare),
+            (source, key, token, origin, route, quote, ids, fare, opened),
             exec::block_height(),
         )
     }

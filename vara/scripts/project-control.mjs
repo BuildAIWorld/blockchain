@@ -251,7 +251,7 @@ export function save(path, control) {
 }
 
 export async function statePath(api, scope = 'project') {
-  assert(['test', 'project'].includes(scope))
+  assert(['test', 'project', 'capacity'].includes(scope))
   const first = await api.rpc.chain.getBlockHash(1)
   assert(!first.isEmpty, 'Wait for the first block')
   return fileURLToPath(

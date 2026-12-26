@@ -3,7 +3,7 @@ impl State {
     pub fn buy(&mut self, buyer: TokenId, ids: &[Id], now: u32) -> bool {
         if buyer == 0
             || ids.is_empty()
-            || ids.len() > MAX_BATCH
+            || ids.len() > MAX_PURCHASE
             || ids.iter().enumerate().any(|(i, id)| {
                 ids[..i].contains(id)
                     || !self.plots.get(id).is_some_and(|p| {

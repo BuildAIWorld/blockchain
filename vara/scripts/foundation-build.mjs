@@ -124,6 +124,7 @@ export function buildPrograms(target = resolve('contracts/target')) {
     [10, 'Vault.Deposit', 'shared/funds', 'DEPOSIT'],
     [10, 'Vault.ScheduleBurn', 'governance/src/charter', 'SCHEDULE_BURN'],
     [10, 'Vault.CancelBurn', 'governance/src/charter', 'CANCEL_BURN'],
+    [4, 'WorldExploration.UpdateLimits', 'governance/src/charter', 'UPDATE_LIMITS'],
     [4, 'Settlement.ScheduleRules', 'governance/src/charter', 'SCHEDULE_RULES'],
     [6, 'Conversation.SetWindows', 'governance/src/charter', 'SET_WINDOWS'],
   ]) {

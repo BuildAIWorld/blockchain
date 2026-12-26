@@ -167,6 +167,12 @@ impl Polity {
                         && (self.manifest == [0; 32] || self.manifest == manifest)
                 }
                 REVOKE => !revoked && self.manifest == manifest,
+                LIMITS => {
+                    matches!(self.stage, 2 | 3)
+                        && limit_terms(manifest).is_some_and(|(_, start, _)| {
+                            start.saturating_sub(now) > self.notice_blocks().saturating_mul(2)
+                        })
+                }
                 REPLACE => {
                     self.stage == 3 && revoked && self.manifest == manifest && self.sealed.is_none()
                 }

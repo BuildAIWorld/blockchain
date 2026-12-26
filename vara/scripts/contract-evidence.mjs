@@ -2,14 +2,16 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { blake2AsHex } from '@polkadot/util-crypto'
-import { query } from '../dist/registry.js'
+import { journalPath, verifyChange, hard, reader } from './contract-release.mjs'
 import { onDev } from './chain.mjs'
 import reviewed from './foundation-contracts.json' with { type: 'json' }
 
-export async function evidence({ api, ws: apiProvider }, count) {
+export async function evidence(ctx) {
+  const { api } = ctx
+  const count = 11
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
-  const journal = JSON.parse(readFileSync('.local/release-' + first + '.json', 'utf8'))
-  const { at, pin, peers, abiHash, transition } = journal
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8'))
+  const { at, pin, peers, abiHash, transitions } = journal
   assert(journal.verified && pin.block === first && journal.first === first)
   assert.equal(pin.network, api.genesisHash.toHex())
   assert.equal(pin.root.address, peers[0])
@@ -28,17 +30,84 @@ export async function evidence({ api, ws: apiProvider }, count) {
   assert.equal((await api.rpc.chain.getBlockHash(end)).toHex(), at)
   const view = await api.at(at)
   const limit = api.consts.gear.schedule.toJSON().limits.codeLen
+  const { read, encode } = reader(ctx, peers)
+  const specType =
+    '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32))'
+  const descriptor = await read(
+    0,
+    'Directory.Descriptor',
+    '(' + specType + ',H256,[H256;11],u16,u16,(u32,u64))',
+    '',
+    at,
+  )
+  const [spec, world, registered, required, accepted, clock] = descriptor
+  assert.deepEqual(spec.slice(0, 6), [
+    pin.network,
+    journal.nonce,
+    pin.codes,
+    pin.root.project,
+    [pin.root.charter.founder, pin.root.charter.committee],
+    abiHash,
+  ])
+  assert.deepEqual([world, registered, required, accepted], [pin.root.origin, peers, 2047, 2047])
+  const body = encode(specType, spec)
+  assert.equal(
+    blake2AsHex(Buffer.concat([Buffer.from('MAW/World/v4'), Buffer.from(body, 'hex')])),
+    world,
+  )
+  assert(clock[0] > 0 && clock[1] > 0)
+  for (let role = 1; role < count; role++) {
+    assert.deepEqual(
+      await read(role, 'Registration.Descriptor', '(H256,u8,H256,(u32,u64))', '', at),
+      [world, role, peers[0], clock],
+    )
+  }
+  const mandate = await read(
+    7,
+    'Governance.Mandate',
+    'Option<(H256,[H256;2],H256,H256,u32,u8,u32,H256,u32)>',
+    '',
+    at,
+  )
+  assert.deepEqual(mandate.slice(0, 6), [...spec[4], peers[8], spec[4][0], 1, 1])
+  // Check authority in the activated state without submitting extra transactions.
+  const denied = async (actor, role, key, params) => {
+    const meta = reviewed[role]
+    const head = meta.headers[key]
+    const result = await ctx.ws.send('gear_calculateReplyForHandle', [
+      actor,
+      peers[role],
+      head + params,
+      60000000000,
+      0,
+      at,
+    ])
+    assert.equal(result.code.Success, 'Manual')
+    const service = meta.services.indexOf(key.split('.')[0])
+    assert.equal(result.payload, head.slice(0, 30) + service.toString(16).padStart(2, '0') + '0000')
+  }
+  const update = (values) => encode('(u32,u32,(u8,u8,u8,u8))', [1, clock[0] + 100, values])
+  const founder = mandate[0]
+  await denied(mandate[1][0], 7, 'Governance.UpdateLimits', update([10, 32, 4, 4]))
+  await denied(founder, 7, 'Governance.UpdateLimits', update([21, 64, 8, 8]))
+  await denied(
+    founder,
+    4,
+    'WorldExploration.UpdateLimits',
+    founder.slice(2) + update([10, 32, 4, 4]),
+  )
   const uploads = []
   for (let n = end; n > 0 && uploads.length < count; n--) {
     const hash = await api.rpc.chain.getBlockHash(n)
     const { block } = await api.rpc.chain.getBlock(hash)
     for (const tx of block.extrinsics) {
       if (!api.tx.gear.uploadProgram.is(tx.method)) continue
-      const [code, salt] = tx.method.args
+      const [code, salt, init] = tx.method.args
       if (salt.toHex() !== pin.root.origin) continue
       const codeId = blake2AsHex(code.toU8a(true))
       const role = pin.codes.indexOf(codeId)
       assert(role >= 0)
+      assert.equal(init.toHex(), reviewed[role].headers['Program.New'] + body)
       const address = peers[role]
       const active = (await view.query.gearProgram.programStorage(address)).toJSON()?.active
       assert.equal(active?.codeId, codeId)
@@ -61,29 +130,21 @@ export async function evidence({ api, ws: apiProvider }, count) {
     uploads.map((p) => p.role),
     Array.from({ length: count }, (_, i) => i),
   )
-  if (count === 11) {
-    assert.equal(transition.blocks.length, 3)
-    for (const [i, hash] of transition.blocks.entries()) {
-      const block = await api.at(hash)
-      if (i === 0) {
-        for (const role of [3, 4, 5]) {
-          const { headers, services } = reviewed[role]
-          const pending = await query(
-            { api, ws: apiProvider, program: peers[role], owner: pin.root.charter.founder },
-            headers['Settlement.RuleByVersion'] + '02000000',
-            hash,
-            'Option<(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))>',
-            0,
-            services.indexOf('Settlement'),
-          )
-          assert.deepEqual(pending, transition.next)
-        }
-      }
-      assert.equal(
-        Number((await block.query.gear.blockNumber()).toString()),
-        transition.start + i - 1,
-      )
-    }
+  assert.equal(pin.abi, 30)
+  assert.equal(pin.deployment, 30)
+  assert.equal(pin.birth, peers[3])
+  assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])
+  assert.equal(pin.control.pure, pin.root.project)
+  assert.equal(transitions.length, 2)
+  for (const [i, item] of transitions.entries()) {
+    const expected = await verifyChange(
+      ctx,
+      peers,
+      i + 1,
+      item.next[2],
+      i === 0 ? [10, 32, 4, 4] : hard,
+    )
+    assert.deepEqual(item, expected)
   }
   return {
     network: pin.network,
@@ -93,14 +154,16 @@ export async function evidence({ api, ws: apiProvider }, count) {
     abi: pin.abi,
     abiHash,
     limit,
+    clock,
+    mandate,
     uploads,
-    transition,
+    transitions,
   }
 }
 if (import.meta.main) {
   assert.equal(process.argv.length, 2, 'Use only the shared DEV')
   await onDev(async (ctx) => {
-    const game = await evidence(ctx, 7)
+    const game = await evidence(ctx)
     console.log(JSON.stringify({ game }, null, 2))
   })
 }

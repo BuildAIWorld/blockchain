@@ -1,4 +1,6 @@
-// Historical ABI 29 deployment and transition verification. Never replay on shared DEV.
+// ABI 30 only. One persistent DEV node and one resumable release journal.
+import { onDev, submit } from './chain.mjs'
+import previous from './game-dev-v29.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
@@ -9,7 +11,7 @@ import { query } from '../dist/registry.js'
 import { setup, verify, save, members } from './project-control.mjs'
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
-import { deploy, gamePrograms } from './foundation-deploy.mjs'
+import { deploy } from './foundation-deploy.mjs'
 import reviewed from './foundation-contracts.json' with { type: 'json' }
 
 const rule =
@@ -86,130 +88,180 @@ async function inspect(ctx, pin, at, expected = original, pending = null, window
   console.log('Verified rules', at, expected[0], pending, windows)
 }
 
-const sample = {
-  prices: [0, 1e12, 2e12, 1e12, 2e8],
-  burns: [10000, 0, 10000, 5000, 10000],
-  windows: [220, 9, 600, 7, 150],
-}
+export const recordType = '(u32,u32,u32,H256,(u8,u8,u8,u8))'
+export const usageType =
+  '((u8,u8,u8,u8),' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
+export const hard = [20, 64, 8, 8]
+export const journalPath = '.local/release-30-' + previous.block + '.json'
 
-async function transition(ctx, session, pin) {
-  const { api } = ctx
+export function reader({ api, ws, alice }, peers) {
+  const owner = u8aToHex(alice.publicKey)
+  const encode = (type, value) => u8aToHex(api.createType(type, value).toU8a()).slice(2)
+  const at = async () => (await api.rpc.chain.getFinalizedHead()).toHex()
   const height = async (hash) =>
     Number((await (await api.at(hash)).query.gear.blockNumber()).toString())
-  const first = await session.at()
-  const start = (await height(first)) + session.spec[8][6] + 10
-  const { prices, burns, windows } = sample
-  const proposal = pin.block
-  const args = session.encode(
-    '(H256,u32,u32,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))',
-    [proposal, 1, start, prices, burns, windows],
-  )
-  await session.batch(
-    'rule-test',
-    session.call(7, 'Governance.ScheduleWorldRules', args, 0, 165000000000),
-  )
-  return verifyTransition(ctx, pin, first, start)
+  const read = async (role, key, type, params = '', hash) => {
+    const { headers, services } = reviewed[role]
+    const service = services.indexOf(key.split('.')[0])
+    assert(service > 0 && headers[key] && peers[role])
+    return query(
+      { api, ws, owner, program: peers[role] },
+      headers[key] + params,
+      hash ?? (await at()),
+      type,
+      0,
+      service,
+    )
+  }
+  return {
+    at,
+    height,
+    encode,
+    read,
+    usage: (hash) => read(4, 'WorldExploration.Usage', usageType, '', hash),
+  }
 }
 
-// Finality notifications may advance by several blocks at once.
-export async function verifyTransition(ctx, pin, first, start) {
-  const { api, ws } = ctx
-  const proposal = pin.block
-  const { prices, burns, windows } = sample
-  const height = async (hash) =>
-    Number((await (await api.at(hash)).query.gear.blockNumber()).toString())
-  let tip = await api.rpc.chain.getFinalizedHead()
-  for (let i = 0; i < 150 && (await height(tip)) < start + 1; i++) {
+export async function verifyChange(ctx, peers, parent, start, values) {
+  const { at, height, usage, read, encode } = reader(ctx, peers)
+  let tip = await at()
+  for (let i = 0; i < 180 && (await height(tip)) < start + 1; i++) {
     await wait(1000)
-    tip = await api.rpc.chain.getFinalizedHead()
+    tip = await at()
   }
-  const blocks = new Map()
-  let current = tip
-  for (let i = 0; i < 1024; i++) {
-    const h = await height(current)
+  const blocks = []
+  for (let i = 0; i < 512 && blocks.length < 3; i++) {
+    const h = await height(tip)
     if (h < start - 1) break
-    if (h <= start + 1) blocks.set(h, current.toHex())
-    if (h === start - 1) break
-    current = (await api.rpc.chain.getHeader(current)).parentHash
+    if (h === start + 1 - blocks.length) blocks.unshift(tip)
+    tip = (await ctx.api.rpc.chain.getHeader(tip)).parentHash.toHex()
   }
-  for (const h of [start - 1, start, start + 1])
-    assert(blocks.has(h), 'missing finalized block ' + h)
-  const [next] = await query(
-    { api, ws, owner: pin.root.charter.founder, program: pin.peers[4] },
-    reviewed[4].headers['Settlement.RuleStatus'],
-    blocks.get(start),
-    '(' + rule + ',Option<u32>)',
-    0,
-    reviewed[4].services.indexOf('Settlement'),
-  )
-  assert.notEqual(next[3], zero)
-  assert.deepEqual(next, [2, start, proposal, next[3], prices, burns, windows])
-  for (const h of [start - 1, start, start + 1])
-    await inspect(
-      ctx,
-      pin,
-      blocks.get(h),
-      h < start ? original : next,
-      h < start ? start : null,
-      windows.slice(3),
-    )
-  await inspect(ctx, pin, first)
-  return { first, start, next, blocks: [start - 1, start, start + 1].map((h) => blocks.get(h)) }
+  assert.equal(blocks.length, 3)
+  const [bounds, before, next] = await usage(blocks[0])
+  assert.deepEqual(bounds, hard)
+  assert.equal(before[0], parent)
+  assert(next && next[1] > 0 && next[1] + 12 <= start && next[3] !== zero)
+  assert.deepEqual(next, [parent + 1, next[1], start, next[3], values])
+  for (const hash of blocks.slice(1)) {
+    assert.deepEqual(await usage(hash), [hard, next, null, next, 0, 0])
+    for (const row of [before, next])
+      assert.deepEqual(
+        await read(
+          4,
+          'WorldExploration.Version',
+          'Option<' + recordType + '>',
+          encode('u32', row[0]),
+          hash,
+        ),
+        row,
+      )
+  }
+  return { blocks, before, next }
 }
 
-async function release(ctx, council, builds) {
-  const { api, alice, operator, solara, keyring } = ctx
-  const id = (p) => u8aToHex(p.publicKey)
-  const first = (await api.rpc.chain.getBlockHash(1)).toHex()
-  assert.notEqual(first, zero)
-  const path = '.local/release-' + first + '.json'
-  assert(!existsSync(path), 'Existing deployment. Inspect its journal before continuing.')
-  const { control } = await setup(ctx, 'test')
-  const { pure } = await verify(ctx, control)
-  const charter = council ? [id(alice), [id(operator), id(solara)]] : null
-  const selected = council ? builds : gamePrograms(builds)
-  const nonce = u8aToHex(randomBytes(32))
-  save(path, { first, nonce, pure, charter })
-  const session = await deploy(ctx, selected, {
-    charter,
-    [council ? 'rehearsal' : 'persistent']: { nonce, project: pure },
-  })
-  const pin = {
-    network: api.genesisHash.toHex(),
-    block: first,
-    abi: 29,
-    deployment: 29,
-    root: {
-      address: session.address(0),
-      code: builds.get(0).codeId,
-      origin: u8aToHex(session.salt),
-      project: pure,
-    },
-    codes: [...selected.values()].map((p) => p.codeId),
-    birth: session.address(3),
-  }
-  if (council) {
-    pin.root.charter = {
-      founder: id(alice),
-      committee: charter[1],
-      bond: [session.address(8), builds.get(8).codeId],
+async function transition(ctx, journal) {
+  const { api, alice } = ctx
+  const { peers } = journal
+  const { at, height, read, usage, encode } = reader(ctx, peers)
+  journal.transitions ??= []
+  for (const [parent, values] of [
+    [1, [10, 32, 4, 4]],
+    [2, hard],
+  ]) {
+    if (journal.transitions.length >= parent) continue
+    const hash = await at()
+    const [bounds, current, pending] = await usage(hash)
+    assert.deepEqual(bounds, hard)
+    let start
+    if (current[0] === parent && !pending) {
+      start = (await height(hash)) + 25
+      const payload =
+        reviewed[7].headers['Governance.UpdateLimits'] +
+        encode('(u32,u32,(u8,u8,u8,u8))', [parent, start, values])
+      console.log('Scheduling', parent + 1, start, values)
+      await submit(api.tx.gear.sendMessage(peers[7], payload, 60000000000, 0, true), alice)
+    } else {
+      const next = await read(
+        4,
+        'WorldExploration.Version',
+        'Option<' + recordType + '>',
+        encode('u32', parent + 1),
+      )
+      assert.deepEqual(next?.[4], values)
+      start = next[2]
     }
-    pin.control = { pure, creator: control.creator, block: control.block, index: control.index }
-    pin.manifest = blake2AsHex('M004/Workshop/1')
-    pin.workshopCode = builds.get(9).codeId
-    pin.groups = ['finance', 'veto'].flatMap((role) =>
-      [0, 1].map((offset) => members(keyring, role, control[role] + offset).map(id)),
-    )
+    journal.transitions.push(await verifyChange(ctx, peers, parent, start, values))
+    save(journalPath, journal)
   }
-  const at = await session.at()
-  const evidence = { first, nonce, at, pin, peers: session.start[2], abiHash: session.abi }
-  save(path, evidence)
-  const target = { ...pin, peers: evidence.peers }
-  await inspect(ctx, target, at)
-  if (council) evidence.transition = await transition(ctx, session, target)
-  save(path, { ...evidence, verified: true })
-  console.log('Verified DEV deployment', path)
 }
 
-if (import.meta.main)
-  throw Error('Retired two-node release procedure. Never replay on the shared DEV.')
+export async function release(ctx) {
+  const builds = artifacts()
+  const { api, alice, operator, solara, keyring } = ctx
+  const first = (await api.rpc.chain.getBlockHash(1)).toHex()
+  assert.equal(first, previous.block)
+  const id = (p) => u8aToHex(p.publicKey)
+  const charter = [id(alice), [id(operator), id(solara)]]
+  const { control } = await setup(ctx, 'capacity')
+  const { pure } = await verify(ctx, control)
+  assert.notEqual(pure, previous.root.project)
+  const codes = [...builds.values()].map((p) => p.codeId)
+  const journal = existsSync(journalPath)
+    ? JSON.parse(readFileSync(journalPath, 'utf8'))
+    : { first, nonce: u8aToHex(randomBytes(32)), pure, charter, codes }
+  assert.deepEqual(
+    [journal.first, journal.pure, journal.charter, journal.codes],
+    [first, pure, charter, codes],
+  )
+  if (journal.verified) return console.log('Already verified', journalPath)
+  const { nonce } = journal
+  if (!journal.pin) {
+    save(journalPath, journal)
+    const session = await deploy(ctx, builds, { charter, persistent: { nonce, project: pure } })
+    const pin = {
+      network: api.genesisHash.toHex(),
+      block: first,
+      abi: 30,
+      deployment: 30,
+      root: {
+        address: session.address(0),
+        code: codes[0],
+        origin: u8aToHex(session.salt),
+        project: pure,
+        charter: {
+          founder: id(alice),
+          committee: charter[1],
+          bond: [session.address(8), codes[8]],
+        },
+      },
+      codes,
+      birth: session.address(3),
+      control: { pure, creator: control.creator, block: control.block, index: control.index },
+      manifest: blake2AsHex('M004/Workshop/1'),
+      workshopCode: codes[9],
+      groups: ['finance', 'veto'].flatMap((role) =>
+        [0, 1].map((offset) => members(keyring, role, control[role] + offset).map(id)),
+      ),
+    }
+    Object.assign(journal, {
+      at: await session.at(),
+      pin,
+      peers: session.start[2],
+      abiHash: session.abi,
+    })
+    save(journalPath, journal)
+  }
+  const { pin, peers, at } = journal
+  assert.deepEqual(pin.codes, codes)
+  await inspect(ctx, { ...pin, peers }, at)
+  const initial = [1, 0, 0, zero, hard]
+  assert.deepEqual(await reader(ctx, peers).usage(at), [hard, initial, null, initial, 0, 0])
+  await transition(ctx, journal)
+  save(journalPath, { ...journal, verified: true })
+  console.log('Verified DEV deployment', journalPath)
+}
+
+if (import.meta.main) {
+  assert.deepEqual(process.argv.slice(2), ['--deploy-abi30'])
+  await onDev(release)
+}

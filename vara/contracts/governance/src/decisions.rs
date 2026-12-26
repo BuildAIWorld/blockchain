@@ -235,6 +235,24 @@ impl Governance<'_> {
         }
 
         match m.action {
+            LIMITS => {
+                let Some((parent, start, values)) = limit_terms(m.manifest) else {
+                    return false;
+                };
+                if start.saturating_sub(now) <= g.notice_blocks()
+                    || !dispatch(
+                        self.0.binding.manifest.peers[manifest::WORLD],
+                        UPDATE_LIMITS,
+                        (digest, parent, start, values),
+                    )
+                {
+                    return false;
+                }
+                // Record dispatch only. World independently validates the parent
+                // and notice period. Never overwrite last workshop authorization.
+                g.motions.get_mut(&digest).unwrap().done = now;
+                return true;
+            }
             GRANT => {
                 if now < g.delivery
                     || g.revoked
@@ -389,6 +407,27 @@ impl Governance<'_> {
         }
         dispatch(treasury, CANCEL_BURN, proposal)
     }
+    #[export]
+    pub fn update_limits(&mut self, parent: u32, start: u32, values: limits::Limits) -> bool {
+        let now = self.0.clean();
+        let g = self.0.polity.borrow();
+        if g.stage != 1
+            || msg::source() != g.leader
+            || !limits::valid(values)
+            || parent == 0
+            || parent == u32::MAX
+            || start.saturating_sub(now) <= g.notice_blocks()
+        {
+            return false;
+        }
+        let decision: Hash = msg::id().into();
+        dispatch(
+            self.0.binding.manifest.peers[manifest::WORLD],
+            UPDATE_LIMITS,
+            (decision, parent, start, values),
+        )
+    }
+
     #[export]
     pub fn schedule_world_rules(
         &mut self,

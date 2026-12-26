@@ -7,6 +7,9 @@ use sails_rs::{
 #[path = "../../shared/action.rs"]
 pub mod action;
 mod atlas;
+mod capacity;
+#[path = "../../shared/limits.rs"]
+mod limits;
 #[path = "../../shared/calls.rs"]
 mod calls;
 #[path = "../../shared/funds.rs"]
@@ -42,9 +45,8 @@ type Owner = World;
 type State = Geography;
 type TripData = mobility::Trip;
 type TokenId = u64;
-const MAX_PLAYERS: usize = 8;
-const MAX_SURVEY: usize = 10;
-const ROUND_REQUESTS: usize = 32;
+const MAX_SURVEY: usize = limits::HARD.0 as usize;
+const DELIVERY_ROWS: usize = 32;
 fn require_zero_value() {
     assert_eq!(msg::value(), 0)
 }

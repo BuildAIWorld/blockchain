@@ -30,6 +30,7 @@ impl Geography {
         }
         self.deadline = end;
         self.round_version = r.id;
+        self.round_capacity = self.capacity_at(now).0;
         true
     }
     pub fn round_rules(&self) -> Version {
@@ -38,7 +39,7 @@ impl Geography {
 }
 pub fn schedule(round: u32, window: u32) {
     post(round, window, "Sample", 10_000_000_000);
-    post(round, window + 2, "Settle", 110_000_000_000);
+    post(round, window + 2, "Settle", 155_000_000_000);
 }
 fn post(round: u32, window: u32, method: &str, gas: u64) {
     let entry = Rounds::METHODS
@@ -158,7 +159,10 @@ impl Rounds<'_> {
             .iter()
             .flat_map(|k| s.receipts[k].3.iter().copied())
             .collect();
-        s.forward(&self.0.binding, &won);
+        // A missing delivery can be replayed independently from immutable rows.
+        for batch in won.chunks(DELIVERY_ROWS) {
+            s.forward(&self.0.binding, batch);
+        }
         for key in keys {
             s.disburse_to(key, self.0.binding.manifest.peers[manifest::TREASURY]);
             s.finish_action(&self.0.binding, key);

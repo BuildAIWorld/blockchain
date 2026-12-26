@@ -33,7 +33,7 @@ impl Geography {
         now: u32,
     ) -> (u128, Vec<(TokenId, u128)>) {
         let terms = self.round_rules();
-        // No more than 32 signed entries. Keep the canonical order without
+        // Bounded by the locked round capacity. Keep the canonical order without
         // allocating a tree for each draw.
         let mut entrants = Vec::<(Id, Vec<TokenId>)>::new();
         for (&owner, ids) in &self.pending {

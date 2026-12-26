@@ -6,4 +6,4 @@ Run `cargo test --locked --lib` and `cargo run --locked --example headers`. For 
 
 [Services](src/README.md) · [Header generation](examples/README.md) · [Program index](../README.md)
 
-For v28 purchases use Operations.Buy with the signed route and up to four distinct targets. Read Operations.PurchaseResult with Settlement.Receipt. The [service guide](src/README.md) describes interrupted orders and refunds.
+For ABI 30 purchases use Operations.Buy with the signed route and up to eight distinct targets within the current World limit. Read Operations.PurchaseResult with Settlement.Receipt. The [service guide](src/README.md) describes interrupted orders and refunds.

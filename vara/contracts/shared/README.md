@@ -6,12 +6,13 @@ Source-level modules included by the ten active foundation programs via `#[path 
 
 | Module | Responsibility |
 | --- | --- |
-| [manifest.rs](manifest.rs) | Deterministic 10-slot address derivation (`Blake2b`), genesis `Spec`, `Binding`, and `Registration` |
+| [manifest.rs](manifest.rs) | Deterministic 11-slot address derivation (`Blake2b`), genesis `Spec`, `Binding`, and `Registration` |
 | [calls.rs](calls.rs) | Strict async Sails reply framing and complete SCALE decoding (`ask`) |
 | [obligation.rs](obligation.rs) | Cross-program authorization ticket wire format and route validation |
 | [permits.rs](permits.rs) | Scoped permit helpers shared by Resident and World protocol tests |
 | [action.rs](action.rs) | One-use signed request lifecycle, `inflight` guard, and timeout `Recovery` |
 | [funds.rs](funds.rs) | Per-ledger payment accounting, revenue splitting, and idempotent refunds (`Settlement`) |
+| [limits.rs](limits.rs) | Hard ceilings and validity checks for survey size, round entries, participants and purchases |
 | [rules.rs](rules.rs) | Append-only fee and window schedules. Settlement.RuleStatus reads active terms and the next height. RuleByVersion reads a specific version, including pending terms, or None. Records retain the proposal, digest, prices, burn basis points and block windows. |
 | [lifecycle.rs](lifecycle.rs) | Program pause, drain, and stop-condition checks |
 | [store.rs](store.rs) / [log.rs](log.rs) | Paged key-indexed storage and append-only record logs |

@@ -43,13 +43,15 @@ impl Geography {
         ids: &[Id],
         now: u32,
     ) -> bool {
+        let (personal, entries, players, _) = self.survey_capacity(now).4;
         if round == u32::MAX
             || !self.lifecycle.permits(EXPLORE, now)
             || round != self.round
             || (self.deadline != 0 && now >= self.deadline)
-            || self.pending.len() >= MAX_PLAYERS
+            || ids.len() > personal as usize
+            || self.pending.len() >= players as usize
             || self.pending.contains_key(&token)
-            || self.pending.values().map(Vec::len).sum::<usize>() + ids.len() > ROUND_REQUESTS
+            || self.pending.values().map(Vec::len).sum::<usize>() + ids.len() > entries as usize
             || !self.connected_survey(at, ids)
         {
             return false;
@@ -265,7 +267,67 @@ pub struct WorldExploration<'a>(pub(crate) &'a World);
 impl WorldExploration<'_> {
     #[export]
     pub fn survey_limits(&self) -> (u16, u8, u8, u8) {
-        (2, MAX_SURVEY as u8, ROUND_REQUESTS as u8, MAX_PLAYERS as u8)
+        let (personal, entries, players, _) = self
+            .0
+            .state
+            .borrow()
+            .survey_capacity(exec::block_height())
+            .4;
+        (3, personal, entries, players)
+    }
+
+    #[export]
+    pub fn usage(
+        &self,
+    ) -> (
+        limits::Limits,
+        capacity::Record,
+        Option<capacity::Record>,
+        capacity::Record,
+        u8,
+        u8,
+    ) {
+        let s = self.0.state.borrow();
+        let now = exec::block_height();
+        let current = s.capacity_at(now);
+        (
+            limits::HARD,
+            current,
+            s.capacities.get(current.0 as usize).copied(),
+            s.survey_capacity(now),
+            s.pending.len() as u8,
+            s.pending.values().map(Vec::len).sum::<usize>() as u8,
+        )
+    }
+
+    #[export]
+    pub fn version(&self, id: u32) -> Option<capacity::Record> {
+        self.0
+            .state
+            .borrow()
+            .capacities
+            .get(id.checked_sub(1)? as usize)
+            .copied()
+    }
+
+    #[export]
+    pub fn update_limits(
+        &mut self,
+        decision: [u8; 32],
+        parent: u32,
+        start: u32,
+        values: limits::Limits,
+    ) -> bool {
+        require_zero_value();
+        self.0.binding.active()
+            && self.0.state.borrow_mut().schedule_capacity(
+                msg::source(),
+                exec::block_height(),
+                decision,
+                parent,
+                start,
+                values,
+            )
     }
     #[export]
     pub async fn register(

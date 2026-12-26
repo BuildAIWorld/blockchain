@@ -6,4 +6,4 @@ Run `cargo test --locked --lib` and `cargo run --locked --example map` here. [Sa
 
 The game build includes placement, signed routes, district activity, exploration rounds, and stock delivery to Land. It checks one-time authority with Resident before local mutation. Delay, finalization and recovery use the original order key. The shared payment service never credits a new controller for an earlier wallet's refund.
 
-World records survey inputs and closed rounds for replay. Its v28 `WorldMobility.Visit` service commits a purchase journey once and returns the arrival decision to Land. The [service guide](src/README.md) distinguishes ordinary travel, survey registration and purchases.
+World records survey inputs and closed rounds for replay. Its ABI 30 `WorldMobility.Visit` service uses the Land order opening height to enforce the purchase limit, commits a journey once and returns the arrival decision to Land. The [service guide](src/README.md) distinguishes ordinary travel, survey registration and purchases.

@@ -55,8 +55,11 @@ export async function deploy(
   assert(!colocated || (metering && candidates.get(3).probe))
   if (metering) assert(!charter && !partial && candidates.size === 7)
   if (persistent) {
-    assert(!metering && !partial && charter === null)
-    assert.deepEqual([...candidates.keys()], [...gamePrograms(candidates).keys()])
+    assert(!metering && !partial && !rehearsal)
+    if (charter) {
+      assert.deepEqual([...candidates.keys()], Array.from({ length: 11 }, (_, i) => i))
+      assert.equal(candidates.get(10).pkg, 'treasury')
+    } else assert.deepEqual([...candidates.keys()], [...gamePrograms(candidates).keys()])
   }
   if (rehearsal) {
     assert(!persistent && !partial && !metering && charter && candidates.size === 11)

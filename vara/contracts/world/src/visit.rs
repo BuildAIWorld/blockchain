@@ -3,7 +3,17 @@
 use crate::*;
 use mobility::{FARE_VERSION, FOOT, MOVE, Origin, Quote, Route};
 
-pub type Request = (MessageId, Key, u64, Origin, Route, Quote, Vec<Id>, u128);
+pub type Request = (
+    MessageId,
+    Key,
+    u64,
+    Origin,
+    Route,
+    Quote,
+    Vec<Id>,
+    u128,
+    u32,
+);
 pub type Outcome = (bool, Id, u64, u32);
 pub type History = (Key, MessageId, u32, Origin, Id, Route, Quote, u128, u32);
 #[derive(Default)]
@@ -15,7 +25,7 @@ pub struct Visits {
 impl Geography {
     pub fn visit(
         &mut self,
-        (source, key, token, origin, route, quote, ids, fare): Request,
+        (source, key, token, origin, route, quote, ids, fare, opened): Request,
         now: u32,
     ) -> Outcome {
         if let Some(&outcome) = self.visits.results.get(&source) {
@@ -31,7 +41,8 @@ impl Geography {
             && quote.1 == self.rules.at(now).id
             && quote.2 == FARE_VERSION
             && quote.3 == FOOT
-            && (1..=4).contains(&ids.len())
+            && opened <= now
+            && (1..=self.capacity_at(opened).4.3 as usize).contains(&ids.len())
             && ids.iter().enumerate().all(|(i, p)| !ids[..i].contains(p))
             && rev < u64::MAX;
         if valid && route.0 == 0 && route.1.is_empty() && fare == 0 && ids == [start] {
@@ -84,6 +95,7 @@ fn all_targets_must_be_visited_and_replies_are_stable() {
             (1, 1, 1, 1, 50),
             targets,
             fee,
+            1,
         )
     };
     assert!(!s.visit(job(1, vec![start - 1, end], fare), 2).0);
@@ -93,5 +105,39 @@ fn all_targets_must_be_visited_and_replies_are_stable() {
     assert_eq!(first, (true, end, 1, 3));
     assert_eq!(s.visit(order, 90), first);
     assert!(!s.visit(job(4, vec![end], fare), 4).0);
+    assert_eq!(s.travel.fares, fare);
+}
+
+#[test]
+fn eight_targets_across_256_steps_use_original_capacity() {
+    let mut s = Geography::create([1; 32]);
+    let plot = s.plots[&s.centers[0]].clone();
+    let cell = |x| id(x, -128);
+    for x in -128..=128 {
+        s.plots.insert(cell(x), plot.clone());
+    }
+    let start = cell(-128);
+    s.travel.birth(1, start, 1);
+    s.capacities.push((2, 1, 10, [7; 32], (15, 40, 8, 4)));
+    let path = (256, vec![0x55; 64]);
+    let (end, fare) = s.validate_route(start, &path).unwrap();
+    let order = |n, opened, count| {
+        (
+            MessageId::new([n; 32]),
+            (ActorId::new([1; 32]), n as u128),
+            1,
+            (start, 0),
+            path.clone(),
+            (1, 1, 1, 1, 50),
+            (0..count).map(|i| cell(128 - i * 30)).collect(),
+            fare,
+            opened,
+        )
+    };
+    assert!(!s.visit(order(1, 10, 8), 11).0);
+    assert!(!s.visit(order(2, 9, 9), 11).0);
+    let first = s.visit(order(3, 9, 8), 11);
+    assert_eq!(first, (true, end, 1, 11));
+    assert_eq!(s.visit(order(3, 9, 8), 100), first);
     assert_eq!(s.travel.fares, fare);
 }

@@ -11,7 +11,8 @@ const aliases: Record<string, string> = {
   Terms: '(u8,u64,u64,u32,u32,u128)', Receipt: '(u8,u8,u32,Vec<u64>,u128,u128,u32)',
 }
 function scale(type: string) {
-  return type.replaceAll('rules::RuleRecord', '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))').replace(/\s/g, '').replaceAll(',)', ')').replaceAll('[u8;32]', 'H256')
+  return type.replaceAll('capacity::Record', '(u32,u32,u32,H256,(u8,u8,u8,u8))')
+    .replaceAll('limits::Limits', '(u8,u8,u8,u8)').replaceAll('rules::RuleRecord', '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))').replace(/\s/g, '').replaceAll(',)', ')').replaceAll('[u8;32]', 'H256')
     .replace(/\b\w+\b/g, name => aliases[name] ?? name)
 }
 export function rustInventory() {
@@ -39,6 +40,13 @@ export function rustInventory() {
 
 export function renderAbi() {
   const rows = rustInventory()
+  // The released ABI 29 client remains pinned until the ABI 30 contract release.
+  if (!('WorldExploration.Usage' in deployedCode[4]!.headers)) {
+    const visit = rows.get('WorldMobility.Visit')!
+    const added = ', opened: u32'
+    if (!visit[0]?.endsWith(added)) throw Error('Unexpected ABI 30 Visit signature')
+    visit[0] = visit[0].slice(0, -added.length)
+  }
   const keys = [...new Set(deployedCode.flatMap(code => Object.keys(code.headers)))]
   const lines = keys.map(key => {
     const row = rows.get(key)

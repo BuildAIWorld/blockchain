@@ -14,6 +14,17 @@ type Hasher = Blake2b<U32>;
 const GRANT: u8 = 1;
 const REVOKE: u8 = 2;
 const REPLACE: u8 = 3;
+const LIMITS: u8 = 4;
+const UPDATE_LIMITS: Header = 0x474d0110b81440547b74901d04000000u128.to_be_bytes();
+
+// The 32-byte motion subject holds the exact SCALE preimage, padded with zeros.
+// This is distinct from the workshop manifest and cannot target any other call.
+fn limit_terms(bytes: Hash) -> Option<(u32, u32, limits::Limits)> {
+    let mut input = &bytes[..];
+    let row = <(u32, u32, limits::Limits)>::decode(&mut input).ok()?;
+    (row.0 != 0 && row.0 < u32::MAX && limits::valid(row.2) && input.iter().all(|&n| n == 0))
+        .then_some(row)
+}
 const TECH: u8 = 1;
 const WORLD: u8 = 2;
 const CONTROLLER: Header = 0x474d011098e5bb3aefa9846b04000000u128.to_be_bytes();

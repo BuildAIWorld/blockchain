@@ -2,7 +2,7 @@ use crate::*;
 const ACCEPT: [u8; 16] = 0x474d01100c78a0b4032240f700000000u128.to_be_bytes();
 impl Geography {
     pub fn forward(&self, b: &Binding, ids: &[Id]) -> bool {
-        if !b.active() || ids.is_empty() || ids.len() > ROUND_REQUESTS {
+        if !b.active() || ids.is_empty() || ids.len() > DELIVERY_ROWS {
             return false;
         }
         let mut rows = Vec::with_capacity(ids.len());

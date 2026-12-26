@@ -35,8 +35,14 @@ fn finish(m: &mut Geography, key: Key, at: u32) {
         .get(version)
         .unwrap_or_else(|| m.rules.at(at))
         .burns();
-    m.funds
-        .finish(key, &m.receipts[&key], GOV, burns, MessageId::new([9; 32]), at);
+    m.funds.finish(
+        key,
+        &m.receipts[&key],
+        GOV,
+        burns,
+        MessageId::new([9; 32]),
+        at,
+    );
     assert!(m.funds.balanced());
 }
 fn east(m: &mut Geography, c: Id, targets: Option<(u32, Vec<Id>)>) -> Option<u8> {
@@ -484,13 +490,13 @@ fn tail_never_strands_a_distant_discovery_or_charges_for_skipped_cells() {
 #[test]
 fn aggregate_limit_is_atomic_even_with_competing_requests() {
     let (mut m, c) = base();
-    let ids: Vec<_> = (2..12).map(|i| c + i).collect();
+    let ids: Vec<_> = (2..22).map(|i| c + i).collect();
     for n in 2..=4 {
         m.pending.insert(n, ids.clone());
     }
     assert_eq!(east(&mut m, c, Some((1, ids))), Some(3));
     assert!(!m.pending.contains_key(&1));
-    assert_eq!(m.receipts[&(A, 2)].5, FEE * 10);
+    assert_eq!(m.receipts[&(A, 2)].5, FEE * 20);
 }
 
 // Two approaches across the boundary between Regions 0 and -1. A
@@ -707,4 +713,57 @@ fn governable_travel_fee_and_zero_burn_split_route_all_to_treasury() {
     assert_eq!(m.funds.due, expected_fare);
     assert_eq!(m.funds.orders[&(A, 10)].payments[0].purpose, funds::PROJECT);
     assert_eq!(m.funds.orders[&(A, 10)].payments[0].value, expected_fare);
+}
+
+#[test]
+fn full_round_has_eight_distinct_residents_and_sixty_four_claims() {
+    let mut m = Geography::create([7; 32]);
+    let before = m.plots.len();
+    for i in 0..9 {
+        let pos = m.centers[i] + 1;
+        let actor = ActorId::new([10 + i as u8; 32]);
+        spawn(&mut m, actor, pos);
+        let ids = (1..=8).map(|n| pos + n).collect();
+        let status = m.travel_request(
+            (actor, 2),
+            i as u64 + 1,
+            (pos, 0),
+            None,
+            Some((1, ids)),
+            QUOTE,
+            8 * FEE,
+            2,
+            MessageId::zero(),
+            GOV,
+        );
+        assert_eq!(status, Some(if i < 8 { 1 } else { 0 }));
+    }
+    assert_eq!(m.pending.len(), 8);
+    assert_eq!(m.settle([9; 32], 10, 10).0, 64 * FEE);
+    assert_eq!(m.plots.len(), before + 64);
+    for n in 10..=18 {
+        let key = (ActorId::new([n; 32]), 2);
+        assert_eq!(m.receipts[&key].5, if n == 18 { 8 * FEE } else { 0 });
+        finish(&mut m, key, 10);
+    }
+    assert_eq!(m.funds.pending, 0);
+}
+
+#[test]
+fn last_four_slots_accept_four_but_not_five() {
+    for n in [4u64, 5] {
+        let (mut m, c) = base();
+        for token in 2..=4 {
+            m.pending.insert(token, (2..22).map(|i| c + i).collect());
+        }
+        let ids = (2..2 + n).map(|i| c + i).collect();
+        assert_eq!(
+            east(&mut m, c, Some((1, ids))),
+            Some(if n == 4 { 1 } else { 3 })
+        );
+        assert_eq!(
+            m.pending.values().map(Vec::len).sum::<usize>(),
+            if n == 4 { 64 } else { 60 }
+        );
+    }
 }
