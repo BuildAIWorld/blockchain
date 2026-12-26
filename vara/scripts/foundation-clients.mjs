@@ -34,7 +34,10 @@ async function rejectGamePins() {
   await assert.rejects(open({ first: pin.network }), /DEV_CHAIN/)
   await assert.rejects(open({ world: pin.block }), /WORLD_BINDING/)
   await assert.rejects(open({ registry: '0x' + '00'.repeat(32) }), /WORLD_BINDING/)
-  await assert.rejects(open({ registry: retired }), /Invalid contract reply|Program not found/i)
+  await assert.rejects(
+    open({ registry: retired }),
+    /Invalid contract reply|Program not found|8000: Runtime error: .*Failed to get last message from the queue/i,
+  )
   await open({})
   console.log('Game SDK rejected wrong network, first block, world, empty and retired directory')
 }
