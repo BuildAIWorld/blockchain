@@ -36,7 +36,13 @@ export type Spec = [
 ]
 export type Descriptor = [Spec, string, string[], number, number, [number, number]]
 export type FoundationPin = { registry: string; world: string }
-export type Connection = { api: ApiPromise; ws: WsProvider; owner: string }
+export type Connection = {
+  api: ApiPromise
+  ws: WsProvider
+  owner: string
+  first?: string
+  revalidate?: () => Promise<void>
+}
 export type Role = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10
 type Method<R extends Role> = keyof (typeof deployedCode)[R]['headers'] & string
 const zero = '0x' + '00'.repeat(32)

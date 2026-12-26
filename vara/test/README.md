@@ -35,7 +35,7 @@ The static game tests also replay finalized head notifications. They cover skipp
 
 [Foundation tests](foundation.test.ts) also cover payer and epoch mismatches, literal text, harvest limits and pending order keys. [Budget tests](budget.test.mjs) check workload cardinality and duplicate issuance using synthetic input. Use [isolated cost comparisons](../scripts/README.md#isolated-cost-comparisons) for actual chain evidence.
 
-The same suite rejects standalone builds without a pin, mismatched wallet sessions, expired block frames and ambiguous payer orders. Browser checks use [the foundation runner](../scripts/README.md#foundation-clients).
+[Public SDK tests](publicSdk.test.ts) check build conditions, conflicting selections and expired wallet responses. The same suite rejects standalone builds without reviewed bindings, mismatched wallet sessions, expired block frames and ambiguous payer orders. Browser checks use [the foundation runner](../scripts/README.md#foundation-clients).
 
 The foundation tests distinguish refusal before departure from failed registration after arrival. They check the full refund, malformed terms, the retained fare and the number of order lookups. Run the [restart check](../scripts/README.md#fault-recovery) for signed Development transactions.
 

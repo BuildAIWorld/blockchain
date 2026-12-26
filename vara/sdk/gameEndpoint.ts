@@ -1,4 +1,4 @@
-// Overridden only in an isolated build alongside the generated deployment module.
+import { DEV_WS } from './config.js'
 export const gameEndpoint: {
   environment: 'dev' | 'test'
   rpc: string
@@ -6,6 +6,6 @@ export const gameEndpoint: {
   message?: string
 } = {
   environment: 'dev',
-  rpc: 'ws://127.0.0.1:9944',
+  rpc: DEV_WS,
   social: false,
 }

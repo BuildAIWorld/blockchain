@@ -24,7 +24,7 @@ function inspect(archive) {
   const { files } = archive
   const listed = new Set(files.map(({ path }) => path))
   for (const path of listed)
-    assert(/^(?:LICENSE|README\.md|package\.json|(?:council|game|node)\.js|types\/[a-zA-Z0-9]+\.d\.ts)$/.test(path), 'Unexpected file ' + path)
+    assert(/^(?:LICENSE|README\.md|package\.json|(?:(?:council|game)(?:\.dev)?|node|networks)\.js|types\/[a-zA-Z0-9]+\.d\.ts)$/.test(path), 'Unexpected file ' + path)
   for (const file of ['LICENSE', 'README.md', 'package.json']) assert(listed.has(file))
   const manifest = JSON.parse(execFileSync('tar', ['-xOf', join(dir, archive.filename), 'package/package.json']))
   assert.equal(manifest.name, name)
@@ -35,8 +35,15 @@ function inspect(archive) {
   assert.equal(manifest.publishConfig.access, 'public')
   assert.equal(manifest.publishConfig.registry ?? 'https://registry.npmjs.org/', 'https://registry.npmjs.org/')
   assert.deepEqual(manifest.scripts ?? {}, {})
-  assert.deepEqual(Object.keys(manifest.exports).sort(), ['./council', './game', './node'])
-  for (const entry of Object.values(manifest.exports)) {
+  assert.deepEqual(Object.keys(manifest.exports).sort(), ['./council', './game', './networks', './node'])
+  for (const [key, entry] of Object.entries(manifest.exports)) {
+    const direct = key === './game' || key === './council'
+    assert.deepEqual(Object.keys(entry), direct ? ['types', 'myaiworld-vara-dev', 'import'] : ['types', 'import'])
+    assert.equal(entry.import, key + '.js')
+    if (direct) {
+      assert.equal(entry['myaiworld-vara-dev'], key + '.dev.js')
+      assert(listed.has(entry['myaiworld-vara-dev'].slice(2)))
+    }
     assert(listed.has(entry.types.slice(2)))
     assert(listed.has(entry.import.slice(2)))
   }
@@ -59,14 +66,9 @@ function consume(source, integrity) {
     assert.equal(installed.version, dep)
     assert.equal(installed.integrity, digest('@myaiworld/protocol@' + dep))
   }
-  const sample = [
-    "import { varaConfig, validateDeployment } from '@myaiworld/vara/node'",
-    "import type * as Game from '@myaiworld/vara/game'",
-    "import type * as Council from '@myaiworld/vara/council'",
-    "if (typeof varaConfig !== 'function' || typeof validateDeployment !== 'function') throw Error()",
-  ].join('\n')
-  writeFileSync(join(dir, 'sample.mts'), sample)
-  execFileSync(process.execPath, ['sample.mts'], { cwd: dir, stdio: 'inherit' })
+  writeFileSync(join(dir, 'sample.mts'), readFileSync(new URL('../vara/scripts/sdk-types.mts', import.meta.url)))
+  for (const flags of [[], ['--conditions=myaiworld-vara-dev']])
+    execFileSync(process.execPath, [...flags, 'sample.mts'], { cwd: dir, stdio: 'inherit' })
   execFileSync(process.execPath, [fileURLToPath(import.meta.resolve('typescript/bin/tsc')),
     '--strict', '--noEmit', '--module', 'NodeNext', '--target', 'ES2023', 'sample.mts'],
     { cwd: dir, stdio: 'inherit' })

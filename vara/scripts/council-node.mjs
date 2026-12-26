@@ -5,6 +5,7 @@ import { existsSync, readFileSync, mkdirSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ApiPromise, Keyring, WsProvider } from '@polkadot/api'
 import { VARA_LOCAL } from '../dist/config.js'
+import { checkDevIdle } from './chain.mjs'
 import { installGear, args } from '../node/gear.mjs'
 import { finalized } from './project-control.mjs'
 
@@ -18,6 +19,7 @@ function identities(api, ws) {
   return { api, ws, keyring, alice, aurora, solara, operator }
 }
 export async function councilNode(deploy) {
+  await checkDevIdle()
   assert(!process.env.CARGO_TARGET_DIR, 'Use the verified per-program target directories')
   execFileSync(process.execPath, ['scripts/check-foundations.mjs'], { stdio: 'inherit' })
   if (extra) {

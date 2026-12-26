@@ -98,14 +98,9 @@ export async function evidence({ api, ws: apiProvider }, count) {
   }
 }
 if (import.meta.main) {
-  const result = {}
-  for (const [mode, port, count] of [
-    ['game', 19945, 7],
-    ['council', 19946, 11],
-  ]) {
-    await onDev(async (ctx) => {
-      result[mode] = await evidence(ctx, count)
-    }, port)
-  }
-  console.log(JSON.stringify(result, null, 2))
+  assert.equal(process.argv.length, 2, 'Use only the shared DEV')
+  await onDev(async (ctx) => {
+    const game = await evidence(ctx, 7)
+    console.log(JSON.stringify({ game }, null, 2))
+  })
 }

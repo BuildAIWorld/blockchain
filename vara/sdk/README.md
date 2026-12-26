@@ -82,4 +82,4 @@ Read Settlement.RuleStatus on Resident, World and Land, Conversation.Windows on 
 
 ## Published SDK
 
-[Consumer guide](PUBLIC.md) covers the three public entries. [Council permissions](councilCapabilities.ts) describe actions, review queues and role labels. Preview intent and details are display data. Signing always rechecks the internal plan. [Deployment validation](publicDeployment.ts) checks the public build input. [Node reader](nodeReader.ts) supplies status without browser globals.
+[Consumer guide](PUBLIC.md) covers the four public entries. [Networks](networks.ts) exposes metadata and a direct-build condition. [Selection](selectedNetwork.ts) checks environment and origin. [Binding](networkBinding.ts) is empty unless the reviewed packaging step selects the DEV export. Both clients verify the same world on 9944. [Council permissions](councilCapabilities.ts) describe actions, review queues and role labels. Preview intent and details are display data. Signing always rechecks the internal plan. [Deployment validation](publicDeployment.ts) checks the public build input. [Node reader](nodeReader.ts) supplies status without browser globals.

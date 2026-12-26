@@ -5,7 +5,7 @@ import { decodeAddress } from '@polkadot/util-crypto'
 import { u8aToHex } from '@polkadot/util'
 import type { PlayerSession, WalletAccount, WalletConnection } from '@myaiworld/protocol'
 import { network, verifyTarget } from './direct.js'
-import { VARA_LOCAL } from './config.js'
+import { VARA_LOCAL, DEV_WS } from './config.js'
 const key = (address: string) => u8aToHex(decodeAddress(address))
 
 // A direct wallet exposes Vara addresses to the UI. Only the extension's current
@@ -25,7 +25,16 @@ async function finalize(
   try {
     await new Promise<void>((resolve, reject) => {
       timer = setTimeout(() => reject(Error('TIMEOUT')), 120000)
-      tx.signAndSend(address, { signer }, (result) => {
+      const activeSigner: Signer = {
+        update: signer.update?.bind(signer),
+        async signPayload(payload) {
+          if (done) throw Error('STALE')
+          const signature = await signer.signPayload!(payload)
+          if (done) throw Error('STALE')
+          return signature
+        },
+      }
+      tx.signAndSend(address, { signer: activeSigner }, (result) => {
         if (result.isError || result.dispatchError) return reject(Error('PAYMENT_FAILED'))
         if (result.status.isReady || result.status.isInBlock) submitted()
         if (result.status.isFinalized) {
@@ -58,10 +67,9 @@ export function connectDev(player: PlayerSession, program: string) {
 export async function connectReader(
   player: Pick<PlayerSession, 'network' | 'genesis'> & { address?: string },
   program: string,
-  game: boolean | 'council-rehearsal' = false,
+  game = false,
 ) {
-  const rpc = game === 'council-rehearsal' ? 'ws://127.0.0.1:19946' : 'ws://127.0.0.1:9944'
-  const expected = game === true ? network : { rpc, local: true, genesis: VARA_LOCAL }
+  const expected = game ? network : { rpc: DEV_WS, local: true, genesis: VARA_LOCAL }
   if (!expected.local) verifyTarget()
   if (player.network !== 'vara' || player.genesis !== expected.genesis) throw Error('DEV_ONLY')
   if (player.address === '') throw Error('INVALID_ADDRESS')

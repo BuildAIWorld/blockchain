@@ -56,9 +56,24 @@ export async function connectGame(
     if ((await reader.registry.api.rpc.chain.getBlockHash(1)).toHex() !== pin.first)
       throw Error('DEV_CHAIN')
     const client = await openFoundation(reader.registry, pin)
+    let closed = false
+    const connection = {
+      ...reader.registry,
+      first: pin.first,
+      async revalidate() {
+        if (closed || !reader.registry.api.isConnected) throw Error('STALE')
+        if ((await reader.registry.api.rpc.chain.getBlockHash(1)).toHex() !== pin.first)
+          throw Error('DEV_CHAIN')
+        await openFoundation(reader.registry, pin)
+        if (closed) throw Error('STALE')
+      },
+    }
     return {
-      ...gameClient(client, reader.registry, player, signers),
-      close: reader.close,
+      ...gameClient(client, connection, player, signers),
+      close() {
+        closed = true
+        reader.close()
+      },
     }
   } catch (error) {
     reader.close()

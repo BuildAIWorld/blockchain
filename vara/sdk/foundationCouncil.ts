@@ -20,7 +20,6 @@ import type { Explorer } from './councilExplorerTypes.js'
 import { explorer } from './councilExplorer.js'
 import { VARA_LOCAL } from './config.js'
 
-declare const __councilRehearsal: boolean
 const empty = '0x' + '00'.repeat(32)
 const choice =
   '((H256,H256,H256),u64,u8,H256,(H256,H256,H256,(u32,u32,u32),[u64;2],u64,bool,bool),(u32,u32),(H256,u32),H256,u32,u8,u32,u32,u32,u32)'
@@ -437,12 +436,7 @@ export async function open(
   const site = globalThis.location.origin
   if (!['http://127.0.0.1:4178', 'http://127.0.0.1:5178'].includes(site)) throw Error('LOCAL_ONLY')
   const pin = structuredClone(source) as Pin
-  const rehearsal = typeof __councilRehearsal !== 'undefined' && __councilRehearsal
-  const reader = await connectReader(
-    { network: 'vara', genesis: pin.network },
-    pin.root.address,
-    rehearsal ? 'council-rehearsal' : false,
-  )
+  const reader = await connectReader({ network: 'vara', genesis: pin.network }, pin.root.address)
   const reg = reader.registry
   try {
     valid((await reg.api.rpc.chain.getBlockHash(1)).toHex() === pin.block)

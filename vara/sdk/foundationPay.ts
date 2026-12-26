@@ -8,6 +8,19 @@ import { paymentAt, type OrderKey } from './foundationMap.js'
 import type { GameRules } from './foundationRules.js'
 import { amount } from './registry.js'
 
+// A wallet prompt may outlive the active reader or account. Never submit its stale response.
+export function checkedSigner(signer: Signer, verify: () => Promise<void>): Signer {
+  return {
+    async signPayload(payload) {
+      await verify()
+      const signature = await signer.signPayload!(payload)
+      await verify()
+      return signature
+    },
+    update: signer.update?.bind(signer),
+  }
+}
+
 type Call = { program: string; payload: string; value: bigint }
 export function checkout(
   client: Foundation,
@@ -16,10 +29,20 @@ export function checkout(
   signers: WeakMap<WalletConnection, Signer>,
 ) {
   const { api, owner, ws } = connection
-  const storage = ['foundation', client.world, owner].join('/')
+  const storage = [
+    'foundation',
+    player?.genesis,
+    connection.first,
+    client.world,
+    client.registry,
+    owner,
+  ].join('/')
+  const previous = ['foundation', client.world, owner].join('/')
   let last: OrderKey | undefined
   try {
-    const [r, n] = globalThis.localStorage?.getItem(storage)?.split('/') ?? []
+    // A legacy key cannot establish a chain binding. Keep it untouched for old clients.
+    const saved = globalThis.localStorage?.getItem(connection.first ? storage : previous)
+    const [r, n] = saved?.split('/') ?? []
     if (
       (r === '3' || r === '4' || r === '5') &&
       n &&
@@ -33,7 +56,10 @@ export function checkout(
   function remember(key: OrderKey) {
     last = key
     try {
-      globalThis.localStorage?.setItem(storage, key.role + '/' + key.nonce)
+      globalThis.localStorage?.setItem(
+        connection.first ? storage : previous,
+        key.role + '/' + key.nonce,
+      )
     } catch {
       /* Memory only. */
     }
@@ -90,8 +116,17 @@ export function checkout(
         )
           throw Error('QUOTE_CHANGED')
         const { account, signer } = signingAccount(wallet, signers, owner)
-        if (player.expiresAt <= Date.now()) throw Error('STALE')
-        await finalize(program, tx, account.address, signer, onSent)
+        const checkSession = async () => {
+          await connection.revalidate?.()
+          const current = signingAccount(wallet, signers, owner)
+          if (
+            player.expiresAt <= Date.now() ||
+            current.signer !== signer ||
+            current.account.address !== account.address
+          )
+            throw Error('STALE')
+        }
+        await finalize(program, tx, account.address, checkedSigner(signer, checkSession), onSent)
       },
     }
   }

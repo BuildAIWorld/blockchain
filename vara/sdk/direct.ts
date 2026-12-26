@@ -1,5 +1,5 @@
 import type { NetworkStatus, WorldConfig } from '@myaiworld/protocol'
-import { VARA_LOCAL, VARA_TESTNET } from './config.js'
+import { DEV_WS, VARA_LOCAL, VARA_TESTNET } from './config.js'
 import { gameEndpoint } from './gameEndpoint.js'
 import {
   deploymentVersion,
@@ -15,7 +15,7 @@ export function target(pin: typeof gameEndpoint) {
   const endpoint = new URL(pin.rpc)
   if (
     local
-      ? !['ws://127.0.0.1:9944', 'ws://127.0.0.1:19945', 'ws://127.0.0.1:19946'].includes(pin.rpc)
+      ? pin.rpc !== DEV_WS
       : pin.environment !== 'test' ||
         endpoint.protocol !== 'wss:' ||
         !/^wss:\/\/[a-z0-9.-]+(?::[0-9]+)?(?:\/[a-z0-9._~/-]*)?$/i.test(pin.rpc) ||
@@ -29,7 +29,7 @@ export function target(pin: typeof gameEndpoint) {
     throw Error('NETWORK_PIN')
   return { genesis: local ? VARA_LOCAL : VARA_TESTNET, local, rpc: pin.rpc }
 }
-export const network = target(gameEndpoint)
+export const network = Object.freeze(target(gameEndpoint))
 export const gameConfig: WorldConfig = {
   environment: gameEndpoint.environment,
   continent: 'vara',
@@ -54,6 +54,7 @@ export function watchFinality(
   show: (status: NetworkStatus | null) => void,
   address: string,
   first?: string,
+  world?: string,
 ) {
   let active = true,
     generation = 0,
@@ -94,6 +95,11 @@ export function watchFinality(
       }
       api.once('disconnected', lost)
       if (first && (await api.rpc.chain.getBlockHash(1)).toHex() !== first) throw Error('DEV_CHAIN')
+      if (world) {
+        const { openFoundation } = await import('./foundation.js')
+        await openFoundation(reader.registry, { registry: address, world })
+        if (!active || id !== generation) return reader.close()
+      }
       const name = (await api.rpc.system.chain()).toString()
       let height = -1
       stop = await api.rpc.chain.subscribeFinalizedHeads((header) => {

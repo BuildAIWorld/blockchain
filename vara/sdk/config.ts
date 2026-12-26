@@ -3,6 +3,9 @@ export const VARA_LOCAL = '0x93fc79b37efe4477a92c1c1fb03b58026921fc0221bc0a7331e
 export const VARA_TESTNET = '0x525639f713f397dcf839bd022cd821f367ebcf179de7b9253531f8adbe5436d6'
 export const VARA_MAINNET = '0xfe1b4c55fd4d668101126434206571a7838a8b6b93a6d1b95d607e78e6c53763'
 
+const DEV_HOST = '127.0.0.1:9944'
+export const DEV_WS = 'ws://' + DEV_HOST
+
 export function varaConfig(env: NodeJS.ProcessEnv = process.env) {
   if (env.VARA_RPC_URL || env.VARA_GENESIS_HASH)
     throw Error('Replace VARA_RPC_URL and VARA_GENESIS_HASH with VARA_NETWORK (dev, test or main)')
@@ -10,7 +13,7 @@ export function varaConfig(env: NodeJS.ProcessEnv = process.env) {
   if (environment === 'dev')
     return {
       environment,
-      endpoint: 'http://127.0.0.1:9944',
+      endpoint: 'http://' + DEV_HOST,
       genesis: VARA_LOCAL,
       symbol: 'TVARA',
     } as const

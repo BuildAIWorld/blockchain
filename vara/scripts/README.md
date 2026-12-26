@@ -145,12 +145,7 @@ node scripts/commute-report.mjs /tmp/social-move.log /tmp/world-move.log
 
 ## Foundation clients
 
-[Local deployment](foundation-dev.mjs) checks the first block, world origin, project authority and code set. A private local journal identifies a run. For persistent games, [deployment](foundation-deploy.mjs) enforces roles 0 through 6 and no charter. The [browser build](foundation-browser.mjs) reads the game pin from `foundation.world.json` and expects an empty Council list. Existing ten-program worlds still require their matching Council pin. A missing program cannot switch the build to a smaller deployment. The node must match the first block and genesis hash.
-
-1. From vara run `npm run foundation:dev` and then `npm run node`. For already verified pins, rebuild with `npm run foundation:browser`.
-2. Configure a matching public deployment pin in Web and run `npm run build:static`. For a world with a charter, also run `npm run build:council` from Council.
-3. From vara run `node scripts/foundation-clients.mjs`. For a running seven-role release use `MAW_GAME_PIN=.local/game-dev-v29.json node scripts/foundation-clients.mjs --running`. Otherwise use Chrome and free port 4177. The test checks the Vara address in the header and clipboard with an injected generic address, compares the pre-birth wallet panel with native available funds, checks that workshop and governance controls are absent, simulates an RPC interruption and refuses browser transactions. Use an unregistered DEV Alice account. With a charter, leave 4178 free for the same-block Council checks. The injected Council signer signs only the test login challenge.
-4. `node scripts/foundation-wallet-check.mjs` runs signed actions on its own temporary node. Handover offers pass the rule version from the displayed post-travel snapshot. [The Council session](foundation-session.mjs) uses a test account, checks the proposed destination and reconciles inclusion with the business result. The isolated run never publishes its pins to the browser build.
+Use one local DEV on 9944. [Legacy harnesses](project-node.mjs) and [legacy Council](council-node.mjs) refuse to start alongside it. Do not run them for the current SDK. [Browser verification](foundation-clients.mjs) checks the reviewed Release, Web reconnect, a refused wallet request and read-only Council. Start the corresponding Web and Council previews first and use `node scripts/foundation-clients.mjs --running`, or run without the flag to serve the two installed builds. No custom pins or separate rehearsal nodes are supported. Use [SDK smoke checks](#public-sdk) for a same-block comparison without a browser.
 
 [Read diagnostics](foundation-reads.mjs) use one verified, open connection. They report provider requests minus cache hits and the change in the provider receive counter for each view at the same hash. Compare detail after map loading with a fresh snapshot of the same hash. Both must give identical weather and terrain. Report any change in requests and bytes separately from the equality check. These figures exclude installation, connection setup and full browser traffic.
 
@@ -251,28 +246,18 @@ Run from vara after building the SDK. [Survey](foundation-survey.mjs) starts a d
 
 Use [fault recovery](#fault-recovery) for a separate interrupted order. Run `npm run foundation:clients -- --running` against the hub preview at 4177 and matching DEV at 9944 for browser reconnection, balance and refusal checks. This mode leaves both running.
 
-[World v4 browser packaging](foundation-browser.mjs) compares the ordered code IDs with the generated headers. A game pin contains seven programs; a chartered pin contains ten or eleven including the optional Treasury. A deployment number alone is insufficient. This check does not deploy or migrate a world.
-
 ## Council management rehearsal
 
-Run `npm run council:sandbox` in `vara/`. [The launcher](council-sandbox.mjs) rebuilds all programs offline, verifies metadata, starts a temporary Development node on loopback 19946 and sets up a charter and project proxy. It prints the command for the sibling Council checkout. The temporary SDK and pin are separate from `dist/` and expire with the process. Use only local DEV accounts. The shared node on 9944 is not touched.
-
-`npm run council:sandbox -- --check` uses only disposable identities, reads every public query and exercises [treasury, proposal and rule transitions](foundation-session.mjs), then exits. Allow several minutes for deployment and notice periods. A successful dispatch does not prove delivery to every program.
+The standalone launcher and application pin generator have been retired. Use the shared world for read-only inspection. Historical signed and disposable exercises here are outside the current SDK checks. Do not run them or redirect them to the shared chain.
 
 ## Contract release
 
-After `npm run build` for the existing network helpers and `npm run check:foundations`, use [contract-release.mjs](contract-release.mjs) from vara with argument `game` on an empty isolated local DEV node at 19945 or `council` at 19946. Both modes sign with local development accounts, create a pure proxy and deploy programs. Council also schedules a real rule transition on that isolated chain. Use separate disposable stores and never use either command on a shared node.
-
-The script checks the Wasm files against the contract manifest, reads three Settlement ledgers and Message windows at finalized hashes, and writes a public deployment journal under .local keyed by block one. It refuses to redeploy with an existing journal. Inspect incomplete journals and chain state before recovery. Only a verified journal is suitable for SDK checks.
-
-Once both isolated nodes have verified journals, run `node scripts/contract-evidence.mjs` to reconcile each upload transaction, code ID, instrumented size and finalized block. The JSON report contains public DEV identifiers only. The older `foundation-dev.mjs` browser workflow checks that the compiled SDK matches the contract manifest before creating a world.
+[Release verification](contract-release.mjs) retains historical artifact and transition checks. Its old deployment command is disabled. Use the existing ABI 29 release evidence. [Contract evidence](contract-evidence.mjs) can read the seven uploads from the shared node while archival state is available. A missing block is not a reason to redeploy. Do not create or reset a node to run an SDK build.
 
 ## Public SDK
 
-In vara run `node scripts/sdk-bindings.mjs` to compare the generated binding with the reviewed contract manifest. Use `--generate` only after contract release. Run `npm run build` and `node scripts/sdk-package.mjs`. The printed staging directory contains only the three entry points, declaration closure, package metadata, guide and license. Pack from there using `npm pack --ignore-scripts`. Never publish the private tools workspace.
+From vara, run `npm run build` and `node scripts/sdk-bindings.mjs`. [Release input](game-dev-v29.json) is the public contract Release attachment. [Pin verification](sdk-pins.mjs) checks its bytes and the reviewed manifest against independently recorded digests. With private local evidence, run `node scripts/sdk-pins.mjs RELEASE_EVIDENCE VERIFIED_GAME_JOURNAL`. Only the allowlisted public fields enter the direct exports. No journal is needed for clean builds.
 
-Install the exact archive into a clean external ESM project, copy [sdk-types.mts](sdk-types.mts) and [sdk-smoke.mjs](sdk-smoke.mjs) there and typecheck with TypeScript using strict NodeNext and target ES2023. Bundle game.js and council.js for browsers separately. Run `node sdk-smoke.mjs GAME_EVIDENCE COUNCIL_EVIDENCE` with the verified local release records and DEV nodes on 9944 and 19946. Add `--archive` while transition state is retained. Repeat with a clean registry install and verify the archive integrity.
-
-Run `node scripts/sdk-pins.mjs EVIDENCE GAME_EVIDENCE COUNCIL_EVIDENCE` with the release evidence and verified deployment journals. Check the two printed SHA-256 values against the approved build pins. Only the generated public JSON files go to the DEV builds.
+Run `node scripts/sdk-package.mjs` and pack the printed directory. In a separate empty ESM project, install the archive, copy [sdk-types.mts](sdk-types.mts) and [sdk-smoke.mjs](sdk-smoke.mjs), check types with strict NodeNext and ES2023, and run the types sample with and without `--conditions=myaiworld-vara-dev`. Run `node --conditions=myaiworld-vara-dev sdk-smoke.mjs` against the already running 9944. Repeat with the verified registry version. This compares both clients at a single finalized block and rejects governance access.
 
 [Trusted publishing](../../.github/workflows/README.md#trusted-publishing) packs the generated public SDK directory. SDK tags are independent of contract tags and the private tooling version.

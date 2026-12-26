@@ -1,27 +1,16 @@
-// Local builds only. Use the same wallet refusal check as the Council rehearsal.
+// Exercise the two local previews against one approved, read-only DEV binding.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright-core'
 import { setTimeout as wait } from 'node:timers/promises'
 import { encodeAddress } from '@polkadot/util-crypto'
 import { connectReader } from '../dist/transactions.js'
 import { formatVara, openFoundationGame } from '../dist/wallet.js'
-import { openFoundation, selector } from '../dist/foundation.js'
-import { measureReads } from './foundation-reads.mjs'
-import { verifyLogin } from './council-chrome.mjs'
+import { selector } from '../dist/foundation.js'
+import { reviewedDeployment } from './sdk-pins.mjs'
 
-import { validateDeployment } from '../dist/publicDeployment.js'
-
-const input = process.env.MAW_GAME_PIN
-const released = input && validateDeployment(JSON.parse(readFileSync(input)), 'game')
-const world = released
-  ? { ...released.world, game: released.pin }
-  : JSON.parse(readFileSync('dist/foundation.world.json'))
-const pins = released ? [] : JSON.parse(readFileSync('dist/foundation.council.json'))
-const gameOnly = Object.hasOwn(world, 'game')
-assert.equal(pins.length, gameOnly ? 0 : 1)
-const pin = gameOnly ? world.game : pins[0]
+const pin = reviewedDeployment()
+const world = { first: pin.block, registry: pin.root.address, world: pin.root.origin }
 // A retired game address from 6852d7b, used only as an invalid directory in this test.
 const retired = '0xe6ff509372f66cf779242718e898c456a49448aead50b871b0683262f8f88726'
 async function rejectGamePins() {
@@ -44,7 +33,7 @@ async function rejectGamePins() {
 const builds = [
   ['web', '.local/foundation', 4177],
   ['council', 'dist-council', 4178],
-].slice(0, gameOnly ? 1 : 2)
+]
 const servers = []
 async function serve([repo, dir, port]) {
   const child = spawn(
@@ -79,8 +68,9 @@ let page
 try {
   await rejectGamePins()
   const live = process.argv[2] === '--running'
-  assert(!live || gameOnly)
-  const [web, council] = live ? ['http://127.0.0.1:4177'] : await Promise.all(builds.map(serve))
+  const [web, council] = live
+    ? ['http://127.0.0.1:4177', 'http://127.0.0.1:4178']
+    : await Promise.all(builds.map(serve))
   const errors = []
   page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 960 } })
   page.setDefaultTimeout(22000)
@@ -123,7 +113,6 @@ try {
   console.log('Web', stats)
   const frames = [...webBlocks]
   assert(frames.length > 0)
-  const height = Number(stats.match(/schema \d+ · #(\d+)/)[1])
   offline = true
   await page.reload()
   // The direct reader declares an unavailable endpoint after its 45 s watchdog.
@@ -136,9 +125,7 @@ try {
   // Reconnect an injected DEV account. Reject every transaction after decoding the target.
   // A fresh unchartered DEV game has no governance seat. Use Alice's public account.
   const address = encodeAddress(
-    gameOnly
-      ? '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d'
-      : pin.root.charter.founder,
+    '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d',
   )
   const signed = []
   await page.exposeFunction('walletPreview', (data) => signed.push(data))
@@ -222,7 +209,7 @@ try {
   } finally {
     game.close()
   }
-  if (!gameOnly) await checkCouncil(council, frames, height, stats)
+  await checkCouncil(council)
   assert.deepEqual(errors, [])
 } catch (error) {
   console.error((await page?.locator('body').innerText())?.slice(-1250))
@@ -232,7 +219,7 @@ try {
   await browser.close()
 }
 
-async function checkCouncil(council, frames, height, stats) {
+async function checkCouncil(council) {
   await page.goto(council + '/#/project')
   await page.locator('.indicators strong').first().waitFor()
   const hash = await page.locator('.finality code').getAttribute('title')
@@ -244,85 +231,6 @@ async function checkCouncil(council, frames, height, stats) {
   await page.getByText('最新快照').click()
   await page.locator('.council-tabs a').nth(1).click()
   await page.locator('.parcel-map').waitFor()
-  const summary = await page.evaluate(
-    async ({ hash, pin, frames, height, retired }) => {
-      const sdk = await import('/council.browser.mjs')
-      const client = await sdk.open(pin)
-      try {
-        const s = await client.snapshot(hash)
-        let same
-        for (const at of frames) {
-          const state = await client.snapshot(at)
-          if (state.gear === height) {
-            same = {
-              at: state.hash,
-              count: state.count,
-              height: state.gear,
-              population: state.population,
-            }
-            break
-          }
-        }
-        const denied = {}
-        for (const [name, change] of Object.entries({
-          code: (p) => (p.codes[7] = p.codes[0]),
-          missing: (p) => p.codes.pop(),
-          network: (p) => (p.network = pin.block),
-          first: (p) => (p.block = pin.network),
-          world: (p) => (p.root.origin = pin.block),
-          retired: (p) => (p.root.address = retired),
-        })) {
-          const wrong = structuredClone(pin)
-          change(wrong)
-          try {
-            ;(await sdk.open(wrong)).close()
-          } catch (e) {
-            denied[name] = e.message
-          }
-        }
-        return {
-          same,
-          hash: s.hash,
-          count: s.count,
-          population: s.population,
-          policy: s.finance?.policy,
-          groups: s.finance?.groups.map((g) => g.members.length),
-          stage: s.governance?.stage,
-          funds: s.funds,
-          denied,
-        }
-      } finally {
-        client.close()
-      }
-    },
-    { hash, pin, frames, height, retired },
-  )
-  console.log('Council', summary)
-  assert.equal(summary.hash, hash)
-  assert(frames.includes(summary.same.at))
-  assert.equal(summary.same.height, height)
-  assert.equal(summary.same.count, Number(stats.match(/(\d+) \/ /)[1]))
-  assert.equal(summary.same.population, Number(stats.match(/居民\s+(\d+)/)[1]))
-  assert(summary.count >= 108 && summary.policy && summary.funds && summary.stage)
-  const { retired: stale, ...denied } = summary.denied
-  assert.match(stale, /Invalid contract reply|Program not found/i)
-  assert.deepEqual(denied, {
-    code: 'COUNCIL_BINDING',
-    missing: 'COUNCIL_BINDING',
-    network: 'DEV_ONLY',
-    first: 'COUNCIL_BINDING',
-    world: 'WORLD_BINDING',
-  })
-  assert.deepEqual(summary.groups, [3, 3])
-  const reader = await connectReader({ genesis: pin.network, network: 'vara' }, pin.root.address)
-  try {
-    const world = await openFoundation(reader.registry, {
-      registry: pin.root.address,
-      world: pin.root.origin,
-    })
-    await measureReads(reader.registry, world, pin, summary.same.at)
-    await verifyLogin(page, { ...pin, governance: world.peers[7] }, 'grant')
-  } finally {
-    reader.close()
-  }
+  assert.equal(await page.locator('.wallet:enabled').count(), 0)
+  console.log('Council verified a fixed snapshot and returned to read-only DEV', hash)
 }

@@ -36,9 +36,6 @@
   "scripts": {
     "build": "tsc -b",
     "check:docs": "node scripts/abi-snapshot.mjs --check",
-    "foundation:dev": "npm run build && node scripts/foundation-dev.mjs && node scripts/foundation-browser.mjs",
-    "council:sandbox": "npm run build && node scripts/council-sandbox.mjs",
-    "foundation:browser": "npm run build && node scripts/foundation-browser.mjs",
     "foundation:clients": "node scripts/foundation-clients.mjs",
     "foundation:wallet-check": "npm run build && node scripts/foundation-wallet-check.mjs",
     "foundation:game": "npm run build && node scripts/foundation-game.mjs",

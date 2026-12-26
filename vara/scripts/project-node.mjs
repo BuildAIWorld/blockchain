@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ApiPromise, Keyring, WsProvider } from '@polkadot/api'
 import { VARA_LOCAL } from '@myaiworld/vara'
+import { checkDevIdle } from './chain.mjs'
 import { installGear } from '../node/gear.mjs'
 import { finalized } from './project-control.mjs'
 
@@ -27,10 +28,8 @@ export async function withRestart(before, after, trace) {
 }
 
 async function nodeSession(run, rpc, storage, trace) {
-  assert(
-    rpc === 0 || rpc === 9944 || rpc === 19945 || rpc === 19946,
-    'Only the isolated preview port is supported',
-  )
+  assert(rpc === 0 || rpc === 9944, 'Retired DEV port')
+  await checkDevIdle()
   const child = spawn(
     installGear(),
     [

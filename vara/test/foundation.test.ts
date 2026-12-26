@@ -386,11 +386,11 @@ test('pending birth and closed payments are scoped to the exact payer order', as
 import { frames, publicViews } from '../sdk/foundationViews.js'
 import { orderAt } from '../sdk/foundationReceipt.js'
 import { gameClient } from '../sdk/foundationGame.js'
-import { openWilderness } from '../sdk/foundationWallet.js'
+import { createGameClient } from '../sdk/foundationWallet.js'
 import type { Connection } from '../sdk/foundation.js'
 
-test('standalone wallet fails closed without bundled pins or with a different account', () => {
-  assert.throws(() => openWilderness(VARA_LOCAL), /WORLD_PIN/)
+test('standalone wallet fails closed without a reviewed direct build or with a different account', async () => {
+  await assert.rejects(createGameClient({ environment: 'dev' }), /WORLD_UNCONFIGURED/)
   const [, world, peers] = fixture(10)
   const client = { world, peers, owner: peers[1] } as unknown as Foundation
   const connection = { owner: client.owner } as Connection

@@ -4,7 +4,7 @@
 
 My AI World models each blockchain network as a continent. This repository implements the rules that turn player actions into durable records of identity, land, resources, and payments. **Vara** is the current implementation, with Rust and Sails programs, a TypeScript SDK, and local Gear tooling.
 
-> **Development networks only.** The [local foundation clients](vara/README.md#local-foundation-clients) use seven programs for new static games without a charter. Existing ten-program worlds retain their separate Council client. The [v23 and v26 snapshots](vara/scripts/foundations.json) are historical references.
+> **Development networks only.** The [local foundation clients](vara/README.md#local-foundation-clients) use seven programs for new static games without a charter. All current clients share one DEV node on 9944. Council can inspect this world but cannot sign governance actions. The [v23 and v26 snapshots](vara/scripts/foundations.json) are historical references.
 
 ## Quick start
 
@@ -39,7 +39,7 @@ This compiles the SDK and runs the [offline tests](vara/test/README.md). For add
 | [SDK](vara/sdk/README.md) | Wallet integration, SCALE encoding, finalized reads, and receipts |
 | [Node tools](vara/node/README.md) and [scripts](vara/scripts/README.md) | Local networks, program builds, deployment, regression checks, and native treasury operations |
 
-Web and Council independently pin the [published Vara SDK](vara/sdk/PUBLIC.md) and use its game and council entry points. The node entry supports status and identity checks. World Node still uses its locked legacy archive. [Shared packages](https://github.com/BuildAIWorld/packages) encode data and compute routes and estimates offline. The ledger verifies the submitted route against the actual starting position, each step, the applicable price, and attached funds.
+Web and Council independently pin the [published Vara SDK](vara/sdk/PUBLIC.md) and use its game and council entry points. The node entry supports status and identity checks. World Node uses the registry package. The networks entry supplies build metadata. [Shared packages](https://github.com/BuildAIWorld/packages) encode data and compute routes and estimates offline. The ledger verifies the submitted route against the actual starting position, each step, the applicable price, and attached funds.
 
 <a name="发布与兼容边界"></a>
 

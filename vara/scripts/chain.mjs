@@ -1,11 +1,26 @@
+import { connect } from 'node:net'
 import { ApiPromise, Keyring, WsProvider } from '@polkadot/api'
 import { VARA_LOCAL, VaraReader, varaConfig } from '@myaiworld/vara'
 
+// Old test harnesses must never start another Gear process alongside the shared DEV.
+export async function checkDevIdle() {
+  await new Promise((resolve, reject) => {
+    const socket = connect({ host: '127.0.0.1', port: 9944 })
+    socket.once('error', (error) => (error.code === 'ECONNREFUSED' ? resolve() : reject(error)))
+    const refuse = () => {
+      socket.destroy()
+      reject(Error('Shared DEV is already running. Do not start a second chain.'))
+    }
+    socket.once('connect', refuse)
+    socket.setTimeout(2000, refuse)
+  })
+}
+
 export async function onDev(action, port = 9944) {
-  if (![9944, 19945, 19946].includes(port)) throw Error('Unexpected DEV endpoint')
+  if (port !== 9944) throw Error('Unexpected DEV endpoint')
   const config = varaConfig()
   if (config.environment !== 'dev') throw Error('Dev only')
-  if (port === 9944) await new VaraReader(config).status()
+  await new VaraReader(config).status()
   const ws = new WsProvider('ws://127.0.0.1:' + port, false)
   try {
     await ws.connect()

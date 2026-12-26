@@ -54,12 +54,8 @@ The standalone client connects to Gear through [the SDK](sdk/README.md#direct-ga
 
 ## Local foundation clients
 
-With the offline Rust toolchain and Gear installed, run `npm run foundation:dev` using the local DEV node. This command can create a project proxy and send development transactions. It verifies eleven code IDs and headers, then selects only WorldRegistry, Environment, Catalog, Resident, World, Land and Message for deployment. New worlds have no charter or Council pin. Governance, VotingBond, Workshop and Treasury are available in the [isolated Council rehearsal](scripts/README.md#council-management-rehearsal). For existing public pins, `npm run foundation:browser` rebuilds legacy local diagnostics only. Start the persistent local node with `npm run node`.
-
-The [browser verification](scripts/README.md#foundation-clients) checks Web and checks chartered Council actions separately. Current game-only worlds can be inspected without signing in Council. Neither public deployment nor historical state import is supported.
-
-Deployment and ABI 29 use the seven game roles, surface 4 and schema 1. Use the [public package](sdk/PUBLIC.md) and a verified pin for each browser build. The [survey and purchase checks](scripts/README.md#survey-and-purchase-checks) use an isolated world for signed workloads.
+Use one existing loopback DEV on 9944 for all clients. The [public SDK](sdk/PUBLIC.md) resolves one reviewed ABI 29 deployment for Web and Council. It has WorldRegistry, Environment, Catalog, Resident, World, Land and Message. Council is read-only. See [browser verification](scripts/README.md#foundation-clients) and [package verification](scripts/README.md#public-sdk). Do not run historical temporary-node exercises on this chain. Contract redeployment, state migration and resetting the chain are separate operations.
 
 ## Independent contract verification
 
-Run `npm run check:foundations` to compare the eleven programs to the reviewed contract baseline. See [deployment verification](scripts/README.md#contract-release) for isolated local checks. The contract revision and the browser SDK may differ until the SDK has been released.
+Run `npm run check:foundations` to compare the eleven programs to the reviewed contract baseline. See [deployment verification](scripts/README.md#contract-release) for current constraints. The contract revision and the browser SDK may differ until the SDK has been released.

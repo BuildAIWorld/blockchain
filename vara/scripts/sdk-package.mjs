@@ -7,11 +7,20 @@ import { deployedCode } from '../dist/foundationHeaders.js'
 import reviewed from './foundation-contracts.json' with { type: 'json' }
 import manifest from '../package.json' with { type: 'json' }
 import './sdk-bindings.mjs'
+import { reviewedDeployment, source as release } from './sdk-pins.mjs'
+import { directCondition } from '../dist/networks.js'
+
+const pin = reviewedDeployment()
 
 assert.equal(JSON.stringify(deployedCode), JSON.stringify(reviewed))
 mkdirSync('.local', { recursive: true })
 const out = mkdtempSync('.local/public-vara-')
-const entries = { game: 'foundationWallet', council: 'publicCouncil', node: 'publicNode' }
+const entries = {
+  game: 'foundationWallet',
+  council: 'publicCouncil',
+  node: 'publicNode',
+  networks: 'networks',
+}
 const types = join(out, 'types')
 mkdirSync(types)
 const emitted = new Set()
@@ -26,7 +35,7 @@ function declarations(name) {
   writeFileSync(join(types, name + '.d.ts'), source)
 }
 const exports = {}
-for (const [entry, source] of Object.entries(entries)) {
+async function bundle(entry, source, direct) {
   const result = await build({
     entryPoints: ['dist/' + source + '.js'],
     bundle: true,
@@ -40,6 +49,15 @@ for (const [entry, source] of Object.entries(entries)) {
       {
         name: 'exclude-legacy-world',
         setup(b) {
+          if (direct)
+            b.onLoad({ filter: /\/networkBinding\.js$/ }, () => ({
+              contents:
+                'export const revision = ' +
+                release.revision +
+                '; export function deployment() { return ' +
+                JSON.stringify(pin) +
+                ' }',
+            }))
           b.onLoad({ filter: /\/genesisDeployment\.js$/ }, () => ({
             contents:
               'export const wildernessProgram = undefined, projectAccount = undefined, worldOrigin = undefined, deploymentVersion = undefined, registryPin = undefined, moduleCodes = []',
@@ -68,9 +86,21 @@ for (const [entry, source] of Object.entries(entries)) {
     for (const id of readFileSync('sdk/' + file + '.ts', 'utf8').match(/0x[0-9a-f]{64}/g) ?? [])
       assert(!code.includes(id), file + ' in ' + entry)
   }
-  writeFileSync(join(out, entry + '.js'), code)
+  for (const id of [pin.block, pin.root.origin, pin.root.address])
+    assert.equal(code.includes(id), direct, 'Unexpected binding for ' + entry)
+  assert(!/__foundationWorld|__councilRehearsal|127\.0\.0\.1:1994[56]/.test(code))
+  if (entry === 'networks') assert(inputs.every((path) => /\/(config|networks)\.js$/.test(path)))
+  const file = entry + (direct ? '.dev' : '') + '.js'
+  writeFileSync(join(out, file), code)
+  return './' + file
+}
+for (const [entry, source] of Object.entries(entries)) {
   declarations(source)
-  exports['./' + entry] = { types: './types/' + source + '.d.ts', import: './' + entry + '.js' }
+  const conditions = { types: './types/' + source + '.d.ts' }
+  if (entry === 'game' || entry === 'council')
+    conditions[directCondition('dev')] = await bundle(entry, source, true)
+  conditions.import = await bundle(entry, source, false)
+  exports['./' + entry] = conditions
 }
 copyFileSync('../LICENSE', join(out, 'LICENSE'))
 copyFileSync('sdk/PUBLIC.md', join(out, 'README.md'))
@@ -79,7 +109,8 @@ writeFileSync(
   JSON.stringify(
     {
       name: manifest.name,
-      version: '1.0.1',
+      version: '2.0.0',
+      deployment: release,
       description: 'Vara game, council and node clients for My AI World',
       type: 'module',
       license: 'GPL-3.0-or-later WITH Classpath-exception-2.0',

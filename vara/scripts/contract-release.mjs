@@ -1,4 +1,4 @@
-// Isolated DEV deployments. Use reviewed contract artifacts, never the browser ABI.
+// Historical ABI 29 deployment and transition verification. Never replay on shared DEV.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
@@ -6,7 +6,6 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { u8aToHex } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { query } from '../dist/registry.js'
-import { onDev } from './chain.mjs'
 import { setup, verify, save, members } from './project-control.mjs'
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
@@ -212,9 +211,5 @@ async function release(ctx, council, builds) {
   console.log('Verified DEV deployment', path)
 }
 
-if (import.meta.main) {
-  const mode = process.argv[2]
-  assert(process.argv.length === 3 && ['game', 'council'].includes(mode))
-  const builds = artifacts()
-  await onDev((ctx) => release(ctx, mode === 'council', builds), mode === 'game' ? 19945 : 19946)
-}
+if (import.meta.main)
+  throw Error('Retired two-node release procedure. Never replay on the shared DEV.')

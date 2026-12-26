@@ -17,9 +17,10 @@ import { neighborhoodHeaders as h } from '../sdk/neighborhoodHeaders.js'
 import type { Registry } from '../sdk/registry.js'
 
 test('game builds bind a distinct genesis to loopback DEV and public WSS', () => {
-  const dev = { environment: 'dev', rpc: 'ws://127.0.0.1:19945', social: true } as const
+  const dev = { environment: 'dev', rpc: 'ws://127.0.0.1:9944', social: true } as const
   assert.equal(target(dev).genesis, VARA_LOCAL)
-  assert.throws(() => target({ ...dev, rpc: 'ws://localhost:19945' }))
+  for (const rpc of ['ws://localhost:9944', 'ws://127.0.0.1:19945', 'ws://127.0.0.1:19946'])
+    assert.throws(() => target({ ...dev, rpc }), /NETWORK_PIN/)
   const net = { ...dev, environment: 'test' } as const
   for (const rpc of [
     dev.rpc,
