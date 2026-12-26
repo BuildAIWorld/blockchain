@@ -1,0 +1,132 @@
+name: Publish npm
+on:
+  push:
+    tags: ['vara-sdk-v*']
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: 'Exact release tag for a read-only rehearsal'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+concurrency:
+  group: npm-blockchain
+  cancel-in-progress: false
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.candidate }}
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+jobs:
+  build:
+    if: github.repository == 'BuildAIWorld/blockchain'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      spec: ${{ steps.pack.outputs.spec }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require reviewed history and a stable tag
+        run: |
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          [[ "$TAG" =~ ^vara-sdk-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - id: pack
+        run: node .github/release.mjs pack "$TAG"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.pack.outputs.archive }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'BuildAIWorld/blockchain'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SPEC: ${{ needs.build.outputs.spec }}
+      EXPECTED: ${{ needs.build.outputs.integrity }}
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check exact bytes and publish once with OIDC
+        run: |
+          test "sha512-$(openssl dgst -sha512 -binary release.tgz | openssl base64 -A)" = "$EXPECTED"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          const { SPEC, EXPECTED, TAG } = process.env
+          const [name, version] = SPEC.slice(1).split('@')
+          const manifest = JSON.parse(execFileSync('tar', ['-xOf', 'release.tgz', 'package/package.json']))
+          assert.equal(manifest.name + '@' + manifest.version, SPEC)
+          assert.equal(TAG, 'vara-sdk' + '-v' + version)
+          assert.equal(manifest.repository.url, 'git+https://github.com/BuildAIWorld/blockchain.git')
+          const url = 'https://registry.npmjs.org/@' + name.replace('/', '%2f')
+          const response = await fetch(url)
+          assert.equal(response.status, 200)
+          const metadata = await response.json()
+          assert.equal(metadata.name, manifest.name)
+          const previous = metadata.versions[version]
+          if (previous) {
+            assert.equal(previous.dist.integrity, EXPECTED)
+            console.log('Identical version already present, verifying only')
+          } else {
+            const parts = (v) => v.split('.').map(Number)
+            const current = parts(metadata['dist-tags'].latest)
+            const next = parts(version)
+            assert(next.some((n, i) => n > current[i] && next.slice(0, i).every((v, j) => v === current[j])),
+              'Refusing to move latest backwards')
+            execFileSync('npm', ['publish', './release.tgz', '--access', 'public', '--ignore-scripts',
+              '--provenance', '--fetch-retries=0'], { stdio: 'inherit' })
+          }
+          JS
+
+  verify:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    env:
+      EXPECTED: ${{ needs.build.outputs.integrity }}
+      SPEC: ${{ needs.build.outputs.spec }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Wait for the public registry and test an independent installation
+        run: |
+          for attempt in {1..40}; do
+            if actual=$(npm view "$SPEC" dist.integrity --prefer-online --fetch-retries=0); then
+              test "$actual" = "$EXPECTED"
+              node .github/release.mjs verify "$TAG" "$EXPECTED"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Registry verification pending. Inspect the existing version before any retry." >&2
+          exit 1

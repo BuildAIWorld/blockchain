@@ -274,3 +274,5 @@ In vara run `node scripts/sdk-bindings.mjs` to compare the generated binding wit
 Install the exact archive into a clean external ESM project, copy [sdk-types.mts](sdk-types.mts) and [sdk-smoke.mjs](sdk-smoke.mjs) there and typecheck with TypeScript using strict NodeNext and target ES2023. Bundle game.js and council.js for browsers separately. Run `node sdk-smoke.mjs GAME_EVIDENCE COUNCIL_EVIDENCE` with the verified local release records and DEV nodes on 9944 and 19946. Add `--archive` while transition state is retained. Repeat with a clean registry install and verify the archive integrity.
 
 Run `node scripts/sdk-pins.mjs EVIDENCE GAME_EVIDENCE COUNCIL_EVIDENCE` with the release evidence and verified deployment journals. Check the two printed SHA-256 values against the approved build pins. Only the generated public JSON files go to the DEV builds.
+
+[Trusted publishing](../../.github/workflows/README.md#trusted-publishing) packs the generated public SDK directory. SDK tags are independent of contract tags and the private tooling version.

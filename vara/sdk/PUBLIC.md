@@ -1,6 +1,6 @@
 # My AI World Vara SDK
 
-Install with `npm install --save-exact @myaiworld/vara@1.0.0`. Use ESM and Node 24 for builds.
+Install with `npm install --save-exact @myaiworld/vara@1.0.1`. Use ESM and Node 24 for builds.
 
 - `@myaiworld/vara/game` exposes the player wallet, map, travel, quotes and receipts.
 - `@myaiworld/vara/council` exposes public inspection, role capabilities, preview and settlement.
