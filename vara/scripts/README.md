@@ -94,9 +94,9 @@ Each announcement requires 30 native blocks. These scripts never accept a remote
 
 After `npm run build` in vara, run `node scripts/social-build.mjs`. The script tests the feature and compares the existing and additional service headers, then builds the isolated social profile. For this crate only it uses RUSTC_BOOTSTRAP with location and Debug details disabled to fit the DEV upload limit. Binaryen compresses the artifact. A byte-code ID mismatch stops the build. The resulting world_genesis.opt.wasm stays in the social target. Ordinary release artifacts remain under the release target. The script also builds the separate Message release, checks its code ID and compares its Presence request to the Genesis interface.
 
-The hub's `preview:direct` uses the existing seven-program DEV installation at 127.0.0.1:9944. It regenerates the browser SDK, bundles matching local dependencies and serves the game at 4177. Stopping the preview leaves the node running. The social build above is an isolated legacy fixture.
+The hub's `preview:direct` uses the existing seven-program DEV installation at 127.0.0.1:9944. It installs the locked npm Vara SDK, verifies the Web deployment pin and serves the game at 4177. Stopping the preview leaves the node running. The social build above is an isolated legacy fixture.
 
-The workspace's `build:direct` accepts one trusted JSON file for an existing testnet world. [static-game.mjs](static-game.mjs) accepts exactly these public fields.
+The legacy testnet tooling requires a compatible client and one trusted JSON file for an existing testnet world. The current hub supports only the pinned DEV preview. [static-game.mjs](static-game.mjs) accepts exactly these public fields.
 
 | Field | Required value |
 | --- | --- |
