@@ -92,7 +92,7 @@ impl Operations<'_> {
         ids: Vec<Id>,
         expected: (u64, u32),
         end: u32,
-        mask: u8,
+        mask: Vec<u8>,
         scope: (u32, u32),
         ride: ((u64, u64), (u16, Vec<u8>), u128),
     ) -> CommandReply<bool> {
@@ -102,13 +102,14 @@ impl Operations<'_> {
         if scope != (0, 1)
             || value == 0
             || ids.is_empty()
-            || !valid_purchase(ids.len(), mask)
+            || !valid_purchase(ids.len(), &mask)
             || ids.iter().enumerate().any(|(i, v)| ids[..i].contains(v))
-            || ride.1.1.len() > 64
+            || ride.1.0 > limits::HARD.4
+            || ride.1.1.len() > usize::from(limits::HARD.4).div_ceil(4)
         {
             return CommandReply::new(false).with_value(value);
         }
-        let Some(req) = action::Request::begin(self.0, key, terms, (&ids, mask, &ride)) else {
+        let Some(req) = action::Request::begin(self.0, key, terms, (&ids, &mask, &ride)) else {
             return CommandReply::new(false).with_value(value);
         };
         let granted = req.check().await;
@@ -200,16 +201,31 @@ impl Operations<'_> {
     }
 }
 
-fn valid_purchase(count: usize, mask: u8) -> bool {
-    (1..=MAX_PURCHASE).contains(&count) && (u16::from(mask) >> count) == 0
+fn valid_purchase(count: usize, mask: &[u8]) -> bool {
+    (1..=MAX_PURCHASE).contains(&count)
+        && mask.len() == count.div_ceil(8)
+        && (count % 8 == 0 || mask[count / 8] >> (count % 8) == 0)
 }
 
 #[test]
-fn all_eight_priority_bits_are_usable_only_for_full_orders() {
+fn priority_masks_have_canonical_length_and_zero_padding() {
     for bits in 0..=u8::MAX {
-        assert!(valid_purchase(8, bits));
-        assert_eq!(valid_purchase(7, bits), bits < 128);
+        assert!(valid_purchase(8, &[bits]));
+        assert_eq!(valid_purchase(7, &[bits]), bits < 128);
     }
-    assert!(!valid_purchase(0, 0));
-    assert!(!valid_purchase(9, 0));
+    assert!(!valid_purchase(0, &[]));
+    for n in 1..=1024usize {
+        let mut mask = vec![0; n.div_ceil(8)];
+        mask[(n - 1) / 8] = 1 << ((n - 1) % 8);
+        assert!(valid_purchase(n, &mask));
+        assert!(!valid_purchase(n, &mask[1..]));
+        mask.push(0);
+        assert!(!valid_purchase(n, &mask));
+        mask.pop();
+        if n % 8 != 0 {
+            mask[n / 8] |= 1 << (n % 8);
+            assert!(!valid_purchase(n, &mask));
+        }
+    }
+    assert!(!valid_purchase(1025, &[0; 129]));
 }

@@ -60,4 +60,4 @@ Use one existing loopback DEV on 9944 for all clients. The [public SDK](sdk/PUBL
 
 ## Independent contract verification
 
-Run `npm run check:foundations` to compare the eleven programs to the reviewed ABI 30 contract baseline. Its [shared DEV deployment](scripts/game-dev-v30-solo.json) includes a charter and a versioned limit schedule for exploration and purchase. See [deployment verification](scripts/README.md#contract-release) for current constraints. The contract revision and the browser SDK may differ until the SDK has been released.
+Run `npm run check:foundations` to compare the eleven programs to the reviewed [ABI 31 contract baseline](scripts/foundation-contracts-v31.json). The [default SDK deployment](scripts/game-dev-v30-solo.json) still uses ABI 30. Never submit an ABI 31 order to the default world. See [deployment verification](scripts/README.md#contract-release) for current constraints. The contract revision and the browser SDK may differ until the SDK has been released.

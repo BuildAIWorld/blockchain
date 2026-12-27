@@ -32,7 +32,7 @@ impl State {
             ready,
             end,
             project,
-            mask,
+            vec![mask],
         );
         if self.receipts[&key].1 != 1 {
             self.disburse(key);

@@ -57,6 +57,7 @@ fn east(m: &mut Geography, c: Id, targets: Option<(u32, Vec<Id>)>) -> Option<u8>
         QUOTE,
         value,
         2,
+        2,
         MessageId::zero(),
         GOV,
     )
@@ -122,6 +123,7 @@ fn stale_origin_rules_and_fare_never_write() {
                 None,
                 q,
                 price,
+                2,
                 2,
                 MessageId::zero(),
                 GOV
@@ -207,6 +209,7 @@ fn timeout_preserves_later_position_and_does_not_refund_the_fare() {
             QUOTE,
             back,
             3,
+            3,
             MessageId::zero(),
             GOV
         ),
@@ -236,6 +239,7 @@ fn timeout_preserves_later_position_and_does_not_refund_the_fare() {
             QUOTE,
             fare,
             20,
+            20,
             MessageId::zero(),
             GOV
         ),
@@ -263,6 +267,7 @@ fn discovery_competes_by_target_across_different_departures_and_orders() {
             Some((1, vec![next, shared])),
             QUOTE,
             fare + 2 * FEE,
+            3,
             3,
             MessageId::zero(),
             GOV
@@ -311,6 +316,7 @@ fn price_activation_cannot_reprice_an_arrival_or_admit_an_old_quote() {
             QUOTE,
             fare + FEE,
             effective - WINDOW,
+            effective - WINDOW,
             MessageId::zero(),
             GOV
         ),
@@ -332,6 +338,7 @@ fn price_activation_cannot_reprice_an_arrival_or_admit_an_old_quote() {
             QUOTE,
             back,
             effective,
+            effective,
             MessageId::zero(),
             GOV
         ),
@@ -347,6 +354,7 @@ fn price_activation_cannot_reprice_an_arrival_or_admit_an_old_quote() {
             None,
             (1, 2, 1, 1, 100),
             back,
+            effective,
             effective,
             MessageId::zero(),
             GOV
@@ -379,6 +387,7 @@ fn eight_distinct_frontiers_reveal_three_new_neighbors_each() {
                 Some((1, targets)),
                 QUOTE,
                 fare + 3 * FEE,
+                2,
                 2,
                 MessageId::zero(),
                 GOV
@@ -416,6 +425,7 @@ fn journal_pages_keep_historical_keys_and_deny_replayed_nonce() {
                 None,
                 QUOTE,
                 fare,
+                2,
                 2,
                 MessageId::zero(),
                 GOV,
@@ -524,6 +534,7 @@ fn overlapping_surveys_across_a_region_share_one_pool_and_one_draw() {
                     QUOTE,
                     3 * FEE,
                     2,
+                    2,
                     MessageId::zero(),
                     GOV
                 ),
@@ -586,6 +597,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
                 Some((1, ids.clone())),
                 QUOTE,
                 9 * FEE,
+                2,
                 2,
                 MessageId::zero(),
                 GOV,
@@ -703,6 +715,7 @@ fn governable_travel_fee_and_zero_burn_split_route_all_to_treasury() {
             (1, 2, FARE_VERSION, FOOT, 100),
             expected_fare,
             effective,
+            effective,
             MessageId::zero(),
             GOV,
         ),
@@ -732,6 +745,7 @@ fn full_round_has_eight_distinct_residents_and_sixty_four_claims() {
             Some((1, ids)),
             QUOTE,
             8 * FEE,
+            2,
             2,
             MessageId::zero(),
             GOV,
@@ -766,4 +780,31 @@ fn last_four_slots_accept_four_but_not_five() {
             if n == 4 { 64 } else { 60 }
         );
     }
+}
+
+#[test]
+fn travel_keeps_admission_step_limit_across_authorization() {
+    let (mut m, start) = base();
+    m.capacities.push((2, 1, 10, [7; 32], (20, 64, 8, 12, 1)));
+    let path = (2, vec![1]); // east, west
+    let (_, fare) = m.validate_route(start, &path).unwrap();
+    let mut trip = |opened| {
+        m.travel_request(
+            (A, 2),
+            1,
+            (start, 0),
+            Some(path.clone()),
+            None,
+            QUOTE,
+            fare,
+            10,
+            opened,
+            MessageId::zero(),
+            GOV,
+        )
+    };
+    assert_eq!(trip(11), None);
+    assert_eq!(trip(10), None);
+    assert_eq!(trip(9), Some(2));
+    assert_eq!(m.travel.fares, fare);
 }

@@ -114,13 +114,13 @@ export async function council(s) {
     call(
       5,
       'Operations.Buy',
-      encode('(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))', [
+      encode('(u128,u64,Vec<u64>,(u64,u32),u32,Vec<u8>,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))', [
         3,
         1,
         [c],
         [1, 1],
         await end(),
-        0,
+        [0],
         scope,
         [[c, 0], [0, []], 0],
       ]),

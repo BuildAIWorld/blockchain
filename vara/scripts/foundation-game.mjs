@@ -250,8 +250,8 @@ export async function game(ctx, session, probe = false, commuteCosts = false) {
   await send(
     land,
     'Operations.Buy',
-    '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))',
-    [3, 1, [c], [1, 1], await expiry(), 0, scope, [[c, probe ? 3 : 1], [0, []], 0]],
+    '(u128,u64,Vec<u64>,(u64,u32),u32,Vec<u8>,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))',
+    [3, 1, [c], [1, 1], await expiry(), [0], scope, [[c, probe ? 3 : 1], [0, []], 0]],
     unit,
   )
   assert.equal((await title())[2], 1)

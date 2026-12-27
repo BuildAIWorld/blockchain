@@ -41,11 +41,28 @@ function fixture(missing = -1) {
   return { ...explorer(client as unknown as Foundation), calls, snapshots: () => snapshots }
 }
 
-test('catalog matches Rust and every deployed header; only public immutable methods reach snapshots', async () => {
-  assert.equal(
-    readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'),
-    renderAbi(),
-  )
+test('Rust ABI 31 differs from the published ABI 30 inventory only by the reviewed fields', () => {
+  const published = readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8')
+  const changes = new Map([
+    ['Operations.Buy', ['mask: u8', 'mask: Vec<u8>']],
+    ['Settlement.OrderTerms', ['H256,u8)>', 'H256,Vec<u8>)>']],
+    ['WorldExploration.Usage', ['(u8,u8,u8,u8)', '(u8,u8,u8,u16,u16)']],
+    ['WorldExploration.Version', ['(u8,u8,u8,u8)', '(u8,u8,u8,u16,u16)']],
+  ] as const)
+  const expected = published.split('\n').map((line) => {
+    for (const [key, [before, after]] of changes) {
+      if (!line.startsWith(`  '${key}':`)) continue
+      assert.ok(line.includes(before), key)
+      changes.delete(key)
+      return line.replaceAll(before, after)
+    }
+    return line
+  })
+  assert.equal(changes.size, 0)
+  assert.equal(renderAbi(), expected.join('\n'))
+})
+
+test('catalog matches every deployed header and only public immutable methods reach snapshots', async () => {
   const { catalog, inspect, snapshots } = fixture()
   assert.deepEqual(
     catalog.map((r) => r.id),

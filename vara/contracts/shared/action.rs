@@ -61,7 +61,7 @@ impl Request {
         if value > 0 {
             s.funds.open(key, self.source, self.opened, value);
             s.funds.orders.get_mut(&key).unwrap().terms =
-                (rule, end, id, 0, vec![], 0, 0, project, 0);
+                (rule, end, id, 0, vec![], 0, 0, project, vec![0]);
             s.disburse(key);
         }
     }

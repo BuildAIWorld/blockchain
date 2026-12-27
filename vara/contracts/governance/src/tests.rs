@@ -216,10 +216,19 @@ fn stage_is_never_time_driven_and_control_versions_are_not_votes() {
 fn capacity_proposal_binds_limits_quorum_notice_and_epoch() {
     let mut p = new();
     let mut subject = [0; 32];
-    subject[..12].copy_from_slice(&(1u32, 70u32, (20u8, 64u8, 8u8, 8u8)).encode());
+    subject[..15].copy_from_slice(&(1u32, 70u32, limits::HARD).encode());
     assert!(p.open(WORLD_KEY, LIMITS, subject, 1, false).is_none());
     p.stage = 2;
-    for (index, value) in [(8, 21), (9, 65), (10, 9), (11, 9), (12, 1)] {
+    for (index, value) in [
+        (8, 21),
+        (9, 65),
+        (10, 9),
+        (11, 1),
+        (12, 0),
+        (13, 1),
+        (14, 0),
+        (15, 1),
+    ] {
         let mut invalid = subject;
         invalid[index] = value;
         assert!(p.open(WORLD_KEY, LIMITS, invalid, 1, false).is_none());
@@ -250,7 +259,10 @@ fn capacity_proposal_binds_limits_quorum_notice_and_epoch() {
     let m = &p.motions[&hash];
     assert!(m.quorum());
     assert_eq!(m.ready, 18);
-    assert_eq!(limit_terms(m.manifest), Some((1, 70, (20, 64, 8, 8))));
+    assert_eq!(
+        limit_terms(m.manifest),
+        Some((1, 70, (20, 64, 8, 1024, 4096)))
+    );
     assert_eq!(p.manifest, [0; 32]);
 }
 
@@ -288,9 +300,9 @@ mod execution {
         for stage in [2, 3] {
             let mut p = new();
             p.stage = stage;
-            let values = (14u8, 58u8, 7u8, 6u8);
+            let values = (14u8, 58u8, 7u8, 1024u16, 4096u16);
             let mut subject = [0; 32];
-            subject[..12].copy_from_slice(&(3u32, 80u32, values).encode());
+            subject[..15].copy_from_slice(&(3u32, 80u32, values).encode());
             let hash = p.open(WORLD_KEY, LIMITS, subject, 10, false).unwrap();
             let mut m = p.motions[&hash].clone();
             assert!(m.sign(&p, a(1), TECH, 11));

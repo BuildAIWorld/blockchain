@@ -14,7 +14,7 @@ pub struct Funds {
     pub received: u128,
 }
 
-pub(crate) type Terms = (u32, u32, TokenId, u128, Vec<Id>, u32, u32, ActorId, u8);
+pub(crate) type Terms = (u32, u32, TokenId, u128, Vec<Id>, u32, u32, ActorId, Vec<u8>);
 
 #[derive(Encode)]
 #[codec(crate = scale_codec)]
@@ -201,7 +201,7 @@ impl Settlement<'_> {
         &self,
         who: ActorId,
         nonce: u128,
-    ) -> Option<(u32, u32, u64, u128, Vec<u64>, u32, u32, ActorId, u8)> {
+    ) -> Option<(u32, u32, u64, u128, Vec<u64>, u32, u32, ActorId, Vec<u8>)> {
         self.0
             .state
             .borrow()

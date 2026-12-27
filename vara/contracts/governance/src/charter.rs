@@ -15,7 +15,7 @@ const GRANT: u8 = 1;
 const REVOKE: u8 = 2;
 const REPLACE: u8 = 3;
 const LIMITS: u8 = 4;
-const UPDATE_LIMITS: Header = 0x474d0110b81440547b74901d04000000u128.to_be_bytes();
+const UPDATE_LIMITS: Header = 0x474d0110f8b51f705c55448004000000u128.to_be_bytes();
 
 // The 32-byte motion subject holds the exact SCALE preimage, padded with zeros.
 // This is distinct from the workshop manifest and cannot target any other call.
@@ -33,7 +33,7 @@ const DECISION: Header = 0x474d011061671a72810b729400000000u128.to_be_bytes();
 const PLAN: Header = 0x474d011061671a72810b729402000000u128.to_be_bytes();
 const SCHEDULE_BURN: Header = 0x474d0110c4fc9bd6c38af7bc05000000u128.to_be_bytes();
 const CANCEL_BURN: Header = 0x474d0110c4fc9bd6c38af7bc01000000u128.to_be_bytes();
-const SCHEDULE_RULES: Header = 0x474d011056027076b66de82707000000u128.to_be_bytes();
+const SCHEDULE_RULES: Header = 0x474d01105007349254bf2f0107000000u128.to_be_bytes();
 const SET_WINDOWS: Header = 0x474d0110381eab30643fa67704000000u128.to_be_bytes();
 
 async fn lookup<T: Decode>(target: ActorId, header: Header, arg: impl Encode) -> Option<T> {

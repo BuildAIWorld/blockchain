@@ -12,7 +12,7 @@ import { onDev } from './chain.mjs'
 import { buildPrograms } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy, gamePrograms } from './foundation-deploy.mjs'
-import reviewed from './foundation-contracts.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
 import { deployedCode } from '../dist/foundationHeaders.js'
 import { gameClient } from '../dist/foundationGame.js'
 import { setup, verify, save, members } from './project-control.mjs'

@@ -1,4 +1,4 @@
-// ABI 30 DEV workload. Never open a node, use injected addresses or touch a pre-existing world.
+// ABI 31 DEV workload. Never open a node, use injected addresses or touch a pre-existing world.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -8,8 +8,16 @@ import { u8aToHex, hexToU8a } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { onDev, submit } from './chain.mjs'
 import { save } from './project-control.mjs'
-import { journalPath, reader, hard } from './contract-release.mjs'
-import reviewed from './foundation-contracts.json' with { type: 'json' }
+import {
+  journalPath,
+  reader,
+  hard,
+  defaults,
+  limitsType,
+  verifyChange,
+  deployCheck,
+} from './contract-release.mjs'
+import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
 import previous from './game-dev-v29.json' with { type: 'json' }
 
 const unit = 1e12
@@ -20,13 +28,26 @@ const line = (x, z, dx, dz, n) =>
 const pageType = 'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>'
 const statusType = '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)'
 const keyType = '(H256,u128)'
+const buyType = '(u128,u64,Vec<u64>,(u64,u32),u32,Vec<u8>,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))'
+const priority = (targets, rows, now) => {
+  const mask = Array(Math.ceil(targets.length / 8)).fill(0)
+  targets.forEach((p, i) => {
+    if (now < rows.get(p)[4]) mask[i >> 3] |= 1 << (i % 8)
+  })
+  return mask
+}
 const parcelType = '(u64,u64,bool,i8,u32,u32,[u32;2])'
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'))
 
 export async function capacityCheck(ctx, step) {
   const { api, ws, keyring, alice } = ctx
-  const { pin, peers, verified, at: initial } = readJson(journalPath)
-  assert(verified && pin.abi === 30 && pin.network === api.genesisHash.toHex())
+  if (step === 'deploy') return deployCheck(ctx)
+  const journal = readJson(journalPath)
+  const { pin, peers, verified, at: initial } = journal
+  assert.equal(pin.root.charter.founder, id(alice))
+  assert.equal(pin.root.project, id(ctx.aurora))
+  assert(!pin.control)
+  assert(verified && pin.abi === 31 && pin.network === api.genesisHash.toHex())
   assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), previous.block)
   assert.equal(pin.block, previous.block)
   assert.notEqual(pin.root.origin, previous.root.origin)
@@ -66,8 +87,14 @@ export async function capacityCheck(ctx, step) {
       encode('u64', a.token),
     )
   const key = (a, nonce) => encode(keyType, [id(a.pair), nonce])
-  const receipt = (role, a, nonce) =>
-    read(role, 'Settlement.Receipt', 'Option<(u8,u8,u32,Vec<u64>,u128,u128,u32)>', key(a, nonce))
+  const receipt = (role, a, nonce, hash) =>
+    read(
+      role,
+      'Settlement.Receipt',
+      'Option<(u8,u8,u32,Vec<u64>,u128,u128,u32)>',
+      key(a, nonce),
+      hash,
+    )
   const send = async (pair, role, name, type, args, value = 0) => {
     const payload = reviewed[role].headers[name] + encode(type, args)
     assert(payload.startsWith('0x'))
@@ -189,7 +216,8 @@ export async function capacityCheck(ctx, step) {
   const [now, round, deadline, revealed] = await status()
   const [bounds, current, pending, locked, players, entries] = await usage()
   console.log({ now, round, deadline, revealed, players, entries, current, totals: await totals() })
-  assert.deepEqual([bounds, current[4], pending], [hard, hard, null])
+  assert.deepEqual(bounds, hard)
+  if (step !== 'govern') assert.deepEqual([current[4], pending], [defaults, null])
   if (step === 'birth') {
     for (const a of team) assert.equal((await pos(a))[0], a.start)
     assert.equal(revealed, 108)
@@ -318,24 +346,24 @@ export async function capacityCheck(ctx, step) {
       .map((a, i) => {
         const path = data.survey.plans[i]
         const sale = path.filter((p) => rows.get(p)[2])
-        const end = path.findLastIndex((p, j) => j % 2 === 1 && sale.includes(p))
+        const end = path.length - 1
         return { a, path, sale, end, index: i }
       })
-      .filter((v) => v.path.length >= 8 && v.end >= 7)
+      .filter((v) => v.path.length >= defaults[3] && v.sale.length > 0)
       .sort((a, b) => b.sale.length - a.sale.length)
     assert(choices.length)
     if (!data.order) {
       const { a, path, sale, end, index } = choices[0]
       const eligible = path.slice(0, end).filter((p) => sale.includes(p))
       const unavailable = path.slice(0, end).filter((p) => !sale.includes(p))
-      const targets = [...eligible, ...unavailable].slice(0, 7).concat(path[end])
+      const targets = [...eligible, ...unavailable].slice(0, defaults[3] - 1).concat(path[end])
       const won = targets.filter((p) => sale.includes(p))
-      const mask = targets.reduce((m, p, i) => m | (Number(now < rows.get(p)[4]) << i), 0)
+      const mask = priority(targets, rows, now)
       const trip = [a.start]
-      while (trip.length + end + 1 < 257) trip.push(path[0], a.start)
+      while (trip.length + end + 1 < defaults[4] + 1) trip.push(path[0], a.start)
       trip.push(...path.slice(0, end + 1))
       const { steps, packed } = encodeRoute(trip)
-      assert.equal(steps, 256)
+      assert.equal(steps, defaults[4])
       const route = [steps, Array.from(packed)]
       const [last, fare] = await read(
         4,
@@ -344,17 +372,16 @@ export async function capacityCheck(ctx, step) {
         encode('(u64,(u16,Vec<u8>))', [a.start, route]),
       )
       assert.equal(last, path[end])
-      assert.equal(targets.length, 8)
+      assert.equal(targets.length, defaults[3])
       assert(won.length && targets.every((p) => trip.includes(p)))
       data.order = { index, targets, mask, won, route, fare, last }
       log()
     }
     const { index, targets, mask, won, route, fare, last } = data.order
     const a = team[index]
-    const type = '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))'
     for (const nonce of [4, 5]) {
       const invalid = nonce === 4
-      const amount = 8 * unit + fare + Number(invalid)
+      const amount = targets.length * unit + fare + Number(invalid)
       let result = await receipt(5, a, nonce)
       if (!result) {
         const origin = (await pos(a)).slice(0, 2)
@@ -363,7 +390,7 @@ export async function capacityCheck(ctx, step) {
           a.pair,
           5,
           'Operations.Buy',
-          type,
+          buyType,
           [
             nonce,
             a.token,
@@ -390,7 +417,15 @@ export async function capacityCheck(ctx, step) {
         key(a, nonce),
       )
       assert.equal(arrived, !invalid)
-      assert.equal(hexToU8a(reasons).length, 8)
+      assert.equal(hexToU8a(reasons).length, targets.length)
+      const terms = await read(
+        5,
+        'Settlement.OrderTerms',
+        'Option<(u32,u32,u64,u128,Vec<u64>,u32,u32,H256,Vec<u8>)>',
+        key(a, nonce),
+      )
+      assert.deepEqual(terms[4], targets)
+      assert.deepEqual(Array.from(hexToU8a(terms[8])), mask)
       data.order['receipt' + nonce] = result
       log()
     }
@@ -412,6 +447,151 @@ export async function capacityCheck(ctx, step) {
       data.order.replayed = await at()
       log()
     }
+    return
+  }
+  if (step === 'govern') {
+    const { height } = reader(ctx, peers)
+    assert(data.order?.replayed)
+    // Use the same thirteen targets on each side of the scheduled change.
+    // The first resident revealed a straight 20-plot corridor during survey.
+    const boundary = async (nonce, steps, allowed) => {
+      if (data['boundary' + nonce]) return
+      const a = team[0]
+      const origin = (await pos(a)).slice(0, 2)
+      const corridor = [a.start, ...data.survey.plans[0]]
+      const offset = corridor.indexOf(origin[0])
+      assert(offset >= 0 && offset % 2 === 0)
+      const path = corridor.slice(0, offset + 1).reverse()
+      while (path.length + 20 < steps + 1) path.push(corridor[1], a.start)
+      path.push(...corridor.slice(1))
+      const targets = corridor.slice(-13)
+      const quote = async (cells) => {
+        const route = encodeRoute(cells)
+        const packed = [route.steps, Array.from(route.packed)]
+        const result = await read(
+          4,
+          'WorldMobility.QuoteRoute',
+          'Option<(u64,u128)>',
+          encode('(u64,(u16,Vec<u8>))', [origin[0], packed]),
+        )
+        return [packed, result]
+      }
+      const [route, [end, fare]] = await quote(path)
+      assert.equal(route[0], steps)
+      assert.equal(end, targets.at(-1))
+      assert.equal((await quote(path.concat(corridor.at(-2))))[1], null)
+      const rows = new Map((await page()).map((row) => [row[0], row]))
+      const h = await height(await at())
+      const amount = unit * targets.length + fare
+      const mask = priority(targets, rows, h)
+      if (!(await receipt(5, a, nonce))) {
+        await send(
+          a.pair,
+          5,
+          'Operations.Buy',
+          buyType,
+          [nonce, a.token, targets, [a.epoch, 1], h + 120, mask, [0, 1], [origin, route, fare]],
+          amount,
+        )
+      }
+      const result = await receipt(5, a, nonce)
+      const [[arrived], reasons] = await read(
+        5,
+        'Operations.PurchaseResult',
+        'Option<((bool,u64,u64,u32),Vec<u8>)>',
+        key(a, nonce),
+      )
+      assert.equal(arrived, allowed)
+      assert.equal(hexToU8a(reasons).length, targets.length)
+      assert.equal(result[4] + result[5], amount)
+      assert.equal(result[4], allowed ? result[3].length * unit + fare : 0)
+      assert.deepEqual((await pos(a)).slice(0, 2), allowed ? [end, origin[1] + 1] : origin)
+      data['boundary' + nonce] = { steps, targets, result, reasons, arrived, fare }
+      log()
+      console.log('Boundary', steps, targets.length, arrived, result[3].length)
+    }
+    for (const [i, values] of [hard, defaults].entries()) {
+      if (journal.transitions[i]) continue
+      await boundary(6 + i, i === 0 ? defaults[4] : hard[4], i === 1)
+      const [bounds, active, queued] = await usage()
+      assert.deepEqual(bounds, hard)
+      const parent = i + 1
+      // A previous run may have stopped after finality but before saving the transition.
+      assert(active[0] === parent || active[0] === parent + 1)
+      const existing = active[0] === parent ? queued : active
+      const start = existing?.[2] ?? (await height(await at())) + 22
+      if (!existing)
+        await send(alice, 7, 'Governance.UpdateLimits', '(u32,u32,' + limitsType + ')', [
+          parent,
+          start,
+          values,
+        ])
+      const pending = existing ?? (await usage())[2]
+      assert.deepEqual([pending?.[2], pending?.[4]], [start, values])
+      const transition = await verifyChange(ctx, peers, parent, start, values)
+      for (const [index, hash] of transition.blocks.entries()) {
+        const manifest = await read(
+          4,
+          'WorldMobility.TravelManifest',
+          '(u16,u16,u8,u16,u128,[u8;9])',
+          '',
+          hash,
+        )
+        assert.equal(manifest[3], (index === 0 ? transition.before[4] : values)[4])
+      }
+      journal.transitions.push(transition)
+      save(journalPath, journal)
+      console.log('Activated', start, values)
+    }
+    return
+  }
+  if (step === 'audit') {
+    assert.equal(journal.transitions.length, 2)
+    const hash = journal.transitions[1].blocks[2]
+    const [bounds, active, next] = await usage(hash)
+    assert.deepEqual([bounds, active[4], next], [hard, defaults, null])
+    assert.deepEqual(data.boundary6.targets, data.boundary7.targets)
+    const sold = new Map()
+    let paid = 0
+    let refunded = 0
+    for (const [nonce, actor, expected] of [
+      [4, team[data.order.index], data.order.receipt4],
+      [5, team[data.order.index], data.order.receipt5],
+      [6, team[0], data.boundary6.result],
+      [7, team[0], data.boundary7.result],
+    ]) {
+      const row = await receipt(5, actor, nonce, hash)
+      assert.deepEqual(row, expected)
+      paid += row[4]
+      refunded += row[5]
+      for (const id of row[3]) {
+        assert(!sold.has(id))
+        sold.set(id, actor.token)
+      }
+    }
+    const titles = await read(
+      5,
+      'Estate.Page',
+      'Vec<Option<(u64,u64,u32,u32,bool)>>',
+      encode('Vec<u64>', [...sold.keys()]),
+      hash,
+    )
+    assert.deepEqual(
+      titles.map((row) => row.slice(0, 2)),
+      [...sold.values()].map((token) => [token, 1]),
+    )
+    const totals = await read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', hash)
+    assert.equal(totals[1], sold.size)
+    const ledger = await read(
+      5,
+      'Settlement.Money',
+      '(u128,u128,u128,u128,u128,u128,u128)',
+      '',
+      hash,
+    )
+    const project = (sold.size * unit) / 2
+    assert.deepEqual(ledger, [paid + refunded, 0, 0, project, refunded, paid - project, 0])
+    console.log('Verified final titles and ledger', hash, sold.size, ledger)
     return
   }
   if (step === 'report') {
@@ -472,8 +652,9 @@ export async function capacityCheck(ctx, step) {
 if (import.meta.main) {
   const step = process.argv[2]
   assert(
-    ['birth', 'survey', 'conflict', 'purchase', 'report'].includes(step) &&
-      process.argv.length === 3,
+    ['deploy', 'birth', 'survey', 'conflict', 'purchase', 'report', 'govern', 'audit'].includes(
+      step,
+    ) && process.argv.length === 3,
   )
   await onDev((ctx) => capacityCheck(ctx, step))
 }

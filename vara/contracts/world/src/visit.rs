@@ -50,7 +50,7 @@ impl Geography {
         } else if valid
             && self.lifecycle.permits(MOVE, now)
             && let Some((end, price)) =
-                self.validate_route_with(start, &route, self.rules.at(now).travel)
+                self.validate_route_with(start, &route, self.rules.at(now).travel, opened)
             && fare == price
             && ids.contains(&end)
         {
@@ -109,7 +109,7 @@ fn all_targets_must_be_visited_and_replies_are_stable() {
 }
 
 #[test]
-fn eight_targets_across_256_steps_use_original_capacity() {
+fn twelve_targets_across_256_steps_use_original_capacity() {
     let mut s = Geography::create([1; 32]);
     let plot = s.plots[&s.centers[0]].clone();
     let cell = |x| id(x, -128);
@@ -118,7 +118,7 @@ fn eight_targets_across_256_steps_use_original_capacity() {
     }
     let start = cell(-128);
     s.travel.birth(1, start, 1);
-    s.capacities.push((2, 1, 10, [7; 32], (15, 40, 8, 4)));
+    s.capacities.push((2, 1, 10, [7; 32], (15, 40, 8, 4, 128)));
     let path = (256, vec![0x55; 64]);
     let (end, fare) = s.validate_route(start, &path).unwrap();
     let order = |n, opened, count| {
@@ -129,15 +129,63 @@ fn eight_targets_across_256_steps_use_original_capacity() {
             (start, 0),
             path.clone(),
             (1, 1, 1, 1, 50),
-            (0..count).map(|i| cell(128 - i * 30)).collect(),
+            (0..count).map(|i| cell(128 - i * 20)).collect(),
             fare,
             opened,
         )
     };
-    assert!(!s.visit(order(1, 10, 8), 11).0);
-    assert!(!s.visit(order(2, 9, 9), 11).0);
-    let first = s.visit(order(3, 9, 8), 11);
+    assert!(!s.visit(order(1, 10, 4), 11).0);
+    assert!(!s.visit(order(2, 9, 13), 11).0);
+    let first = s.visit(order(3, 9, 12), 11);
     assert_eq!(first, (true, end, 1, 11));
-    assert_eq!(s.visit(order(3, 9, 8), 100), first);
+    assert_eq!(s.visit(order(3, 9, 12), 100), first);
+    assert_eq!(s.travel.fares, fare);
+}
+
+#[test]
+fn full_purchase_and_travel_limits_are_checked_at_the_same_height() {
+    let mut s = Geography::create([1; 32]);
+    let plot = s.plots[&s.centers[0]].clone();
+    let cell = |x| id(512 + x, 0);
+    for x in 0..=1024 {
+        s.plots.insert(cell(x), plot.clone());
+    }
+    let start = cell(0);
+    s.travel.birth(1, start, 1);
+    s.capacities.push((2, 1, 10, [7; 32], limits::HARD));
+    s.capacities.push((3, 11, 20, [8; 32], capacity::INITIAL.4));
+    // 1536 east-west pairs, then one eastbound step per target.
+    let mut packed = vec![0x11; 768];
+    packed.extend([0x55; 256]);
+    let path = (4096, packed);
+    let base = s.rules.at(10).travel;
+    let mut over = path.clone();
+    over.0 += 1;
+    over.1.push(0);
+    assert!(s.validate_route_with(start, &over, base, 10).is_none());
+    let mut short = vec![0x11; 64];
+    short.push(1);
+    let extra = (257, short);
+    assert!(s.validate_route_with(start, &extra, base, 9).is_none());
+    assert!(s.validate_route_with(start, &extra, base, 10).is_some());
+    let (end, fare) = s.validate_route_with(start, &path, base, 10).unwrap();
+    assert_eq!(end, cell(1024));
+    let order = |n, opened, count| {
+        (
+            MessageId::new([n; 32]),
+            (ActorId::new([1; 32]), n as u128),
+            1,
+            (start, 0),
+            path.clone(),
+            (1, 1, 1, 1, 50),
+            (0..count).map(|i| cell(1024 - i)).collect(),
+            fare,
+            opened,
+        )
+    };
+    assert!(!s.visit(order(1, 10, 1025), 20).0);
+    assert!(!s.visit(order(2, 20, 1024), 20).0);
+    assert_eq!(s.visit(order(3, 19, 1024), 20), (true, end, 1, 20));
+    assert!(s.visit(order(3, 19, 1024), 90).0);
     assert_eq!(s.travel.fares, fare);
 }

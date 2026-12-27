@@ -70,3 +70,5 @@ Run `node --import tsx --test test/council*.test.ts` in `vara/`. [Explorer cover
 [Contract metadata tests](foundation-abi.test.mjs) reject altered code IDs, lengths, method selectors, missing methods and incorrect service ordering without requiring a running node.
 
 [Public SDK tests](publicSdk.test.ts) exercise capability expiry, role names and unsupported actions. Run npm test at the chain repository root, then follow the [package checks](../scripts/README.md#public-sdk).
+
+The [ABI checks](foundation-abi.test.mjs) compare ABI 31 program, service and method order against the published ABI 30 manifest. [Explorer tests](councilExplorer.test.ts) compare the complete Rust inventory against the released browser signatures plus the reviewed changes to purchase masks and limit records. A changed header alone does not grant access to a command.

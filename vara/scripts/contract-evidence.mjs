@@ -3,9 +3,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { checkOrigin, checkPolicy } from './project-control.mjs'
-import { soloPath, journalPath, verifyChange, hard, reader } from './contract-release.mjs'
+import {
+  soloPath,
+  journalPath,
+  verifyChange,
+  defaults,
+  hard,
+  limitsType,
+  reader,
+} from './contract-release.mjs'
 import { onDev } from './chain.mjs'
-import reviewed from './foundation-contracts.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
 
 export async function evidence(ctx, solo = false) {
   const { api } = ctx
@@ -87,9 +95,11 @@ export async function evidence(ctx, solo = false) {
     const service = meta.services.indexOf(key.split('.')[0])
     assert.equal(result.payload, head.slice(0, 30) + service.toString(16).padStart(2, '0') + '0000')
   }
-  const update = (values) => encode('(u32,u32,(u8,u8,u8,u8))', [1, clock[0] + 100, values])
+  const update = (values) => encode('(u32,u32,' + limitsType + ')', [1, clock[0] + 100, values])
   const founder = mandate[0]
   const officers = []
+  const initial = [1, 0, 0, '0x' + '00'.repeat(32), defaults]
+  assert.deepEqual(await reader(ctx, peers).usage(at), [hard, initial, null, initial, 0, 0])
   if (solo) {
     assert.deepEqual(mandate[1], Array(2).fill('0x' + '00'.repeat(32)))
     assert.equal(pin.control.creator, founder)
@@ -97,27 +107,44 @@ export async function evidence(ctx, solo = false) {
     const [rows] = await view.query.proxy.proxies(pin.control.pure)
     checkPolicy(rows, founder, null, true)
     for (const role of ['01', '02']) {
-      const office = await read(7, 'Offices.Current', 'Option<(H256,u32,Option<u64>,u64)>', role, at)
+      const office = await read(
+        7,
+        'Offices.Current',
+        'Option<(H256,u32,Option<u64>,u64)>',
+        role,
+        at,
+      )
       assert.deepEqual(office.slice(0, 3), [founder, 1, null])
       officers.push(office)
     }
-    const vault = await read(10, 'Vault.Summary', '(H256,u128,u128,u128,u128,u128,u128,u128)', '', at)
+    const vault = await read(
+      10,
+      'Vault.Summary',
+      '(H256,u128,u128,u128,u128,u128,u128,u128)',
+      '',
+      at,
+    )
     assert.equal(vault[0], founder)
-    const initial = [1, 0, 0, '0x' + '00'.repeat(32), hard]
-    assert.deepEqual(await reader(ctx, peers).usage(at), [hard, initial, null, initial, 0, 0])
   }
   await denied(
     solo ? pin.root.project : mandate[1][0],
     7,
     'Governance.UpdateLimits',
-    update([10, 32, 4, 4]),
+    update([10, 32, 4, 4, 128]),
   )
-  await denied(founder, 7, 'Governance.UpdateLimits', update([21, 64, 8, 8]))
+  for (const values of [
+    [21, 64, 8, 12, 256],
+    [20, 64, 8, 1025, 4096],
+    [20, 64, 8, 1024, 4097],
+    [20, 64, 8, 0, 256],
+    [20, 64, 8, 12, 0],
+  ])
+    await denied(founder, 7, 'Governance.UpdateLimits', update(values))
   await denied(
     founder,
     4,
     'WorldExploration.UpdateLimits',
-    founder.slice(2) + update([10, 32, 4, 4]),
+    founder.slice(2) + update([10, 32, 4, 4, 128]),
   )
   const uploads = []
   for (let n = end; n > 0 && uploads.length < count; n--) {
@@ -127,10 +154,8 @@ export async function evidence(ctx, solo = false) {
       if (!api.tx.gear.uploadProgram.is(tx.method)) continue
       const [code, salt, init] = tx.method.args
       if (salt.toHex() !== pin.root.origin) continue
-      if (solo) {
-        assert(tx.isSigned && tx.signer.type === 'Id')
-        assert.equal(tx.signer.value.toHex(), founder)
-      }
+      assert(tx.isSigned && tx.signer.type === 'Id')
+      assert.equal(tx.signer.value.toHex(), founder)
       const codeId = blake2AsHex(code.toU8a(true))
       const role = pin.codes.indexOf(codeId)
       assert(role >= 0)
@@ -157,19 +182,24 @@ export async function evidence(ctx, solo = false) {
     uploads.map((p) => p.role),
     Array.from({ length: count }, (_, i) => i),
   )
-  assert.equal(pin.abi, 30)
-  assert.equal(pin.deployment, 30)
+  assert.equal(pin.abi, 31)
+  assert.equal(pin.deployment, 31)
   assert.equal(pin.birth, peers[3])
   assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])
-  assert.equal(pin.control.pure, pin.root.project)
+  if (solo) assert.equal(pin.control.pure, pin.root.project)
   assert.equal(transitions.length, solo ? 0 : 2)
   for (const [i, item] of transitions.entries()) {
+    const anchor = item.blocks[2]
+    const number = (await api.rpc.chain.getHeader(anchor)).number.toNumber()
+    assert(number <= (await api.rpc.chain.getHeader(finalized)).number.toNumber())
+    assert.equal((await api.rpc.chain.getBlockHash(number)).toHex(), anchor)
     const expected = await verifyChange(
       ctx,
       peers,
       i + 1,
       item.next[2],
-      i === 0 ? [10, 32, 4, 4] : hard,
+      i === 0 ? hard : defaults,
+      anchor,
     )
     assert.deepEqual(item, expected)
   }

@@ -16,7 +16,7 @@ const first = async (api) => (await api.rpc.chain.getBlockHash(1)).toHex()
 const height = async (api) => Number((await api.query.gear.blockNumber()).toString())
 const connect = ({ api, ws, alice }, pin) =>
   openFoundation({ api, ws, owner: u8aToHex(alice.publicKey) }, pin)
-const purchase = '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))'
+const purchase = '(u128,u64,Vec<u64>,(u64,u32),u32,Vec<u8>,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))'
 const key = (s, n) => s.encode('(H256,u128)', [s.owner, n])
 async function holdings(s, c) {
   const [total, stock, pocket, supply] = await Promise.all([
@@ -75,7 +75,7 @@ async function before(ctx) {
   assert.equal(stock.plot[2], page.find((p) => p[0] === c)[6][0])
   // Stop after the request was persisted but before the continuation could settle.
   const until = (await height(api)) + 12
-  const args = encode(purchase, [3, 1, [c], [1, 1], until, 0, scope, [[c, 0], [0, []], 0]])
+  const args = encode(purchase, [3, 1, [c], [1, 1], until, [0], scope, [[c, 0], [0, []], 0]])
   await costs.execute(
     call(5, 'Operations.Buy', args, unit, 14500000000),
     alice,
@@ -151,7 +151,7 @@ async function after(ctx, { firstBlock, pin, c, until, person, born, stock, inte
     call(
       5,
       'Operations.Buy',
-      encode(purchase, [n, 1, [c], [1, 1], end, 0, scope, [[c, 0], [0, []], 0]]),
+      encode(purchase, [n, 1, [c], [1, 1], end, [0], scope, [[c, 0], [0, []], 0]]),
       unit,
       85000000000,
     )

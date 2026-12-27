@@ -138,7 +138,13 @@ export async function deploy(
       0,
       true,
     ])
-    const allocation = uploadGas(gas.min_limit, api.consts.gearGas.blockGasLimit.toNumber())
+    const limit = api.consts.gearGas.blockGasLimit.toNumber()
+    const minimum = uploadGas(gas.min_limit, limit)
+    // Runtime upload estimates may omit part of World initialization.
+    const allocation =
+      persistent && role === 4
+        ? Math.min(limit, Math.max(minimum, Math.ceil(gas.min_limit * 1.6)))
+        : minimum
     uploads.push([address(role), p.code, init, allocation])
   }
   for (const upload of uploads) {

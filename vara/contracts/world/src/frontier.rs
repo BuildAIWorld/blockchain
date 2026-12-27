@@ -43,7 +43,7 @@ impl Geography {
         ids: &[Id],
         now: u32,
     ) -> bool {
-        let (personal, entries, players, _) = self.survey_capacity(now).4;
+        let (personal, entries, players, ..) = self.survey_capacity(now).4;
         if round == u32::MAX
             || !self.lifecycle.permits(EXPLORE, now)
             || round != self.round
@@ -79,6 +79,7 @@ impl Geography {
         quote: Quote,
         value: u128,
         now: u32,
+        opened: u32,
         message: MessageId,
         project: ActorId,
     ) -> Option<u8> {
@@ -90,7 +91,8 @@ impl Geography {
         };
         let (epoch, rules, tariff, mode, expiry) = quote;
         let (start, revision, _, _) = self.travel.position(token)?;
-        if (start, revision) != origin
+        if opened > now
+            || (start, revision) != origin
             || key.1 == 0
             || self.receipts.contains_key(&key)
             || now >= expiry
@@ -105,7 +107,7 @@ impl Geography {
         }
         let terms = self.rules.at(now);
         let (end, fare) = if let Some(path) = &route {
-            self.validate_route_with(start, path, terms.travel)?
+            self.validate_route_with(start, path, terms.travel, opened)?
         } else {
             (start, 0)
         };
@@ -174,7 +176,7 @@ impl Geography {
                     now
                 },
                 project,
-                0,
+                vec![0],
             ),
             Trip {
                 origin,
@@ -212,7 +214,9 @@ impl World {
         };
         if value == 0
             || scope != (0, 1)
-            || route.as_ref().is_some_and(|r| r.1.len() > 64)
+            || route.as_ref().is_some_and(|r| {
+                r.0 > limits::HARD.4 || r.1.len() > usize::from(limits::HARD.4).div_ceil(4)
+            })
             || request.as_ref().is_some_and(|r| r.1.len() > MAX_SURVEY)
         {
             return CommandReply::new(0).with_value(value);
@@ -240,6 +244,7 @@ impl World {
                     quote,
                     value,
                     exec::block_height(),
+                    req.opened,
                     req.source,
                     project,
                 )
@@ -267,7 +272,7 @@ pub struct WorldExploration<'a>(pub(crate) &'a World);
 impl WorldExploration<'_> {
     #[export]
     pub fn survey_limits(&self) -> (u16, u8, u8, u8) {
-        let (personal, entries, players, _) = self
+        let (personal, entries, players, ..) = self
             .0
             .state
             .borrow()

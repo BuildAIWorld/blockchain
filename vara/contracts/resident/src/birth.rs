@@ -205,7 +205,7 @@ impl Birth<'_> {
                 0,
                 0,
                 self.0.binding.manifest.treasury(),
-                0,
+                vec![0],
             );
             let ok = s.eligible(key, now);
             s.receipts.insert(

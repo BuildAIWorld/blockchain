@@ -1,4 +1,4 @@
-// ABI 30 only. One persistent DEV node and one resumable release journal.
+// ABI 31 only. One persistent DEV node and one resumable release journal.
 import { onDev } from './chain.mjs'
 import previous from './game-dev-v29.json' with { type: 'json' }
 import assert from 'node:assert/strict'
@@ -13,7 +13,7 @@ import { checkOrigin, checkPolicy, creationProof, DELAY, dispatch, finalized, sa
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy } from './foundation-deploy.mjs'
-import reviewed from './foundation-contracts.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
 
 const rule =
   '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))'
@@ -89,11 +89,13 @@ async function inspect(ctx, pin, at, expected = original, pending = null, window
   console.log('Verified rules', at, expected[0], pending, windows)
 }
 
-export const recordType = '(u32,u32,u32,H256,(u8,u8,u8,u8))'
+export const limitsType = '(u8,u8,u8,u16,u16)'
+export const recordType = '(u32,u32,u32,H256,' + limitsType + ')'
 export const usageType =
-  '((u8,u8,u8,u8),' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
-export const hard = [20, 64, 8, 8]
-export const journalPath = '.local/release-30-' + previous.block + '.json'
+  '(' + limitsType + ',' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
+export const hard = [20, 64, 8, 1024, 4096]
+export const defaults = [20, 64, 8, 12, 256]
+export const journalPath = '.local/check-31-' + previous.block + '.json'
 
 export function reader({ api, ws, alice }, peers) {
   const owner = u8aToHex(alice.publicKey)
@@ -123,9 +125,10 @@ export function reader({ api, ws, alice }, peers) {
   }
 }
 
-export async function verifyChange(ctx, peers, parent, start, values) {
+export async function verifyChange(ctx, peers, parent, start, values, anchor) {
   const { at, height, usage, read, encode } = reader(ctx, peers)
-  let tip = await at()
+  let tip = anchor ?? (await at())
+  if (anchor) assert.equal(await height(anchor), start + 1)
   for (let i = 0; i < 180 && (await height(tip)) < start + 1; i++) {
     await wait(1000)
     tip = await at()
@@ -185,7 +188,62 @@ function loadSigner(expected) {
   }
 }
 
-export const soloPath = '.local/solo-30-' + previous.block + '.json'
+// A disposable DEV deployment uses public accounts and a separate journal.
+// It has no proxy, private signer, production pin or release authority.
+export async function deployCheck(ctx) {
+  const { api, alice, aurora, operator, solara } = ctx
+  const first = (await api.rpc.chain.getBlockHash(1)).toHex()
+  assert.equal(first, previous.block)
+  const builds = artifacts()
+  const codes = [...builds.values()].map((p) => p.codeId)
+  const id = (pair) => u8aToHex(pair.publicKey)
+  const founder = id(alice)
+  const committee = [id(operator), id(solara)]
+  const project = id(aurora)
+  if (!existsSync(journalPath)) {
+    const nonce = u8aToHex(randomBytes(32))
+    writeFileSync(journalPath, JSON.stringify({ nonce, codes, first }), { flag: 'wx' })
+  }
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8'))
+  assert.deepEqual([journal.first, journal.codes], [first, codes])
+  assert.match(journal.nonce, /^0x[0-9a-f]{64}$/)
+  if (journal.verified) return
+  const session = await deploy(ctx, builds, {
+    charter: [founder, committee],
+    persistent: { nonce: journal.nonce, project },
+  })
+  const peers = session.start[2]
+  const at = await session.at()
+  const pin = {
+    network: api.genesisHash.toHex(),
+    block: first,
+    abi: 31,
+    deployment: 31,
+    codes,
+    birth: peers[3],
+    root: {
+      address: peers[0],
+      origin: u8aToHex(session.salt),
+      project,
+      charter: { founder, committee, bond: [peers[8], codes[8]] },
+    },
+  }
+  await inspect(ctx, { ...pin, peers }, at)
+  const initial = [1, 0, 0, zero, defaults]
+  assert.deepEqual(await reader(ctx, peers).usage(at), [hard, initial, null, initial, 0, 0])
+  save(journalPath, {
+    ...journal,
+    at,
+    pin,
+    peers,
+    abiHash: session.abi,
+    transitions: [],
+    verified: true,
+  })
+  console.log('Verified ABI 31 test world', pin.root.origin)
+}
+
+export const soloPath = '.local/solo-31-' + previous.block + '.json'
 
 export function checkSolo(journal, first, charter, codes) {
   assert.deepEqual([journal.first, journal.charter, journal.codes], [first, charter, codes])
@@ -225,12 +283,15 @@ async function release(ctx, signer, expected) {
   // The shared foundation harness calls its deployment signer "alice".
   const deployment = { api, ws: ctx.ws, alice: signer }
   if (!journal.pin) {
-    const session = await deploy(deployment, builds, { charter, persistent: { nonce, project: pure } })
+    const session = await deploy(deployment, builds, {
+      charter,
+      persistent: { nonce, project: pure },
+    })
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
-      abi: 30,
-      deployment: 30,
+      abi: 31,
+      deployment: 31,
       root: {
         address: session.address(0),
         code: codes[0],
@@ -260,7 +321,7 @@ async function release(ctx, signer, expected) {
   const { pin, peers, at } = journal
   assert.deepEqual(pin.codes, codes)
   await inspect(deployment, { ...pin, peers }, at)
-  const initial = [1, 0, 0, zero, hard]
+  const initial = [1, 0, 0, zero, defaults]
   assert.deepEqual(await reader(deployment, peers).usage(at), [hard, initial, null, initial, 0, 0])
   save(soloPath, { ...journal, verified: true })
   console.log('Verified solo DEV deployment', pin.root.origin)

@@ -56,7 +56,7 @@ impl State {
         &mut self,
         req: action::Request,
         ids: Vec<Id>,
-        mask: u8,
+        mask: Vec<u8>,
         ride: Ride,
         unit: u128,
         project: ActorId,
@@ -101,7 +101,7 @@ impl State {
             } else if let Some(plot) = self.plots.get(&id) {
                 if plot.owner != 0 {
                     3
-                } else if (now < plot.until) != ((mask >> i) & 1 == 1) {
+                } else if (now < plot.until) != ((mask[i / 8] >> (i % 8)) & 1 == 1) {
                     4
                 } else if now < plot.until && plot.discoverer != token {
                     5
@@ -164,7 +164,7 @@ mod tests {
             s.open_purchase(
                 req,
                 vec![1, 2, 3],
-                0,
+                vec![0],
                 ((1, 0), (2, vec![5]), 17),
                 unit,
                 actor,
@@ -186,5 +186,58 @@ mod tests {
         }
         assert_eq!(s.sales, 3);
         assert_eq!(s.plots[&2].owner, 2);
+    }
+
+    #[test]
+    fn priority_is_settled_and_replayed_through_the_last_byte() {
+        let mut s = State::default();
+        let actor = ActorId::new([1; 32]);
+        let key = (actor, 3);
+        let unit = s.rules.at(1).buy;
+        let ids: Vec<_> = (1..=1024).collect();
+        for &id in &ids {
+            let until = if matches!(id, 8 | 9 | 10 | 1024) {
+                4
+            } else {
+                0
+            };
+            assert!(s.receive((id, 1, true, 1, until, 1, [0, 0])));
+        }
+        let mut mask = vec![0; 128];
+        mask[0] = 128;
+        mask[1] = 1; // Target 10 has an unexpected priority window.
+        mask[127] = 128;
+        let req = action::Request {
+            source: MessageId::new([3; 32]),
+            opened: 1,
+            ticket: (
+                key,
+                (actor, actor, actor, 1),
+                (2, 1, 1, 1, 5, unit * 1024 + 17),
+                [1; 32],
+            ),
+        };
+        s.open_purchase(
+            req,
+            ids,
+            mask.clone(),
+            ((0, 0), (1024, vec![0x55; 256]), 17),
+            unit,
+            actor,
+        );
+        assert_eq!(s.funds.orders[&key].terms.8, mask);
+        let out = (true, 1024, 1, 3);
+        assert!(s.complete_purchase(key, out, 3));
+        assert!(!s.complete_purchase(key, out, 4));
+        let result = &s.purchases[&key].result.as_ref().unwrap().1;
+        assert_eq!(result.len(), 1024);
+        assert_eq!(result[9], 4);
+        for id in [8, 9, 1024] {
+            assert_eq!(s.plots[&id].owner, 1);
+        }
+        assert_eq!(s.plots[&10].owner, 0);
+        assert_eq!(s.receipts[&key].3.len(), 1023);
+        assert_eq!(s.receipts[&key].4, unit * 1023 + 17);
+        assert_eq!(s.receipts[&key].5, unit);
     }
 }

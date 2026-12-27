@@ -3,7 +3,6 @@
 use crate::log::Log;
 use crate::*;
 pub const MOVE: u8 = 23;
-pub const MAX_STEPS: u16 = 256;
 pub const FARE_VERSION: u16 = 1;
 pub const FOOT: u8 = 1;
 #[cfg(test)]
@@ -108,9 +107,10 @@ impl Geography {
         start: Id,
         (steps, packed): &Route,
         base: u128,
+        opened: u32,
     ) -> Option<(Id, u128)> {
         let n = usize::from(*steps);
-        if !(1..=MAX_STEPS).contains(steps)
+        if !(1..=self.capacity_at(opened).4.4).contains(steps)
             || packed.len() != n.div_ceil(4)
             || (n % 4 != 0 && packed.last()? >> (2 * (n % 4)) != 0)
             || !self.plots.contains_key(&start)
@@ -128,7 +128,7 @@ impl Geography {
     }
     #[cfg(test)]
     pub fn validate_route(&self, start: Id, route: &Route) -> Option<(Id, u128)> {
-        self.validate_route_with(start, route, self.rules.at(0).travel)
+        self.validate_route_with(start, route, self.rules.at(0).travel, 0)
     }
 }
 pub struct WorldMobility<'a>(pub(crate) &'a World);
@@ -136,8 +136,16 @@ pub struct WorldMobility<'a>(pub(crate) &'a World);
 impl WorldMobility<'_> {
     #[export]
     pub fn travel_manifest(&self) -> (u16, u16, u8, u16, u128, [u8; 9]) {
-        let base = self.0.state.borrow().rules.at(exec::block_height()).travel;
-        (4, FARE_VERSION, FOOT, MAX_STEPS, base, WEIGHTS)
+        let now = exec::block_height();
+        let s = self.0.state.borrow();
+        (
+            4,
+            FARE_VERSION,
+            FOOT,
+            s.capacity_at(now).4.4,
+            s.rules.at(now).travel,
+            WEIGHTS,
+        )
     }
     #[export]
     pub fn travel_totals(&self) -> (u128, u128) {
@@ -150,8 +158,8 @@ impl WorldMobility<'_> {
     #[export]
     pub fn quote_route(&self, start: u64, route: (u16, Vec<u8>)) -> Option<(u64, u128)> {
         let s = self.0.state.borrow();
-        let base = s.rules.at(exec::block_height()).travel;
-        s.validate_route_with(start, &route, base)
+        let now = exec::block_height();
+        s.validate_route_with(start, &route, s.rules.at(now).travel, now)
     }
     #[export]
     pub fn journey(
