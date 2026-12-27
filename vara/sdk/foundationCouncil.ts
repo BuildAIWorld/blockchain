@@ -17,6 +17,7 @@ import { orderAt } from './foundationReceipt.js'
 import { deployedCode } from './foundationHeaders.js'
 import { burnAt, hash as proposalHash, votesAt } from './councilManagement.js'
 import { decodeAir, decodeSky } from './climate.js'
+import { compareRules, roundsStatus } from './councilRules.js'
 import { rulesAt } from './foundationRules.js'
 import type { Explorer } from './councilExplorerTypes.js'
 import { explorer } from './councilExplorer.js'
@@ -289,12 +290,7 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
         >,
         s.read(3, 'Residents.Census', 'u64') as Promise<number>,
         rulesAt(s),
-        s.read(
-          4,
-          'Rounds.Status',
-          '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
-          s.encode('u64', 0),
-        ) as Promise<[number, number, number, number]>,
+        roundsStatus(s),
         accountsAt(s).catch(() => null),
         api
           .at(hash)
@@ -433,6 +429,12 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
     motion,
     land,
     order,
+    async ruleComparison(at: string, version: number) {
+      valid(/^0x[0-9a-f]{64}$/.test(at))
+      const s = await frame(at)
+      valid(s.at === at)
+      return compareRules(s, version)
+    },
     limitVersion: async (at: string, id: number) => limitVersion(await frame(at), id),
     inclusion: readInclusion(reg),
     transfers: async (at: string, end: number) => transfers(reg, pin, (await frame(at)).at, end),

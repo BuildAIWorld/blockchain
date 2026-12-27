@@ -11,6 +11,7 @@ import {
   prepareRuleSchedule,
   type CouncilClient,
   type PreparedRuleSchedule,
+  type RuleComparison,
   type World,
 } from '@myaiworld/vara/council'
 
@@ -37,6 +38,9 @@ assert.throws(() => directCondition('test'))
 await assert.rejects(createGameClient({ environment: 'main' }), /WORLD_UNCONFIGURED/)
 await assert.rejects(createCouncilClient({ environment: 'test' }), /WORLD_UNCONFIGURED/)
 if (false) {
+  const client = await council()
+  const comparison: RuleComparison = await client.ruleComparison!(hex, 1)
+  assert.equal(comparison.version, 1)
   const selected: string = await (await council()).selectAccount(vara)
   assert.equal(selected, hex)
   // @ts-expect-error Addresses are never accepted as input.

@@ -1,5 +1,7 @@
 # Vara adapter tests
 
+[Council rule comparison tests](councilRules.test.ts) exercise three-ledger history, active and waiting states, conflicting or missing replies, independent speech settings and exact zero prices and burns.
+
 [Council session tests](councilSession.test.ts) use an in-memory extension and transaction to check unsigned selection, legacy proof requests, stale previews, revocation, original signing addresses and broadcast guards. They use no wallet keys or live chain.
 
 [Council management tests](councilManagement.test.ts) exercise draft ID reuse, secure random failures, Gear notice and settlement bounds, changed transfer lifetimes, pending rules and stale signing windows. The fixture builds calls in memory without a wallet or node.

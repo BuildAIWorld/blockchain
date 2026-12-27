@@ -1,6 +1,6 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.3.0`.
+Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.4.0`.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
@@ -8,6 +8,14 @@ Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.3.
 - `@myaiworld/vara/node` retains varaConfig, VaraReader and varaIdentity. validateDeployment checks evidence structure only. Do not use its result to select a world.
 
 Revision 4 binds the single-founder DEV world. The founder initially holds G1, technical review and finance. The two committee seats are vacant. Earlier deployments have separate residents and titles. Rebuild both direct clients together.
+
+## Council rule history
+
+On a verified Council client, call `await client.ruleComparison(snapshot.hash, version)` for any positive u32 fee and timing version. This read-only method needs no wallet. Use the same finalized hash for every entry in a comparison. A missing or invalid pin fails the request. Legacy clients without this method cannot supply a comparison.
+
+The result includes the Gear height, World, Land and Resident records, active versions, pending heights, and separate Message windows. The state is waiting, checking, active, historical, missing or conflict. Only active confirms the selected version is currently in force on all three ledgers. A version alone cannot prove a transaction's identity. Do not display a common effective value for incomplete or conflicting evidence.
+
+Target and previous records require exact agreement. Changes are null when either record is unavailable, including version one. Each change identifies a group and zero-based index in the same order as RuleSchedule. Prices use decimal TVARA strings, burns use integer basis points and windows use Gear blocks. A zero fee or burn is valid. Unlike operating limits, these records have no scheduling height from which to derive a percentage.
 
 ## Council account selection
 

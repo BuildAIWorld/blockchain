@@ -10,6 +10,10 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 Address book revision 4 uses the same ABI 31 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
 
+## Council rule history
+
+[councilRules.ts](councilRules.ts) compares the three ledgers through the existing [record decoder](foundationRules.ts). [foundationCouncil](foundationCouncil.ts) supplies a single pinned frame with read caching. See [public results](PUBLIC.md#council-rule-history) for agreement, missing data and units. No signing plan uses this read-only helper.
+
 ## Council rule scheduling
 
 [prepareRuleSchedule](councilManagement.ts) is exported through [publicCouncil](publicCouncil.ts). [Council snapshots](foundationCouncil.ts) expose the verified rule notice in `rules.notice`. It is distinct from the limit and voting notices. Draft preparation and the signing plan share Gear bounds and tuple checks. The signing plan reads the verified client's timing independently. See [draft usage](PUBLIC.md#g1-fee-and-timing-drafts) for reuse and the short-margin case.

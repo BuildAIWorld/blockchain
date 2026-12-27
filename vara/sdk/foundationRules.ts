@@ -61,7 +61,7 @@ export async function ruleByVersion(s: Snapshot, role: 3 | 4 | 5, version: numbe
   )
   return data?.version === version ? data : undefined
 }
-async function active(s: Snapshot, role: 3 | 4 | 5) {
+export async function ruleStatus(s: Snapshot, role: 3 | 4 | 5) {
   const [raw, next] = (await s.read(
     role,
     'Settlement.RuleStatus',
@@ -146,9 +146,9 @@ export async function rulesAt(s: Snapshot) {
   )
     throw Error('WORLD_RULES')
   const [resident, world, land, speech] = await Promise.all([
-    active(s, 3).catch(() => undefined),
-    active(s, 4).catch(() => undefined),
-    active(s, 5).catch(() => undefined),
+    ruleStatus(s, 3).catch(() => undefined),
+    ruleStatus(s, 4).catch(() => undefined),
+    ruleStatus(s, 5).catch(() => undefined),
     s.read(6, 'Conversation.Windows', '(u32,u32)').catch(() => undefined) as Promise<
       [number, number] | undefined
     >,

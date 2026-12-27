@@ -212,6 +212,35 @@ export type RuleSchedule = {
   burns: Five<number>
   windows: Five<number>
 }
+export type RuleVersion = Omit<RuleSchedule, 'parent'> & {
+  version: number
+  proposal: string
+  digest: string
+}
+export type RuleLedger = {
+  name: 'resident' | 'world' | 'land'
+  current: RuleVersion | null
+  next: number | null
+  target: RuleVersion | null
+  previous: RuleVersion | null
+}
+export type RuleComparison = {
+  at: string
+  gear: number
+  version: number
+  state: 'waiting' | 'checking' | 'active' | 'historical' | 'missing' | 'conflict'
+  ledgers: RuleLedger[]
+  target: RuleVersion | null
+  previous: RuleVersion | null
+  changes: {
+    group: 'prices' | 'burns' | 'windows'
+    index: number
+    before: string | number
+    after: string | number
+  }[] | null
+  actualSpeech: [number, number] | null
+}
+
 export type ManagementAction =
   | 'retryPayment'
   | 'deliverStock'
@@ -345,6 +374,7 @@ export interface CouncilClient extends Partial<Explorer> {
     closed: number
     status: number
   } | null>
+  ruleComparison?(at: string, version: number): Promise<RuleComparison>
   limitVersion?(at: string, id: number): Promise<LimitVersion | null>
   motion(at: string, id: number): Promise<Motion | null>
   change(at: string, id: number): Promise<Change | null>

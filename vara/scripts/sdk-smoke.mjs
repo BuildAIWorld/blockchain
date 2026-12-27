@@ -35,6 +35,16 @@ try {
     assert.equal(s.gear, frame.block)
     assert.equal(s.count, frame.plots.length)
     assert.equal(s.rules.version, frame.protocol.rules.version)
+    const comparison = await council.ruleComparison(s.hash, s.rules.version)
+    assert.equal(comparison.at, s.hash)
+    assert.equal(comparison.gear, s.gear)
+    assert.equal(comparison.state, 'active')
+    assert.equal(comparison.target.digest, s.rules.digest)
+    assert.equal(comparison.target.prices[1], s.rules.buy)
+    assert.deepEqual(comparison.actualSpeech, s.rules.actualSpeech ?? null)
+    assert.equal(comparison.ledgers.length, 3)
+    console.log('Rule comparison', comparison.version, comparison.state, comparison.changes)
+    await assert.rejects(council.ruleComparison('', 1), /COUNCIL_BINDING/)
     assert.ok(Number.isSafeInteger(s.rules.notice) && s.rules.notice > 0)
     if (s.governance?.stage === 1 && s.capabilities?.scheduleRules) {
       const ttl = s.rules.windows[2]
