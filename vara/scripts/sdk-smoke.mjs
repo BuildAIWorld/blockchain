@@ -74,6 +74,7 @@ try {
           'scheduleLimits',
         ),
       )
+    await assert.rejects(council.selectAccount(founder), /SESSION/)
     await assert.rejects(council.preview({ action: 'scheduleLimits' }), /SESSION|LOGIN|AUTH/)
     console.log(
       'One verified world',

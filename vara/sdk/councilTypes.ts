@@ -367,6 +367,7 @@ export interface CouncilClient extends Partial<Explorer> {
   }>
   extensions(): string[]
   connect(provider: string, onChange: (accounts: string[]) => void): Promise<void>
+  selectAccount(address: string): Promise<string>
   login(address: string): Promise<Login>
   logout(): void
   preview(intent: Intent): Promise<Preview>

@@ -56,7 +56,7 @@ The standalone client connects to Gear through [the SDK](sdk/README.md#direct-ga
 
 ## Local foundation clients
 
-Use one existing loopback DEV on 9944 for all clients. The [public SDK](sdk/PUBLIC.md) resolves one reviewed eleven-program ABI 31 deployment for Web and Council. Council requires the verified charter, current session and role for management. See [browser verification](scripts/README.md#foundation-clients) and [package verification](scripts/README.md#public-sdk). Do not run historical temporary-node exercises on this chain. Contract redeployment, state migration and resetting the chain are separate operations.
+Use one existing loopback DEV on 9944 for all clients. The [public SDK](sdk/PUBLIC.md) resolves one reviewed eleven-program ABI 31 deployment for Web and Council. Council requires the verified charter, a [selected account](sdk/PUBLIC.md#council-account-selection) and appropriate authority for management. See [browser verification](scripts/README.md#foundation-clients) and [package verification](scripts/README.md#public-sdk). Do not run historical temporary-node exercises on this chain. Contract redeployment, state migration and resetting the chain are separate operations.
 
 ## Independent contract verification
 

@@ -112,6 +112,7 @@ test('seven deployed game roles allow inspection but cannot connect a signer or 
     client.connect('wallet', () => {}),
     /READ_ONLY_WORLD/,
   )
+  await assert.rejects(client.selectAccount(key(1)), /READ_ONLY_WORLD/)
   await assert.rejects(client.preview({ action: 'deposit', value: '1' }), /READ_ONLY_WORLD/)
   await assert.rejects(
     client.submit({} as Preview, () => {}),

@@ -40,7 +40,7 @@ Surface reads on deployment 23 check the corner mean, relief, water class and fi
 
 The separate `@myaiworld/vara/council` export provides `open(pin)` and [public types](councilTypes.ts). [Council reads](councilRead.ts) pin block 1, check DEV, registration, module hashes and schema, and use a single finalized hash per snapshot. [Governance](councilGovernance.ts) verifies motion bytes, roles and ledger state. [Native evidence](councilFinance.ts) derives Pure and multisig addresses and returns bounded transfer pages with explicit gaps. Order credits require matching delivery events. Transaction inclusion alone cannot establish business settlement.
 
-[Plans](councilPlan.ts) restrict actions to the solo DEV charter and the recognized proxy policy. [Sessions](council.ts) separate login proofs from transactions. Preview validity is 16 native blocks. Signer, authority, terms and fee are rechecked before and after signing. No automatic resubmission. Call `close()` when replacing a connection. Use the [isolated scripts](../scripts/README.md#council-dev) for integration.
+[Plans](councilPlan.ts) restrict actions to the solo DEV charter and the recognized proxy policy. [Sessions](council.ts) support [unsigned selection](PUBLIC.md#council-account-selection) from the connected wallet. Only explicit legacy login requires signRaw. A new selection invalidates pending work before reading accounts. Preview validity is 16 native blocks. Signer, authority, terms and fee are rechecked before and after signing. No automatic resubmission. Call `close()` when replacing a connection. Use the [isolated scripts](../scripts/README.md#council-dev) for integration.
 
 ## Direct game
 

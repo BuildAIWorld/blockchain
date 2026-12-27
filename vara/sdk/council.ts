@@ -9,7 +9,7 @@ import { varaIdentity } from './identity.js'
 import { account, multi } from './councilFinance.js'
 import { plan, samePreview, parseValue } from './councilPlan.js'
 import { connectCouncil, councilRead } from './councilRead.js'
-import type { CouncilClient, Intent, Login, Pin, Preview, Receipt, World } from './councilTypes.js'
+import type { CouncilClient, Intent, Pin, Preview, Receipt, World } from './councilTypes.js'
 import type { SubmittableExtrinsic } from '@polkadot/api/types'
 import type { Signer } from '@polkadot/types/types'
 export type * from './councilTypes.js'
@@ -241,7 +241,7 @@ export function councilSession(
   if (site !== origin()) throw Error('LOCAL_ONLY')
   let provider: Provider | undefined,
     unsubscribe: (() => void) | undefined,
-    session: Login | undefined
+    session: { address: string; expires?: number } | undefined
   let pending: { intent: Intent; preview: Preview } | undefined
   let revision = 0,
     connection = 0,
@@ -262,16 +262,27 @@ export function councilSession(
   }
   const compatible = (rows: Account[]) =>
     rows.filter((a) => !a.genesisHash || a.genesisHash === pin.network).map((a) => a.address)
-  const check = async (ticket: number, address: string) => {
+  const available = async (ticket: number, address: string) => {
+    const wallet = provider
+    const rows = await wallet?.accounts.get()
+    if (ticket !== revision) throw Error('SESSION')
     if (
-      !provider ||
+      !wallet?.signer?.signPayload ||
+      !rows ||
+      !compatible(rows).includes(address) ||
       !reg.ws.isConnected ||
-      !compatible(await provider.accounts.get()).includes(address) ||
       site !== origin() ||
-      closed ||
+      closed
+    ) {
+      reset()
+      throw Error('SESSION')
+    }
+  }
+  const check = (ticket: number, address: string) => {
+    if (
       ticket !== revision ||
-      !session ||
-      session.expires <= Date.now()
+      session?.address !== address ||
+      (session.expires !== undefined && session.expires <= Date.now())
     )
       throw Error('SESSION')
   }
@@ -288,8 +299,7 @@ export function councilSession(
       logout()
       const version = connection
       const enabled = await extensions()[name]?.enable('My AI World Council DEV')
-      if (!enabled?.signer?.signRaw || !enabled.signer.signPayload)
-        throw Error('SIGNING_UNAVAILABLE')
+      if (!enabled?.signer?.signPayload) throw Error('SIGNING_UNAVAILABLE')
       const update = (list: Account[]) => {
         if (version !== connection || closed) return
         reset()
@@ -301,12 +311,23 @@ export function councilSession(
       update(initial)
       unsubscribe = enabled.accounts.subscribe?.(update)
     },
+    async selectAccount(address) {
+      reset()
+      const ticket = revision
+      await available(ticket, address)
+      if (ticket !== revision) throw Error('SESSION')
+      const id = account(address)
+      // Keep the extension's representation for signing. Selection is not proof of ownership.
+      session = { address }
+      return id
+    },
     async login(address) {
       reset()
       const wallet = provider,
         ticket = revision
-      if (!wallet?.signer?.signRaw || !compatible(await wallet.accounts.get()).includes(address))
-        throw Error('SESSION')
+      if (!wallet?.signer?.signRaw) throw Error('SESSION')
+      await available(ticket, address)
+      if (ticket !== revision) throw Error('SESSION')
       const nonce = u8aToHex(crypto.getRandomValues(new Uint8Array(32)))
       const expires = Date.now() + 10 * 60 * 1000
       const message = [
@@ -343,7 +364,8 @@ export function councilSession(
       if (!address) throw Error('SESSION')
       const intent = structuredClone(input)
       const { preview } = await plan(reg, pin, await reader.snapshot(), account(address), intent)
-      await check(ticket, address)
+      await available(ticket, address)
+      check(ticket, address)
       pending = { intent, preview }
       return structuredClone(preview)
     },
@@ -367,10 +389,11 @@ export function councilSession(
           const snapshot = await reader.snapshot()
           const current = await plan(reg, pin, snapshot, account(address), intent)
           if (!samePreview(preview, current.preview, snapshot.native)) throw Error('STALE')
-          await check(ticket, address)
+          await available(ticket, address)
           return { snapshot, tx: current.tx }
         }
         const { tx } = await prepare()
+        check(ticket, address)
         await tx.signAsync(address, { signer: wallet.signer, era: 16 })
         const { snapshot } = await prepare()
         if (
@@ -378,7 +401,7 @@ export function councilSession(
           account(tx.signer.toString()) !== preview.signer
         )
           throw Error('STALE')
-        if (ticket !== revision || !session || Date.now() >= session.expires) throw Error('SESSION')
+        check(ticket, address)
         const result = await send(tx, queued)
         return await confirm(reader, snapshot, intent, preview, result, reg, foundation).catch(
           () => result,

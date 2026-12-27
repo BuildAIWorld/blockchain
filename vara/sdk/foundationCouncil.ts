@@ -469,6 +469,7 @@ export function bindCouncil(site: string, pin: Pin, reg: Registry, client: Found
       extensions: () => [],
       logout: () => {},
       connect: unavailable,
+      selectAccount: unavailable,
       login: unavailable,
       preview: unavailable,
       submit: unavailable,

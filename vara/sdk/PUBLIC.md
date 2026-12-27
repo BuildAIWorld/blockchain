@@ -1,13 +1,21 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.2.0`.
+Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.3.0`.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
-- `@myaiworld/vara/council` exposes inspection, capabilities and verified diagnostics. Charter actions require a live session and the relevant authority.
+- `@myaiworld/vara/council` exposes inspection, capabilities and verified diagnostics. Charter actions require a selected wallet account and the relevant authority.
 - `@myaiworld/vara/node` retains varaConfig, VaraReader and varaIdentity. validateDeployment checks evidence structure only. Do not use its result to select a world.
 
 Revision 4 binds the single-founder DEV world. The founder initially holds G1, technical review and finance. The two committee seats are vacant. Earlier deployments have separate residents and titles. Rebuild both direct clients together.
+
+## Council account selection
+
+Public snapshots need no wallet. After an explicit connection with `client.connect(name, onAccounts)`, pass the original address from the latest account list to `await client.selectAccount(rawAddress)`. The returned string is the canonical account ID for `permissions({ s, pin: client.deployment }, id)`. Selection does not prove ownership. Use the permissions and current record to decide which actions to offer.
+
+Selecting an account and calling `client.preview(intent)` do not request signatures. Show the signer, target, terms and fees before calling `client.submit(preview, queued)` on explicit confirmation. This path requires only signPayload. The SDK checks the current account and transaction plan before and after signing. A changed account list, disconnect, logout or new selection invalidates the previous preview. Drop obsolete results and select again from the current list. Never retry an uncertain broadcast automatically.
+
+Legacy `client.login(rawAddress)` remains available for callers that explicitly require a ten-minute local proof via signRaw. It replaces the selection. An expired proof cannot authorize a preview or a submission.
 
 ## G1 fee and timing drafts
 

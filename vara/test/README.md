@@ -1,5 +1,7 @@
 # Vara adapter tests
 
+[Council session tests](councilSession.test.ts) use an in-memory extension and transaction to check unsigned selection, legacy proof requests, stale previews, revocation, original signing addresses and broadcast guards. They use no wallet keys or live chain.
+
 [Council management tests](councilManagement.test.ts) exercise draft ID reuse, secure random failures, Gear notice and settlement bounds, changed transfer lifetimes, pending rules and stale signing windows. The fixture builds calls in memory without a wallet or node.
 
 [Address tests](address.test.ts) check the three SDK entries, SS58 aliases and checksum errors, AccountId32 length, vacant seats, duplicate members and read-only Council actions. Use synthetic keys for fixtures.
