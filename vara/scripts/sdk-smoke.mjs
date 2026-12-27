@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { varaConfig, VaraReader } from '@myaiworld/vara/node'
 import { createGameClient } from '@myaiworld/vara/game'
-import { createCouncilClient, councilTarget, permissions } from '@myaiworld/vara/council'
+import { address, createCouncilClient, councilTarget, permissions } from '@myaiworld/vara/council'
 import { directCondition } from '@myaiworld/vara/networks'
 
 const config = varaConfig()
@@ -51,6 +51,7 @@ try {
     assert.equal(group.delay, 30)
     assert.equal(s.vault.finance, founder)
     const rights = permissions({ s, pin: council.deployment }, founder)
+    assert.deepEqual(permissions({ s, pin: council.deployment }, address.toSS58(founder)), rights)
     assert(rights.solo && rights.tech && rights.lead && rights.actions.includes('pay'))
     assert(!rights.actions.some((a) => ['voteStage', 'rotate', 'vetoGroup'].includes(a)))
     const leader = s.governance.offices.find((o) => o.role === 2)

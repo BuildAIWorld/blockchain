@@ -12,7 +12,7 @@ import { travelCalls, type Location } from './travel.js'
 import { surfaceAt } from './surface.js'
 import { money, paymentOrder, title, supply, estateOrder } from './assets.js'
 import { verifyModules, lifecycle, protection, checkModule } from './lifecycle.js'
-import { decodeAddress } from '@polkadot/util-crypto'
+import { address } from './address.js'
 import { u8aToHex } from '@polkadot/util'
 import type { PlayerSession, WalletConnection } from '@myaiworld/protocol'
 import type { Signer } from '@polkadot/types/types'
@@ -750,7 +750,7 @@ export async function openGenesis(
       const at = await head()
       let key: string
       try {
-        key = u8aToHex(decodeAddress(varaAddress(request.target.trim())))
+        key = address.toHex(request.target.trim())
       } catch {
         throw Error('TARGET')
       }
@@ -788,7 +788,7 @@ export async function openGenesis(
           action === 'cancel' ? state.outgoing : state.incoming.find((o) => o.serial === serial)
         if (!row || row.serial !== serial || row.ticket !== ticket || row.target !== request.target)
           throw Error('STALE')
-        from = u8aToHex(decodeAddress(row.from))
+        from = address.toHex(row.from)
         if (action === 'accept' && current.person) throw Error('OCCUPIED')
       }
       const subject = from === owner ? current.person : await resident(at, from)
@@ -877,7 +877,7 @@ export async function openGenesis(
         if (owner !== info.owner || info.change || info.ready !== null)
           throw Error('TRANSFER_LOCKED')
         if (request.guardian !== null) {
-          target = u8aToHex(decodeAddress(varaAddress(request.guardian)))
+          target = address.toHex(request.guardian)
           delay = request.delay
           if (
             target === owner ||
@@ -1017,7 +1017,7 @@ export async function openGenesis(
     }
     async function readOrder(nonce: string, wallet = owner) {
       const at = await assetsHead()
-      const key = u8aToHex(decodeAddress(wallet))
+      const key = address.toHex(wallet)
       return paymentOrder(registry, at, key, nonce)
     }
     async function readTitle(id: number) {

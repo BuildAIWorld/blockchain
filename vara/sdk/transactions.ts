@@ -1,12 +1,10 @@
 import { ApiPromise, WsProvider } from '@polkadot/api'
 import type { SubmittableExtrinsic } from '@polkadot/api/types'
 import type { Signer } from '@polkadot/types/types'
-import { decodeAddress } from '@polkadot/util-crypto'
-import { u8aToHex } from '@polkadot/util'
+import { address as accounts } from './address.js'
 import type { PlayerSession, WalletAccount, WalletConnection } from '@myaiworld/protocol'
 import { network, verifyTarget } from './direct.js'
 import { VARA_LOCAL, DEV_WS } from './config.js'
-const key = (address: string) => u8aToHex(decodeAddress(address))
 
 // A direct wallet exposes Vara addresses to the UI. Only the extension's current
 // account for that key may be passed back to its signer.
@@ -74,7 +72,7 @@ export async function connectReader(
   if (player.network !== 'vara' || player.genesis !== expected.genesis) throw Error('DEV_ONLY')
   if (player.address === '') throw Error('INVALID_ADDRESS')
   // Public reads supply a zero origin to Gear. Never expose it as a player.
-  const owner = player.address === undefined ? '0x' + '00'.repeat(32) : key(player.address)
+  const owner = player.address === undefined ? '0x' + '00'.repeat(32) : accounts.toHex(player.address)
   const ws = new WsProvider(expected.rpc, false)
   try {
     await ws.connect()
@@ -107,10 +105,10 @@ export function signingAccount(
   owner: string,
 ) {
   const signer = signers.get(wallet)
-  const selected = wallet.accounts.find((a) => key(a.address) === owner)
+  const selected = wallet.accounts.find((a) => accounts.toHex(a.address) === owner)
   const injected = injectedAccounts.get(wallet)
   const account = selected && injected ? injected.get(selected.address) : selected
-  if (!account || key(account.address) !== owner || !signer?.signPayload)
+  if (!account || accounts.toHex(account.address) !== owner || !signer?.signPayload)
     throw Error('WALLET_MISMATCH')
   return { signer, account }
 }

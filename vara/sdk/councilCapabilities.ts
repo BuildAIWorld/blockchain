@@ -1,7 +1,18 @@
 import type { World, Pin, Action, CouncilPin } from './councilTypes.js'
+import { account } from './councilFinance.js'
+
+function selectedAccount(value: string) {
+  if (!value) return ''
+  try {
+    return account(value)
+  } catch {
+    return ''
+  }
+}
 
 // Action discovery is advisory. The signing plan rechecks the selected intent.
-export function permissions({ s, pin }: { s: World; pin: CouncilPin }, address: string) {
+export function permissions({ s, pin }: { s: World; pin: CouncilPin }, value: string) {
+  const address = selectedAccount(value)
   const g = s.governance,
     f = s.finance
   const tech = g?.offices.find((o) => o.role === 1 && o.holder === address)

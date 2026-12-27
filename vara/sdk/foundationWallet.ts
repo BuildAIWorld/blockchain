@@ -9,6 +9,7 @@ import { selectedNetwork } from './selectedNetwork.js'
 import type { NetworkSelection } from './networks.js'
 import { deployment } from './networkBinding.js'
 import { openFoundation } from './foundation.js'
+export { address } from './address.js'
 export type { NetworkSelection } from './networks.js'
 
 const selection = { environment: 'dev' } as const

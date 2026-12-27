@@ -1,6 +1,7 @@
 import { open } from './foundationCouncil.js'
 import { selectedNetwork } from './selectedNetwork.js'
 import type { NetworkSelection } from './networks.js'
+export { address } from './address.js'
 export type { NetworkSelection } from './networks.js'
 
 // Suitable for a bookmark comparison only. Capabilities come from the verified client.

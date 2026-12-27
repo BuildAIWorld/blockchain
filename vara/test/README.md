@@ -1,5 +1,7 @@
 # Vara adapter tests
 
+[Address tests](address.test.ts) check the three SDK entries, SS58 aliases and checksum errors, AccountId32 length, vacant seats, duplicate members and read-only Council actions. Use synthetic keys for fixtures.
+
 Check version compatibility, queries, transactions, and receipts. Protocol owns route byte vectors. Game Core tests path optimality.
 
 With the pinned Protocol distribution, TypeScript, and tsx installed, run these commands from `vara/`.

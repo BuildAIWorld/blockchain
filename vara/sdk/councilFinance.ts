@@ -1,4 +1,5 @@
-import { blake2AsHex, createKeyMulti, decodeAddress } from '@polkadot/util-crypto'
+import { blake2AsHex, createKeyMulti } from '@polkadot/util-crypto'
+import { address } from './address.js'
 import { stringToU8a, u8aToHex } from '@polkadot/util'
 import type { Registry } from './registry.js'
 import { amount } from './registry.js'
@@ -6,9 +7,8 @@ import type { Pin, Finance, Transfer } from './councilTypes.js'
 import { emptyAddress } from './lifecycle.js'
 
 export function account(value: string) {
-  const bytes = decodeAddress(value)
-  const key = u8aToHex(bytes)
-  if (bytes.length !== 32 || key === emptyAddress) throw Error('ACCOUNT')
+  const key = address.toHex(value)
+  if (key === emptyAddress) throw Error('ACCOUNT')
   return key
 }
 

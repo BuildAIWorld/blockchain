@@ -12,6 +12,8 @@ Address book revision 4 uses the same ABI 31 deployment in both direct entries. 
 
 ## Direct wallet addresses
 
+[address.ts](address.ts) supplies the [public account API](PUBLIC.md#account-addresses) for game, council and node. Identity normalization, wallet selection, account inputs and receipt signer checks use the same AccountId32 conversion. [Council permissions](councilCapabilities.ts) accepts wallet aliases for read-only discovery. It treats malformed and all-zero selections as unselected. [Council finance](councilFinance.ts) also rejects the zero key in write inputs. Snapshot identifiers remain unchanged.
+
 [connectWallet](wallet.ts) uses the selected provider in `window.injectedWeb3`. In transaction-only mode, it presents one Vara SS58 address (prefix 137) per valid AccountId32 from that provider. Restoring a tab and account updates accept other SS58 prefixes for the same key. [Transaction selection](transactions.ts) checks the owner and uses the original injected address for that account. Removing a key invalidates signing. Network-specific accounts still have to match the selected genesis. An address alone cannot identify a network or its balance.
 
 ## Resident travel

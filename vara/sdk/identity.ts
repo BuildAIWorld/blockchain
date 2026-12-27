@@ -1,17 +1,8 @@
-import {
-  cryptoWaitReady,
-  decodeAddress,
-  encodeAddress,
-  signatureVerify,
-} from '@polkadot/util-crypto'
+import { cryptoWaitReady, signatureVerify } from '@polkadot/util-crypto'
 import type { IdentityProvider } from '@myaiworld/protocol'
+import { address } from './address.js'
 
-// Both an AccountId32 hex string and an SS58 alias identify the same Vara account.
-export function varaAddress(address: string) {
-  const key = decodeAddress(address)
-  if (key.length !== 32) throw Error('Invalid account')
-  return encodeAddress(key, 137)
-}
+export const varaAddress = address.toSS58
 
 export function varaIdentity(genesis: string): IdentityProvider {
   return {

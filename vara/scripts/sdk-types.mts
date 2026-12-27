@@ -1,14 +1,27 @@
 // Run from a clean install both with and without the SDK's direct condition.
 import { strict as assert } from 'node:assert'
 import type { ChainReader, IdentityProvider } from '@myaiworld/protocol'
-import { varaConfig, varaIdentity, VaraReader } from '@myaiworld/vara/node'
+import { address as nodeAddress, varaConfig, varaIdentity, VaraReader } from '@myaiworld/vara/node'
 import { directCondition, varaNetworks } from '@myaiworld/vara/networks'
-import { createGameClient, type GenesisSnapshot } from '@myaiworld/vara/game'
-import { createCouncilClient, councilTarget, type CouncilClient } from '@myaiworld/vara/council'
+import { address as gameAddress, createGameClient, type GenesisSnapshot } from '@myaiworld/vara/game'
+import {
+  address as councilAddress,
+  createCouncilClient,
+  councilTarget,
+  type CouncilClient,
+} from '@myaiworld/vara/council'
 
 const config = varaConfig()
 const reader: ChainReader = new VaraReader(config)
 const auth: IdentityProvider = varaIdentity(config.genesis)
+const hex = '0x' + 'ab'.repeat(32)
+const vara = auth.normalize(hex)
+for (const address of [gameAddress, councilAddress, nodeAddress]) {
+  assert(address.isValid(vara) && address.equals(hex, vara))
+  assert.equal(address.toHex(vara), hex)
+  assert.equal(address.toSS58(hex), vara)
+  assert.equal(address.shorten(hex), vara.slice(0, 6) + '…' + vara.slice(-5))
+}
 const dev = { environment: 'dev' } as const
 const game = async (): Promise<GenesisSnapshot> => (await createGameClient(dev)).snapshot()
 const council = (): Promise<CouncilClient> => createCouncilClient(dev)

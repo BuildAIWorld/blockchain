@@ -1,13 +1,30 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.0.0`.
+Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.1.0`.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
 - `@myaiworld/vara/council` exposes inspection, capabilities and verified diagnostics. Charter actions require a live session and the relevant authority.
 - `@myaiworld/vara/node` retains varaConfig, VaraReader and varaIdentity. validateDeployment checks evidence structure only. Do not use its result to select a world.
 
-Revision 3 binds the single-founder DEV world. The founder initially holds G1, technical review and finance. The two committee seats are vacant. Earlier deployments have separate residents and titles. Rebuild both direct clients together.
+Revision 4 binds the single-founder DEV world. The founder initially holds G1, technical review and finance. The two committee seats are vacant. Earlier deployments have separate residents and titles. Rebuild both direct clients together.
+
+## Account addresses
+
+Import `address` from the game, council or node entry. These synchronous helpers work offline with complete SS58 strings or 32-byte account IDs in 0x-prefixed Hex.
+
+```ts
+import { address } from '@myaiworld/vara/council'
+
+const full = address.toSS58(walletAddress) // Vara prefix 137, also used for copying
+const label = address.shorten(full) // first six and last five characters
+const hex = address.toHex(full) // lowercase AccountId32
+const matches = address.equals(walletAddress, hex)
+```
+
+Use `address.isValid(value)` for format checks. Invalid inputs make equality false and cause conversion and shortening to throw. The codec accepts a zero key, which Council reserves for vacant seats. Only convert known account fields. Keep program IDs, transaction and block hashes intact.
+
+`permissions({ s, pin }, walletAddress)` accepts any supported account alias for read-only hints. Invalid or zero selections return no actions. Preserve the original extension address for signing. An address alone proves neither ownership nor authority.
 
 ## Build a local direct client
 

@@ -3,7 +3,7 @@ import { foundationServices } from './foundationServices.js'
 // DEV browser entry. Keep the game-facing data model independent of call routing.
 import type { WalletConnection, PlayerSession } from '@myaiworld/protocol'
 import type { Signer } from '@polkadot/types/types'
-import { decodeAddress } from '@polkadot/util-crypto'
+import { address } from './address.js'
 import { u8aToHex } from '@polkadot/util'
 import {
   openFoundation,
@@ -89,7 +89,7 @@ export function gameClient(
   signers: WalletMap,
 ) {
   const { owner } = connection
-  if (player && (!player.address || u8aToHex(decodeAddress(player.address)) !== owner))
+  if (player && (!player.address || address.toHex(player.address) !== owner))
     throw Error('WALLET_MISMATCH')
   requireCurrent(owner === client.owner)
   // Slot 10 is an optional treasury. Without it the manifest routes proceeds to the project.
@@ -294,7 +294,7 @@ export function gameClient(
     if (req.action === 'offer' || displayedVersion !== undefined)
       requireCurrent(displayedVersion === now.protocol.rules.version)
     const { serial, action } = req,
-      target = u8aToHex(decodeAddress(req.target))
+      target = address.toHex(req.target)
     const subject = await residentAt(get(now.at), serial)
     requireCurrent(subject && target !== zero)
     const from = subject.controller[0]
@@ -399,7 +399,7 @@ export function gameClient(
     if (request.action === 'propose') {
       requireCurrent(owner === info.owner && !info.change && info.ready === null)
       if (request.guardian !== null) {
-        target = u8aToHex(decodeAddress(request.guardian))
+        target = address.toHex(request.guardian)
         delay = request.delay
         requireCurrent(
           target !== owner &&

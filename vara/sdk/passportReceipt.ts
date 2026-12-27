@@ -1,6 +1,5 @@
 import type { Passport, PassportReceipt } from '@myaiworld/protocol'
-import { decodeAddress } from '@polkadot/util-crypto'
-import { u8aToHex } from '@polkadot/util'
+import { address } from './address.js'
 import { purchasePayload, price, type Registry } from './registry.js'
 
 // DEV keeps block bodies after historic state is pruned. Read timestamp.set
@@ -36,7 +35,7 @@ export async function receiptFor(
           to?.toHex() === program &&
           data?.toHex() === payload &&
           value?.toString() === String(price) &&
-          u8aToHex(decodeAddress(tx.signer.toString())) === owner
+          address.toHex(tx.signer.toString()) === owner
         )
       })
       return {
