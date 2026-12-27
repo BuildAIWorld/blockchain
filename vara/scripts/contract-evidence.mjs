@@ -2,15 +2,16 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { blake2AsHex } from '@polkadot/util-crypto'
-import { journalPath, verifyChange, hard, reader } from './contract-release.mjs'
+import { checkOrigin, checkPolicy } from './project-control.mjs'
+import { soloPath, journalPath, verifyChange, hard, reader } from './contract-release.mjs'
 import { onDev } from './chain.mjs'
 import reviewed from './foundation-contracts.json' with { type: 'json' }
 
-export async function evidence(ctx) {
+export async function evidence(ctx, solo = false) {
   const { api } = ctx
   const count = 11
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8'))
+  const journal = JSON.parse(readFileSync(solo ? soloPath : journalPath, 'utf8'))
   const { at, pin, peers, abiHash, transitions } = journal
   assert(journal.verified && pin.block === first && journal.first === first)
   assert.equal(pin.network, api.genesisHash.toHex())
@@ -88,7 +89,29 @@ export async function evidence(ctx) {
   }
   const update = (values) => encode('(u32,u32,(u8,u8,u8,u8))', [1, clock[0] + 100, values])
   const founder = mandate[0]
-  await denied(mandate[1][0], 7, 'Governance.UpdateLimits', update([10, 32, 4, 4]))
+  const officers = []
+  if (solo) {
+    assert.deepEqual(mandate[1], Array(2).fill('0x' + '00'.repeat(32)))
+    assert.equal(pin.control.creator, founder)
+    checkOrigin(api, pin.control)
+    const [rows] = await view.query.proxy.proxies(pin.control.pure)
+    checkPolicy(rows, founder, null, true)
+    for (const role of ['01', '02']) {
+      const office = await read(7, 'Offices.Current', 'Option<(H256,u32,Option<u64>,u64)>', role, at)
+      assert.deepEqual(office.slice(0, 3), [founder, 1, null])
+      officers.push(office)
+    }
+    const vault = await read(10, 'Vault.Summary', '(H256,u128,u128,u128,u128,u128,u128,u128)', '', at)
+    assert.equal(vault[0], founder)
+    const initial = [1, 0, 0, '0x' + '00'.repeat(32), hard]
+    assert.deepEqual(await reader(ctx, peers).usage(at), [hard, initial, null, initial, 0, 0])
+  }
+  await denied(
+    solo ? pin.root.project : mandate[1][0],
+    7,
+    'Governance.UpdateLimits',
+    update([10, 32, 4, 4]),
+  )
   await denied(founder, 7, 'Governance.UpdateLimits', update([21, 64, 8, 8]))
   await denied(
     founder,
@@ -104,6 +127,10 @@ export async function evidence(ctx) {
       if (!api.tx.gear.uploadProgram.is(tx.method)) continue
       const [code, salt, init] = tx.method.args
       if (salt.toHex() !== pin.root.origin) continue
+      if (solo) {
+        assert(tx.isSigned && tx.signer.type === 'Id')
+        assert.equal(tx.signer.value.toHex(), founder)
+      }
       const codeId = blake2AsHex(code.toU8a(true))
       const role = pin.codes.indexOf(codeId)
       assert(role >= 0)
@@ -135,7 +162,7 @@ export async function evidence(ctx) {
   assert.equal(pin.birth, peers[3])
   assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])
   assert.equal(pin.control.pure, pin.root.project)
-  assert.equal(transitions.length, 2)
+  assert.equal(transitions.length, solo ? 0 : 2)
   for (const [i, item] of transitions.entries()) {
     const expected = await verifyChange(
       ctx,
@@ -157,13 +184,15 @@ export async function evidence(ctx) {
     clock,
     mandate,
     uploads,
+    ...(solo ? { officers, signer: founder, control: pin.control } : {}),
     transitions,
   }
 }
 if (import.meta.main) {
-  assert.equal(process.argv.length, 2, 'Use only the shared DEV')
+  const solo = process.argv[2] === '--solo'
+  assert.equal(process.argv.length, solo ? 3 : 2, 'Use only the shared DEV')
   await onDev(async (ctx) => {
-    const game = await evidence(ctx)
+    const game = await evidence(ctx, solo)
     console.log(JSON.stringify({ game }, null, 2))
   })
 }

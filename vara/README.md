@@ -8,6 +8,8 @@ The programs own authoritative state. The SDK submits transactions and reads fin
 
 ## Build and interface checks
 
+The [persistent solo release CLI](scripts/README.md#contract-release) uses a dedicated local signer on the existing DEV only. Keep its signing file and release journal out of Git.
+
 For the current DEV world use the [local foundation clients](#local-foundation-clients). Web and Council share the same world commitment. The earlier [Council DEV tools](scripts/README.md#council-dev) used a separate chain.
 
 From `vara/`, with dependencies installed, use Node.js 24.18.0, Rust 1.100.1, target `wasm32v1-none`, and Binaryen 132.0.0. Offline builds require a populated Cargo cache.

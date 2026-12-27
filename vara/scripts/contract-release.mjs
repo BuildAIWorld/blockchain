@@ -1,14 +1,15 @@
 // ABI 30 only. One persistent DEV node and one resumable release journal.
-import { onDev, submit } from './chain.mjs'
+import { onDev } from './chain.mjs'
 import previous from './game-dev-v29.json' with { type: 'json' }
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { u8aToHex } from '@polkadot/util'
-import { blake2AsHex } from '@polkadot/util-crypto'
+import { Keyring } from '@polkadot/api'
+import { blake2AsHex, encodeAddress, mnemonicValidate } from '@polkadot/util-crypto'
 import { query } from '../dist/registry.js'
-import { setup, verify, save, members } from './project-control.mjs'
+import { checkOrigin, checkPolicy, creationProof, DELAY, dispatch, finalized, save } from './project-control.mjs'
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy } from './foundation-deploy.mjs'
@@ -159,65 +160,72 @@ export async function verifyChange(ctx, peers, parent, start, values) {
   return { blocks, before, next }
 }
 
-async function transition(ctx, journal) {
-  const { api, alice } = ctx
-  const { peers } = journal
-  const { at, height, read, usage, encode } = reader(ctx, peers)
-  journal.transitions ??= []
-  for (const [parent, values] of [
-    [1, [10, 32, 4, 4]],
-    [2, hard],
-  ]) {
-    if (journal.transitions.length >= parent) continue
-    const hash = await at()
-    const [bounds, current, pending] = await usage(hash)
-    assert.deepEqual(bounds, hard)
-    let start
-    if (current[0] === parent && !pending) {
-      start = (await height(hash)) + 25
-      const payload =
-        reviewed[7].headers['Governance.UpdateLimits'] +
-        encode('(u32,u32,(u8,u8,u8,u8))', [parent, start, values])
-      console.log('Scheduling', parent + 1, start, values)
-      await submit(api.tx.gear.sendMessage(peers[7], payload, 60000000000, 0, true), alice)
-    } else {
-      const next = await read(
-        4,
-        'WorldExploration.Version',
-        'Option<' + recordType + '>',
-        encode('u32', parent + 1),
-      )
-      assert.deepEqual(next?.[4], values)
-      start = next[2]
-    }
-    journal.transitions.push(await verifyChange(ctx, peers, parent, start, values))
-    save(journalPath, journal)
+export function soloCharter(pair, expected) {
+  const founder = u8aToHex(pair.publicKey)
+  assert.equal(encodeAddress(pair.publicKey, 137), expected, 'Wrong founder')
+  assert.notEqual(founder, zero)
+  return [founder, [zero, zero]]
+}
+
+function loadSigner(expected) {
+  const file = new URL('../.local/mnemonic-seed.txt', import.meta.url)
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    const stat = fstatSync(fd)
+    assert(stat.isFile() && stat.uid === process.getuid() && !(stat.mode & 0o077) && stat.size <= 512)
+    const words = readFileSync(fd, 'utf8').trim().split(/\s+/)
+    assert(words.length === 12 && mnemonicValidate(words.join(' ')))
+    const signer = new Keyring({ type: 'sr25519', ss58Format: 137 }).addFromMnemonic(words.join(' '))
+    soloCharter(signer, expected)
+    return signer
+  } catch {
+    throw Error('Check local signing file, permissions and public address')
+  } finally {
+    closeSync(fd)
   }
 }
 
-export async function release(ctx) {
+export const soloPath = '.local/solo-30-' + previous.block + '.json'
+
+export function checkSolo(journal, first, charter, codes) {
+  assert.deepEqual([journal.first, journal.charter, journal.codes], [first, charter, codes])
+  assert.match(journal.nonce, /^0x[0-9a-f]{64}$/)
+  assert(journal.control, 'Unresolved Pure creation. Check finalized events before resuming.')
+  assert.equal(journal.control.creator, charter[0])
+  assert.notEqual(journal.control.pure, charter[0])
+}
+
+async function release(ctx, signer, expected) {
   const builds = artifacts()
-  const { api, alice, operator, solara, keyring } = ctx
+  const { api } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
   assert.equal(first, previous.block)
-  const id = (p) => u8aToHex(p.publicKey)
-  const charter = [id(alice), [id(operator), id(solara)]]
-  const { control } = await setup(ctx, 'capacity')
-  const { pure } = await verify(ctx, control)
-  assert.notEqual(pure, previous.root.project)
+  assert.equal(api.registry.chainTokens[0], 'TVARA')
+  assert.equal(api.registry.chainDecimals[0], 12)
+  const charter = soloCharter(signer, expected)
   const codes = [...builds.values()].map((p) => p.codeId)
-  const journal = existsSync(journalPath)
-    ? JSON.parse(readFileSync(journalPath, 'utf8'))
-    : { first, nonce: u8aToHex(randomBytes(32)), pure, charter, codes }
-  assert.deepEqual(
-    [journal.first, journal.pure, journal.charter, journal.codes],
-    [first, pure, charter, codes],
-  )
-  if (journal.verified) return console.log('Already verified', journalPath)
-  const { nonce } = journal
+  const fresh = !existsSync(soloPath)
+  const journal = fresh
+    ? { first, nonce: u8aToHex(randomBytes(32)), charter, codes }
+    : JSON.parse(readFileSync(soloPath, 'utf8'))
+  if (fresh) {
+    // Never automatically repeat a createPure with an unknown outcome.
+    writeFileSync(soloPath, JSON.stringify(journal), { flag: 'wx', mode: 0o600 })
+    const events = await dispatch(api, api.tx.proxy.createPure('Any', DELAY, 0), signer)
+    journal.control = await creationProof(api, events, charter[0])
+    save(soloPath, journal)
+  }
+  checkSolo(journal, first, charter, codes)
+  const { control, nonce } = journal
+  checkOrigin(api, control)
+  const { pure } = control
+  const [rows] = await (await finalized(api)).view.query.proxy.proxies(pure)
+  checkPolicy(rows, charter[0], null, true)
+  if (journal.verified) return console.log('Already verified', soloPath)
+  // The shared foundation harness calls its deployment signer "alice".
+  const deployment = { api, ws: ctx.ws, alice: signer }
   if (!journal.pin) {
-    save(journalPath, journal)
-    const session = await deploy(ctx, builds, { charter, persistent: { nonce, project: pure } })
+    const session = await deploy(deployment, builds, { charter, persistent: { nonce, project: pure } })
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
@@ -229,39 +237,44 @@ export async function release(ctx) {
         origin: u8aToHex(session.salt),
         project: pure,
         charter: {
-          founder: id(alice),
+          founder: charter[0],
           committee: charter[1],
           bond: [session.address(8), codes[8]],
         },
       },
       codes,
       birth: session.address(3),
-      control: { pure, creator: control.creator, block: control.block, index: control.index },
+      control,
       manifest: blake2AsHex('M004/Workshop/1'),
       workshopCode: codes[9],
-      groups: ['finance', 'veto'].flatMap((role) =>
-        [0, 1].map((offset) => members(keyring, role, control[role] + offset).map(id)),
-      ),
     }
     Object.assign(journal, {
       at: await session.at(),
       pin,
       peers: session.start[2],
       abiHash: session.abi,
+      transitions: [],
     })
-    save(journalPath, journal)
+    save(soloPath, journal)
   }
   const { pin, peers, at } = journal
   assert.deepEqual(pin.codes, codes)
-  await inspect(ctx, { ...pin, peers }, at)
+  await inspect(deployment, { ...pin, peers }, at)
   const initial = [1, 0, 0, zero, hard]
-  assert.deepEqual(await reader(ctx, peers).usage(at), [hard, initial, null, initial, 0, 0])
-  await transition(ctx, journal)
-  save(journalPath, { ...journal, verified: true })
-  console.log('Verified DEV deployment', journalPath)
+  assert.deepEqual(await reader(deployment, peers).usage(at), [hard, initial, null, initial, 0, 0])
+  save(soloPath, { ...journal, verified: true })
+  console.log('Verified solo DEV deployment', pin.root.origin)
 }
 
 if (import.meta.main) {
-  assert.deepEqual(process.argv.slice(2), ['--deploy-abi30'])
-  await onDev(release)
+  assert.equal(process.argv.length, 4)
+  assert.equal(process.argv[2], '--deploy-solo')
+  await onDev(async (ctx) => {
+    const signer = loadSigner(process.argv[3])
+    try {
+      await release(ctx, signer, process.argv[3])
+    } finally {
+      signer.lock()
+    }
+  })
 }

@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { checkSolo, soloCharter } from '../scripts/contract-release.mjs'
 import assert from 'node:assert/strict'
 import { TypeRegistry } from '@polkadot/types'
 import { Keyring } from '@polkadot/api'
@@ -157,4 +158,25 @@ test('rotation requires a clean target group at the chosen finalized block', asy
   await assert.rejects(checkIncomingGroup(state([{ real: 'another' }], []), veto), /announcements/)
   await assert.rejects(checkIncomingGroup(state([], [{}]), veto), /unfinished/)
   await assert.rejects(checkIncomingGroup({ query: {} }, veto))
+})
+
+test('single founder requires the exact signer and the original chain and control evidence', async () => {
+  await cryptoWaitReady()
+  const ring = new Keyring({ type: 'sr25519', ss58Format: 137 })
+  const a = ring.addFromUri('//Alice')
+  const b = ring.addFromUri('//Bob')
+  const charter = soloCharter(a, a.address)
+  assert.throws(() => soloCharter(a, b.address))
+  assert.deepEqual(charter, [u8aToHex(a.publicKey), Array(2).fill('0x' + '00'.repeat(32))])
+  const first = 'first'
+  const codes = ['code']
+  const control = { creator: charter[0], pure: u8aToHex(b.publicKey) }
+  const journal = { first, codes, charter, control, nonce: '0x' + '11'.repeat(32) }
+  checkSolo(journal, first, charter, codes)
+  assert.throws(() => checkSolo(journal, 'other', charter, codes))
+  assert.throws(() => checkSolo(journal, first, charter, []))
+  assert.throws(() => checkSolo(journal, first, soloCharter(b, b.address), codes))
+  assert.throws(() => checkSolo({ ...journal, control: null }, first, charter, codes))
+  const same = { creator: charter[0], pure: charter[0] }
+  assert.throws(() => checkSolo({ ...journal, control: same }, first, charter, codes))
 })

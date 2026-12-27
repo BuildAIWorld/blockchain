@@ -161,7 +161,7 @@ export function checkPolicy(rows, finance, veto, bootstrap = false) {
 }
 
 // The pure address commits to the creator, not the current delegate.
-function checkOrigin(api, { pure, creator: creatorId, block, index }) {
+export function checkOrigin(api, { pure, creator: creatorId, block, index }) {
   // Recompute pallet_proxy's pure_account from the original creation event.
   const type = api.tx.proxy.createPure.meta.args[0].type.toString()
   const entropy = api.createType('([u8;16],AccountId32,u32,u32,' + type + ',u16)', [
