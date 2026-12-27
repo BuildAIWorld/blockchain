@@ -270,7 +270,7 @@ For ABI 31 use the existing shared 9944 DEV only. Run `npm run check:foundations
 
 ## Public SDK
 
-[The installed type sample](sdk-types.mts) checks the five account helpers across all business entries. [The DEV smoke check](sdk-smoke.mjs) compares Council permissions for the founder in Hex and Vara SS58 at the same finalized block.
+[The installed type sample](sdk-types.mts) checks the five account helpers across all business entries and the Council rule preparation export. [The DEV smoke check](sdk-smoke.mjs) compares Council permissions for the founder in Hex and Vara SS58 at the same finalized block. It checks the rule notice and, when G1 scheduling is available, verifies the height range and draft ID reuse without signing.
 
 From vara, run `npm run build` and `node scripts/sdk-bindings.mjs`. [Release input](game-dev-v31-solo.json) is the public contract Release attachment. [Pin verification](sdk-pins.mjs) checks its bytes and the reviewed manifest against independently recorded digests. With private local evidence, run `node scripts/sdk-pins.mjs RELEASE_EVIDENCE VERIFIED_GAME_JOURNAL`. Only the allowlisted public fields enter the direct exports. No journal is needed for clean builds.
 

@@ -1,6 +1,6 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.1.0`.
+Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.2.0`.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
@@ -8,6 +8,23 @@ Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.1.
 - `@myaiworld/vara/node` retains varaConfig, VaraReader and varaIdentity. validateDeployment checks evidence structure only. Do not use its result to select a world.
 
 Revision 4 binds the single-founder DEV world. The founder initially holds G1, technical review and finance. The two committee seats are vacant. Earlier deployments have separate residents and titles. Rebuild both direct clients together.
+
+## G1 fee and timing drafts
+
+Use a verified Council snapshot and the proposed resident transfer lifetime in Gear blocks.
+
+```ts
+import { prepareRuleSchedule } from '@myaiworld/vara/council'
+
+const draft = prepareRuleSchedule(snapshot, proposedWindows[2])
+const refreshed = prepareRuleSchedule(latestSnapshot, proposedWindows[2], draft)
+```
+
+Keep the result in memory for one unsent draft. Pass it back when editing or retrying after a rejected signature. Reuse is scoped to one account, world and parent version. Discard the draft on a context change. Resolve uncertain submission outcomes before starting another request.
+
+Use `draft.hash` for `intent.hash`, `draft.parent` for `rules.parent` and a reviewed height for `rules.start`. The inclusive range is `earliest` through `latest`. A null `recommended` means the range cannot fit the extra 120 blocks. Ask for a custom height in that case. Refreshing the calculation preserves the ID and leaves earlier results unchanged. Review any change to the selected height before signing.
+
+Preparation uses Web Crypto and performs no RPC or signing. It throws on missing rule data, an existing schedule, a stale parent, invalid timing or failure to generate a nonzero ID. The SDK rechecks authority and timing at preview and submission. The ledgers enforce uniqueness on execution.
 
 ## Account addresses
 

@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { varaConfig, VaraReader } from '@myaiworld/vara/node'
 import { createGameClient } from '@myaiworld/vara/game'
-import { address, createCouncilClient, councilTarget, permissions } from '@myaiworld/vara/council'
+import {
+  address, createCouncilClient, councilTarget, permissions, prepareRuleSchedule,
+} from '@myaiworld/vara/council'
 import { directCondition } from '@myaiworld/vara/networks'
 
 const config = varaConfig()
@@ -33,6 +35,17 @@ try {
     assert.equal(s.gear, frame.block)
     assert.equal(s.count, frame.plots.length)
     assert.equal(s.rules.version, frame.protocol.rules.version)
+    assert.ok(Number.isSafeInteger(s.rules.notice) && s.rules.notice > 0)
+    if (s.governance?.stage === 1 && s.capabilities?.scheduleRules) {
+      const ttl = s.rules.windows[2]
+      const draft = prepareRuleSchedule(s, ttl)
+      assert.equal(draft.parent, s.rules.version)
+      assert.equal(draft.earliest, Math.max(s.gear + s.rules.notice, s.deadline))
+      assert.equal(draft.latest, 0xffffffff - ttl)
+      assert.equal(draft.recommended, draft.earliest + 120 <= draft.latest ? draft.earliest + 120 : null)
+      assert.equal(prepareRuleSchedule(s, ttl, draft).hash, draft.hash)
+      console.log('Rule schedule', { notice: draft.notice, earliest: draft.earliest, recommended: draft.recommended })
+    }
     assert.equal(game.target.abi, 31)
     assert.equal(s.capabilities.management, true)
     assert.deepEqual(frame.limits, s.limits)

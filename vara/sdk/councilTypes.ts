@@ -104,6 +104,8 @@ export type World = {
   origins: (Point & { residents: number })[]
   rules: {
     version: number
+    /** Minimum Gear notice for fee and timing changes, independent of limitNotice. */
+    notice?: number
     birth: string
     buy: string
     explore: string
@@ -192,6 +194,17 @@ export type Order = {
   }[]
 }
 export type Five<T> = [T, T, T, T, T]
+export type PreparedRuleSchedule = Readonly<{
+  parent: number
+  hash: string
+  gear: number
+  deadline: number
+  notice: number
+  earliest: number
+  latest: number
+  /** Null when a valid range exists but cannot accommodate the signing margin. */
+  recommended: number | null
+}>
 export type RuleSchedule = {
   parent: number
   start: number

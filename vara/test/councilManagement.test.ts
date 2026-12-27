@@ -8,6 +8,7 @@ import type { Intent, Pin, World, RuleSchedule } from '../sdk/councilTypes.js'
 import type { Registry } from '../sdk/registry.js'
 import { buildPlan, gearPlan, samePreview } from '../sdk/councilPlan.js'
 import { managementEffect, programReply } from '../sdk/councilEffects.js'
+import { prepareRuleSchedule } from '../sdk/publicCouncil.js'
 
 const registry = new TypeRegistry()
 const key = (n: number) => '0x' + n.toString(16).padStart(2, '0').repeat(32)
@@ -99,6 +100,112 @@ function fixture() {
     ).preview
   return { plan, reads, messages, peers, pin, w, client }
 }
+test('G1 preparation keeps the draft ID and recomputes bounds from rule notice and settlement', () => {
+  const { w, messages } = fixture()
+  w.rules.notice = defaultTiming[6]
+  w.limitNotice = 500
+  const draft = prepareRuleSchedule(w, 600)
+  assert.match(draft.hash, /^0x[0-9a-f]{64}$/)
+  assert.notEqual(draft.hash, key(0))
+  assert.notEqual(prepareRuleSchedule(w, 600).hash, draft.hash)
+  assert.deepEqual(draft, {
+    hash: draft.hash,
+    parent: 1,
+    gear: 120,
+    deadline: 125,
+    notice: 12,
+    earliest: 132,
+    latest: 0xffffffff - 600,
+    recommended: 252,
+  })
+  w.gear++
+  w.deadline = 310
+  const updated = prepareRuleSchedule(w, 750, draft)
+  assert.equal(updated.hash, draft.hash)
+  assert.equal(updated.earliest, 310)
+  assert.equal(updated.recommended, 430)
+  assert.equal(updated.latest, 0xffffffff - 750)
+  assert.equal(draft.recommended, 252)
+  assert.equal(messages.length, 0)
+})
+
+test('G1 preparation distinguishes a short signing margin from an impossible schedule', () => {
+  const { w } = fixture()
+  w.rules.notice = 12
+  const latest = 0xffffffff - 600
+  w.deadline = latest - 120
+  const draft = prepareRuleSchedule(w, 600)
+  assert.equal(draft.recommended, latest)
+  w.deadline++
+  assert.equal(prepareRuleSchedule(w, 600, draft).recommended, null)
+  w.deadline = latest
+  assert.equal(prepareRuleSchedule(w, 600, draft).earliest, latest)
+  assert.throws(() => prepareRuleSchedule(w, 601, draft), /START/)
+  w.gear = 0xffffffff
+  assert.throws(() => prepareRuleSchedule(w, 1, draft), /START/)
+})
+
+test('G1 preparation fails closed on missing data, pending rules and invalid draft reuse', () => {
+  const { w } = fixture()
+  const prepare = () => prepareRuleSchedule(w, 600)
+  assert.throws(prepare, /WORLD_RULES/)
+  w.rules.notice = 12
+  const previous = prepare()
+  for (const ttl of [0, -1, 1.5, 2 ** 32, NaN])
+    assert.throws(() => prepareRuleSchedule(w, ttl), /WINDOW/)
+  for (const hash of [key(0), '0x01', ''])
+    assert.throws(() => prepareRuleSchedule(w, 600, { ...previous, hash }), /HASH/)
+  w.rules.version++
+  assert.throws(() => prepareRuleSchedule(w, 600, previous), /PARENT/)
+  w.rules.version = 0xffffffff
+  assert.throws(prepare, /PARENT/)
+  w.rules.version = 1
+  w.rules.next = 300
+  assert.throws(prepare, /PARENT/)
+  w.rules.next = null
+  w.governance!.stage = 2
+  assert.throws(prepare, /NOT_AUTHORIZED/)
+  w.governance!.stage = 1
+  w.rules.windows = undefined
+  assert.throws(prepare, /RULES/)
+})
+
+test('G1 preparation never falls back to a weak or zero ID when secure randomness fails', (t) => {
+  const { w } = fixture()
+  w.rules.notice = 12
+  const previous = prepareRuleSchedule(w, 600)
+  const random = t.mock.method(globalThis.crypto, 'getRandomValues', (bytes: Uint8Array) => bytes)
+  assert.throws(() => prepareRuleSchedule(w, 600), /HASH/)
+  random.mock.mockImplementation(() => { throw Error('UNAVAILABLE') })
+  assert.throws(() => prepareRuleSchedule(w, 600), /UNAVAILABLE/)
+  assert.equal(prepareRuleSchedule(w, 600, previous).hash, previous.hash)
+  assert.equal(random.mock.callCount(), 2)
+})
+
+test('An auto-prepared fee edit still requires the leader and a current signing window', async () => {
+  const { plan, w, messages } = fixture()
+  w.rules.notice = defaultTiming[6]
+  const draft = prepareRuleSchedule(w, w.rules.windows![2])
+  const intent: Intent = {
+    action: 'scheduleRules',
+    hash: draft.hash,
+    rules: {
+      parent: draft.parent,
+      start: draft.recommended!,
+      prices: ['0.02', w.rules.buy, w.rules.birth, w.rules.transfer, w.rules.travel!],
+      burns: w.rules.burns!,
+      windows: w.rules.windows!,
+    },
+  }
+  await assert.rejects(plan(tech, intent), /NOT_AUTHORIZED/)
+  const preview = await plan(leader, intent)
+  assert.equal(preview.intent.hash, draft.hash)
+  assert.equal(preview.effectiveAfter, draft.recommended)
+  w.gear += 121
+  await assert.rejects(plan(leader, intent), /START/)
+  assert.equal(messages.length, 1)
+})
+
 test('G1 rule schedule binds five exact tuples, active parent and lifecycle notice', async () => {
   const { plan, reads, messages, peers, pin } = fixture()
   peers[10] = key(0)

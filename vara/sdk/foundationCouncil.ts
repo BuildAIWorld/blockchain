@@ -341,6 +341,7 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
             : undefined,
       },
       rules: {
+        notice: client.timing[6],
         digest: rules.digest,
         burns: rules.capabilities.governance ? rules.ledgers.world?.burns : undefined,
         windows: rules.capabilities.governance ? rules.ledgers.world?.windows : undefined,

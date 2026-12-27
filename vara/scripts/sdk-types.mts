@@ -8,7 +8,10 @@ import {
   address as councilAddress,
   createCouncilClient,
   councilTarget,
+  prepareRuleSchedule,
   type CouncilClient,
+  type PreparedRuleSchedule,
+  type World,
 } from '@myaiworld/vara/council'
 
 const config = varaConfig()
@@ -25,6 +28,9 @@ for (const address of [gameAddress, councilAddress, nodeAddress]) {
 const dev = { environment: 'dev' } as const
 const game = async (): Promise<GenesisSnapshot> => (await createGameClient(dev)).snapshot()
 const council = (): Promise<CouncilClient> => createCouncilClient(dev)
+const prepare: (world: World, ttl: number, previous?: PreparedRuleSchedule) => PreparedRuleSchedule =
+  prepareRuleSchedule
+assert.equal(typeof prepare, 'function')
 assert.equal(varaNetworks.dev.genesis, config.genesis)
 assert.throws(() => directCondition('main'))
 assert.throws(() => directCondition('test'))

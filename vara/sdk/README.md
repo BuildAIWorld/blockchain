@@ -10,6 +10,10 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 Address book revision 4 uses the same ABI 31 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
 
+## Council rule scheduling
+
+[prepareRuleSchedule](councilManagement.ts) is exported through [publicCouncil](publicCouncil.ts). [Council snapshots](foundationCouncil.ts) expose the verified rule notice in `rules.notice`. It is distinct from the limit and voting notices. Draft preparation and the signing plan share Gear bounds and tuple checks. The signing plan reads the verified client's timing independently. See [draft usage](PUBLIC.md#g1-fee-and-timing-drafts) for reuse and the short-margin case.
+
 ## Direct wallet addresses
 
 [address.ts](address.ts) supplies the [public account API](PUBLIC.md#account-addresses) for game, council and node. Identity normalization, wallet selection, account inputs and receipt signer checks use the same AccountId32 conversion. [Council permissions](councilCapabilities.ts) accepts wallet aliases for read-only discovery. It treats malformed and all-zero selections as unselected. [Council finance](councilFinance.ts) also rejects the zero key in write inputs. Snapshot identifiers remain unchanged.

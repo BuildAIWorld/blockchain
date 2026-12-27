@@ -28,5 +28,6 @@ export {
   officeName,
 } from './councilCapabilities.js'
 export { nested } from './councilColumns.js'
+export { prepareRuleSchedule } from './councilManagement.js'
 export type * from './councilTypes.js'
 export type * from './councilExplorerTypes.js'

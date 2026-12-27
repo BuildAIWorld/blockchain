@@ -1,5 +1,6 @@
+import { u8aToHex } from '@polkadot/util'
 import { account } from './councilFinance.js'
-import type { Intent, Pin, RuleSchedule, World } from './councilTypes.js'
+import type { Intent, Pin, PreparedRuleSchedule, RuleSchedule, World } from './councilTypes.js'
 import type { Snapshot, Foundation } from './foundation.js'
 import { motionAt } from './foundationRead.js'
 import { amount, unit } from './registry.js'
@@ -38,6 +39,58 @@ function five(values: unknown) {
     [0, 1, 2, 3, 4].every((i) => Object.hasOwn(values, i))
   )
 }
+
+function ruleStartBounds(world: World, notice: number, transferTtl: number) {
+  const { gear, deadline } = world
+  check(u32(gear) && u32(deadline) && u32(notice, 1), 'WORLD_RULES')
+  check(u32(transferTtl, 1), 'WINDOW')
+  const earliest = Math.max(gear + notice, deadline)
+  const latest = maxBlock - transferTtl
+  check(earliest <= latest, 'START')
+  return { earliest, latest }
+}
+
+function checkRuleTerms(burns?: number[], windows?: number[]) {
+  check(burns && windows && five(burns) && five(windows), 'RULES')
+  check(burns.every((n) => u32(n) && n <= 10000), 'BPS')
+  check(windows.every((n) => u32(n, 1)), 'WINDOW')
+}
+
+/** Prepare a draft locally. Only the ledgers can enforce uniqueness at execution. */
+export function prepareRuleSchedule(
+  world: World,
+  transferTtl: number,
+  previous?: PreparedRuleSchedule,
+): PreparedRuleSchedule {
+  check(world.capabilities?.management && world.governance?.stage === 1, 'NOT_AUTHORIZED')
+  check(world.governance.missing?.length === 0, 'GOVERNANCE')
+  const { version: parent, notice, next, windows, burns } = world.rules
+  check(u32(parent, 1) && parent < maxBlock && next === null, 'PARENT')
+  check(world.capabilities.scheduleRules && notice !== undefined, 'WORLD_RULES')
+  checkRuleTerms(burns, windows)
+  const { earliest, latest } = ruleStartBounds(world, notice, transferTtl)
+  const recommended = earliest + 120
+  let id: string
+  if (previous === undefined) {
+    check(typeof globalThis.crypto?.getRandomValues === 'function', 'RANDOM_UNAVAILABLE')
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+    id = hash(u8aToHex(bytes))
+  } else {
+    check(previous?.parent === parent, 'PARENT')
+    id = hash(previous.hash)
+  }
+  return Object.freeze({
+    parent,
+    hash: id,
+    gear: world.gear,
+    deadline: world.deadline,
+    notice,
+    earliest,
+    latest,
+    recommended: recommended <= latest ? recommended : null,
+  })
+}
+
 export async function scheduledRules(
   client: Foundation,
   s: Snapshot,
@@ -45,18 +98,11 @@ export async function scheduledRules(
   id: string,
   rules?: RuleSchedule,
 ) {
-  check(rules && five(rules.prices) && five(rules.burns) && five(rules.windows), 'RULES')
+  check(rules && five(rules.prices), 'RULES')
   const { parent, start, burns, windows } = rules
+  checkRuleTerms(burns, windows)
   const prices = rules.prices.map((text) => parseValue(text, true))
   check(prices.every((n) => n <= 1000000n * unit) && prices[4]! % 10n === 0n, 'PRICE')
-  check(
-    burns.every((n) => u32(n) && n <= 10000),
-    'BPS',
-  )
-  check(
-    windows.every((n) => u32(n, 1)),
-    'WINDOW',
-  )
   const schedule = client.timing
   const [version, window, pending] = (await s.read(
     4,
@@ -72,12 +118,8 @@ export async function scheduledRules(
       !world.rules.next,
     'PARENT',
   )
-  check(
-    u32(start, 1) &&
-      start >= Math.max(world.gear + schedule[6], world.deadline) &&
-      start + windows[2] <= maxBlock,
-    'START',
-  )
+  const { earliest, latest } = ruleStartBounds(world, schedule[6], windows[2])
+  check(u32(start, 1) && start >= earliest && start <= latest, 'START')
   const current = world.rules
   check(world.capabilities?.scheduleRules && current.burns && current.windows, 'WORLD_RULES')
   const existing = [current.explore, current.buy, current.birth, current.transfer, current.travel]

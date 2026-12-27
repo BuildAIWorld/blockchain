@@ -1,5 +1,7 @@
 # Vara adapter tests
 
+[Council management tests](councilManagement.test.ts) exercise draft ID reuse, secure random failures, Gear notice and settlement bounds, changed transfer lifetimes, pending rules and stale signing windows. The fixture builds calls in memory without a wallet or node.
+
 [Address tests](address.test.ts) check the three SDK entries, SS58 aliases and checksum errors, AccountId32 length, vacant seats, duplicate members and read-only Council actions. Use synthetic keys for fixtures.
 
 Check version compatibility, queries, transactions, and receipts. Protocol owns route byte vectors. Game Core tests path optimality.
