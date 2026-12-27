@@ -38,10 +38,10 @@ impl Geography {
     }
 }
 pub fn schedule(round: u32, window: u32) {
-    post(round, window, "Sample", 10_000_000_000);
-    post(round, window + 2, "Settle", 155_000_000_000);
+    post(round, window, "Sample");
+    post(round, window + 2, "Settle");
 }
-fn post(round: u32, window: u32, method: &str, gas: u64) {
+fn post(round: u32, window: u32, method: &str) {
     let entry = Rounds::METHODS
         .iter()
         .find(|m| m.name == method)
@@ -51,8 +51,8 @@ fn post(round: u32, window: u32, method: &str, gas: u64) {
         .to_bytes()
         .to_vec();
     round.encode_to(&mut data);
-    // Reserve for eight settlement callbacks, including conflict releases.
-    msg::send_bytes_with_gas_delayed(exec::program_id(), data, gas, 0, window).expect("schedule");
+    msg::send_bytes_with_gas_delayed(exec::program_id(), data, 12_000_000_000, 0, window)
+        .expect("schedule");
 }
 pub struct Rounds<'a>(pub &'a World);
 #[service]
@@ -128,6 +128,12 @@ impl Rounds<'_> {
             .unwrap_or_default()
     }
     #[export]
+    pub fn witness(&self, round: u32) -> Option<(u64, u32, Option<[[u8; 16]; 3]>)> {
+        let s = self.0.state.borrow();
+        let r = s.samples.get(&round)?;
+        Some((r.sealed_ms, sampling::target(r.sealed_ms)?, r.signature))
+    }
+    #[export]
     pub fn sample(&mut self, round: u32) {
         assert!(msg::source() == exec::program_id());
         require_zero_value();
@@ -135,24 +141,55 @@ impl Rounds<'_> {
         let Some(row) = take_sample(&s, &self.0.binding, round, 0) else {
             return;
         };
-        s.samples.entry(round).or_default().first.get_or_insert(row);
+        let r = s.samples.entry(round).or_default();
+        if r.first.is_none() {
+            r.first = Some(row);
+            r.sealed_ms = exec::block_timestamp();
+        }
     }
+    // H+2 freezes the second runtime input. Only the verifier can close the round.
     #[export]
     pub fn settle(&mut self, round: u32) {
         assert!(msg::source() == exec::program_id());
         require_zero_value();
         let mut s = self.0.state.borrow_mut();
-        let Some(row @ (now, h, _)) = take_sample(&s, &self.0.binding, round, 2) else {
+        let Some(row) = take_sample(&s, &self.0.binding, round, 2) else {
             return;
         };
+        if let Some(record) = s.samples.get_mut(&round) {
+            record.last.get_or_insert(row);
+        }
+    }
+    #[export]
+    pub fn submit(&mut self, round: u32, pulse: u32, signature: [[u8; 16]; 3]) {
+        // Deterministic address of the stateless quicknet verifier.
+        const BEACON: [u8; 32] = [
+            225, 50, 144, 49, 41, 29, 238, 228, 15, 148, 190, 19, 60, 51, 94, 11, 102, 254, 46,
+            237, 11, 68, 36, 139, 85, 49, 204, 78, 69, 227, 110, 232,
+        ];
+        assert!(msg::source() == ActorId::new(BEACON));
+        require_zero_value();
+        let mut s = self.0.state.borrow_mut();
+        if s.round != round || s.deadline == 0 {
+            return;
+        }
+        let now = exec::block_height();
         let end = s.deadline;
-        let Some(seed) = s
-            .samples
-            .get_mut(&round)
-            .and_then(|r| r.finish(round, end, row))
-        else {
+        let window = s.round_rules().window;
+        let Some(seed) = s.samples.get_mut(&round).and_then(|r| {
+            r.finish(
+                round,
+                end,
+                pulse,
+                signature,
+                now,
+                window,
+                exec::block_timestamp(),
+            )
+        }) else {
             return;
         };
+        let h = s.samples[&round].last.unwrap().1;
         let keys: Vec<_> = s.registrations.values().copied().collect();
         s.settle(seed, h, now);
         let won: Vec<_> = keys

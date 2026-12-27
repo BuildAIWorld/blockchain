@@ -1,19 +1,36 @@
-// ABI 31 only. One persistent DEV node and one resumable release journal.
+// ABI 32 only. One persistent DEV node and one resumable release journal.
+import { beacon, verifier } from './beacon.mjs'
 import { onDev } from './chain.mjs'
 import previous from './game-dev-v29.json' with { type: 'json' }
 import assert from 'node:assert/strict'
-import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { u8aToHex } from '@polkadot/util'
 import { Keyring } from '@polkadot/api'
 import { blake2AsHex, encodeAddress, mnemonicValidate } from '@polkadot/util-crypto'
 import { query } from '../dist/registry.js'
-import { checkOrigin, checkPolicy, creationProof, DELAY, dispatch, finalized, save } from './project-control.mjs'
+import {
+  checkOrigin,
+  checkPolicy,
+  creationProof,
+  DELAY,
+  dispatch,
+  finalized,
+  save,
+} from './project-control.mjs'
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy } from './foundation-deploy.mjs'
-import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 
 const rule =
   '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))'
@@ -95,7 +112,7 @@ export const usageType =
   '(' + limitsType + ',' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
 export const hard = [20, 64, 8, 1024, 4096]
 export const defaults = [20, 64, 8, 12, 256]
-export const journalPath = '.local/check-31-' + previous.block + '.json'
+export const journalPath = '.local/check-32-' + previous.block + '.json'
 
 export function reader({ api, ws, alice }, peers) {
   const owner = u8aToHex(alice.publicKey)
@@ -175,10 +192,14 @@ function loadSigner(expected) {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW)
   try {
     const stat = fstatSync(fd)
-    assert(stat.isFile() && stat.uid === process.getuid() && !(stat.mode & 0o077) && stat.size <= 512)
+    assert(
+      stat.isFile() && stat.uid === process.getuid() && !(stat.mode & 0o077) && stat.size <= 512,
+    )
     const words = readFileSync(fd, 'utf8').trim().split(/\s+/)
     assert(words.length === 12 && mnemonicValidate(words.join(' ')))
-    const signer = new Keyring({ type: 'sr25519', ss58Format: 137 }).addFromMnemonic(words.join(' '))
+    const signer = new Keyring({ type: 'sr25519', ss58Format: 137 }).addFromMnemonic(
+      words.join(' '),
+    )
     soloCharter(signer, expected)
     return signer
   } catch {
@@ -194,6 +215,13 @@ export async function deployCheck(ctx) {
   const { api, alice, aurora, operator, solara } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
   assert.equal(first, previous.block)
+  verifier()
+  const finalizedView = await ctx.api.at(await ctx.api.rpc.chain.getFinalizedHead())
+  const verifierState = (
+    await finalizedView.query.gearProgram.programStorage(beacon.address)
+  ).toJSON()?.active
+  assert.equal(verifierState?.codeId, beacon.codeId)
+  assert.equal(verifierState.state.initialized, null)
   const builds = artifacts()
   const codes = [...builds.values()].map((p) => p.codeId)
   const id = (pair) => u8aToHex(pair.publicKey)
@@ -217,8 +245,8 @@ export async function deployCheck(ctx) {
   const pin = {
     network: api.genesisHash.toHex(),
     block: first,
-    abi: 31,
-    deployment: 31,
+    abi: 32,
+    deployment: 32,
     codes,
     birth: peers[3],
     root: {
@@ -240,10 +268,10 @@ export async function deployCheck(ctx) {
     transitions: [],
     verified: true,
   })
-  console.log('Verified ABI 31 test world', pin.root.origin)
+  console.log('Verified ABI 32 test world', pin.root.origin)
 }
 
-export const soloPath = '.local/solo-31-' + previous.block + '.json'
+export const soloPath = '.local/solo-32-' + previous.block + '.json'
 
 export function checkSolo(journal, first, charter, codes) {
   assert.deepEqual([journal.first, journal.charter, journal.codes], [first, charter, codes])
@@ -254,6 +282,13 @@ export function checkSolo(journal, first, charter, codes) {
 }
 
 async function release(ctx, signer, expected) {
+  verifier()
+  const finalizedView = await ctx.api.at(await ctx.api.rpc.chain.getFinalizedHead())
+  const verifierState = (
+    await finalizedView.query.gearProgram.programStorage(beacon.address)
+  ).toJSON()?.active
+  assert.equal(verifierState?.codeId, beacon.codeId)
+  assert.equal(verifierState.state.initialized, null)
   const builds = artifacts()
   const { api } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
@@ -290,8 +325,8 @@ async function release(ctx, signer, expected) {
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
-      abi: 31,
-      deployment: 31,
+      abi: 32,
+      deployment: 32,
       root: {
         address: session.address(0),
         code: codes[0],

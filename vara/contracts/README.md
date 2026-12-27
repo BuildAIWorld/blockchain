@@ -1,5 +1,7 @@
 # Vara program catalog
 
+[Beacon](beacon/README.md) verifies quicknet signatures independently of the foundation role table. Its address is pinned by World code.
+
 [Blockchain](../../README.md) · [Contract domains](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md) · [Long-term interfaces](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md)
 
 The active Vara implementation consists of **eleven independent foundation programs**, a **shared source-only primitive layer**, and an isolated **legacy archive**. All eleven active programs derive each other's addresses deterministically from a common creation `Spec` (including genesis `Timing` bounds) in [shared/manifest.rs](shared/manifest.rs) with no shared global storage and no admin address-wiring step.
@@ -17,7 +19,7 @@ Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build
 | `1` | [Environment](environment/README.md) | Required | Read-only world clock, sky, seasons, and weather calculations |
 | `2` | [Catalog](catalog/README.md) | Required | Append-only type editions and authorized publisher identities |
 | `3` | [Resident](resident/README.md) | Required | Birth coordination, permanent identity, wallet handover, and single-action authorization hub |
-| `4` | [World](world/README.md) | Required | Coordinate grid (unrestricted expansion within continent cap), Surface 4 terrain reveal, original stocks, movement, exploration rounds, and presence |
+| `4` | [World](world/README.md) | Required | Coordinate grid (unrestricted expansion within continent cap), Surface 5 terrain reveal, original stocks, movement, exploration rounds, and presence |
 | `5` | [Land](land/README.md) | Required | Parcel titles, remaining stocks, inventory, gathering, preparation, purchases, and manufacturing orders |
 | `6` | [Message](message/README.md) | Game optional | Local plot conversation ledger with governable cooldown/proof windows |
 | `7` | [Governance](governance/README.md) | Charter optional | Optional genesis-bound charter for proposals, dual review, voting, L2 rule updates, treasury burns, and office rotation |

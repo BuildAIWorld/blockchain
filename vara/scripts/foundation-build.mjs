@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { blake2AsHex } from '@polkadot/util-crypto'
+import { beacon } from './beacon.mjs'
 import { rawSize } from './budget.mjs'
 
 export const programs = [
@@ -137,6 +138,27 @@ export function buildPrograms(target = resolve('contracts/target')) {
       path + ' ' + constant,
     )
   }
+  const invoke = (...args) =>
+    execFileSync('cargo', args, {
+      cwd: 'contracts/beacon',
+      env,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    })
+  invoke('test', '--locked', '--lib')
+  invoke('build', '--locked', '--lib', '--release', '--target', 'wasm32v1-none')
+  const verifier = readFileSync(resolve(target, 'wasm32v1-none/release/world_beacon.wasm'))
+  assert.equal(blake2AsHex(verifier), beacon.codeId)
+  const callback = readFileSync('contracts/beacon/lib.rs', 'utf8').match(
+    /SUBMIT: .*hex!\("([a-f0-9]{32})"/,
+  )
+  assert.equal('0x' + callback[1], builds.get(4).headers['Rounds.Submit'])
+  const sender = readFileSync('contracts/world/src/rounds.rs', 'utf8').match(
+    /const BEACON: .*?= \[([\d,\s]+)\]/,
+  )
+  assert.equal(
+    '0x' + Buffer.from(sender[1].match(/\d+/g).map(Number)).toString('hex'),
+    beacon.address,
+  )
   return builds
 }
 if (import.meta.main) {

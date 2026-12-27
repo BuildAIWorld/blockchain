@@ -1,5 +1,7 @@
 # World
 
+World uses a [stateless verifier](../beacon/README.md) for the final survey input. Surface 5 extends shared vertices and records water levels. The settlement window requires a live relay.
+
 [Geography and terrain](src/README.md) maintain the coordinate domain, immutable original stocks and discovery index. First grant comes from the committed registry. The rehearsal profile (`--features rehearsal`) exports only an isolated delivery fixture and is mutually exclusive with the game build.
 
 Run `cargo test --locked --lib` and `cargo run --locked --example map` here. [Sails headers](examples/README.md) · [Program catalog](../README.md).

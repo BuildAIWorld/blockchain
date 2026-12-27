@@ -4,6 +4,7 @@ use crate::*;
 pub struct Plot {
     pub(crate) surface: terrain::Surface,
     pub habitat: (u8, u8, i16), // connected river edges, tree family, moisture
+    pub flow: generation::Flow,
     pub initial: [u32; 2],
     pub until: u32,
     pub discoverer: u64,
@@ -35,6 +36,7 @@ pub struct Geography {
     pub grid: Grid,
     pub habitable: u64,
     pub centers: Vec<Id>,
+    pub vertices: vertices::Field,
     pub plots: BTreeMap<Id, Plot>,
     pub wood: u64,
     pub ore: u64,
@@ -65,6 +67,7 @@ impl Default for Geography {
             grid: Grid::new(0),
             habitable: 0,
             centers: vec![],
+            vertices: Default::default(),
             plots: Default::default(),
             wood: WOOD,
             ore: ORE,
@@ -92,7 +95,8 @@ impl Geography {
                 .flat_map(|v| [v - 1, v, v + 1])
             {
                 let noise = Blake2s256::digest((seed, id).encode());
-                let plot = world.reveal(id, 0, noise.into(), 0);
+                world.origin_corners(id, noise.as_ref());
+                let plot = world.issue(id, 0, noise.into(), 0);
                 world.plots.insert(id, plot);
             }
         }

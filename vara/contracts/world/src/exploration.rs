@@ -74,6 +74,10 @@ impl Geography {
                 entrants.retain(|p| p.0 != id);
             }
         }
+        let round = self.round;
+        let terrain =
+            |id: Id| -> [u8; 32] { Blake2s256::digest((1u8, seed, round, id).encode()).into() };
+        self.extend(entrants.iter().map(|&(id, _)| (id, terrain(id))));
         for (id, players) in entrants {
             let digest = |domain: u8| -> [u8; 32] {
                 Blake2s256::digest((domain, seed, self.round, id).encode()).into()
@@ -87,7 +91,7 @@ impl Geography {
                 }
                 draw = Blake2s256::digest(draw).into();
             };
-            let mut plot = self.reveal(id, winner, digest(1), self.round);
+            let mut plot = self.issue(id, winner, terrain(id), self.round);
             if plot.sale {
                 plot.until = now.saturating_add(terms.priority);
             }

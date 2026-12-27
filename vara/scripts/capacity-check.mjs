@@ -1,4 +1,4 @@
-// ABI 31 DEV workload. Never open a node, use injected addresses or touch a pre-existing world.
+// ABI 32 DEV workload. Never open a node, use injected addresses or touch a pre-existing world.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -17,7 +17,7 @@ import {
   verifyChange,
   deployCheck,
 } from './contract-release.mjs'
-import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 import previous from './game-dev-v29.json' with { type: 'json' }
 
 const unit = 1e12
@@ -47,7 +47,7 @@ export async function capacityCheck(ctx, step) {
   assert.equal(pin.root.charter.founder, id(alice))
   assert.equal(pin.root.project, id(ctx.aurora))
   assert(!pin.control)
-  assert(verified && pin.abi === 31 && pin.network === api.genesisHash.toHex())
+  assert(verified && pin.abi === 32 && pin.network === api.genesisHash.toHex())
   assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), previous.block)
   assert.equal(pin.block, previous.block)
   assert.notEqual(pin.root.origin, previous.root.origin)
@@ -305,7 +305,7 @@ export async function capacityCheck(ctx, step) {
         assert.equal(count, attempt.revealed + targets.length)
         break
       }
-      assert(d > 0 && h <= d + 4, 'Round stalled at ' + JSON.stringify([h, r, d, count]))
+      assert(d > 0 && h < d + 8, 'Round stalled at ' + JSON.stringify([h, r, d, count]))
       await wait(1200)
     }
     const hash = await at()

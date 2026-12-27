@@ -56,6 +56,7 @@ pub use social::Neighborhood;
 #[path = "../../shared/field.rs"]
 mod field;
 mod generation;
+mod vertices;
 mod geography;
 mod grid;
 #[path = "../../shared/manifest.rs"]

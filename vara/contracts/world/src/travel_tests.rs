@@ -522,7 +522,7 @@ fn overlapping_surveys_across_a_region_share_one_pool_and_one_draw() {
         let before = (m.wood, m.ore);
         for (token, wallet, x) in [(1, A, -2), (2, B, 2)] {
             let from = id(x, 150);
-            m.plots.insert(from, m.plots[&c].clone());
+            m.copy_anchor(c, from);
             spawn(&mut m, wallet, from);
             assert_eq!(
                 m.travel_request(
@@ -575,7 +575,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
     let targets: Vec<_> = (-4..=4).map(|x| id(x, 150)).collect();
     let mut people = [(1, A, id(-5, 150)), (2, B, id(5, 150))];
     for (_, wallet, at) in people {
-        m.plots.insert(at, m.plots[&m.centers[0]].clone());
+        m.copy_anchor(m.centers[0], at);
         spawn(&mut m, wallet, at);
     }
     m.grid.revealed = CAP - slots;

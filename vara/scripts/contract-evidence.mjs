@@ -12,8 +12,9 @@ import {
   limitsType,
   reader,
 } from './contract-release.mjs'
+import { beacon } from './beacon.mjs'
 import { onDev } from './chain.mjs'
-import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 
 export async function evidence(ctx, solo = false) {
   const { api } = ctx
@@ -38,6 +39,9 @@ export async function evidence(ctx, solo = false) {
   assert(end <= (await api.rpc.chain.getHeader(finalized)).number.toNumber())
   assert.equal((await api.rpc.chain.getBlockHash(end)).toHex(), at)
   const view = await api.at(at)
+  const verifier = (await view.query.gearProgram.programStorage(beacon.address)).toJSON()?.active
+  assert.equal(verifier?.codeId, beacon.codeId)
+  assert.equal(verifier.state.initialized, null)
   const limit = api.consts.gear.schedule.toJSON().limits.codeLen
   const { read, encode } = reader(ctx, peers)
   const specType =
@@ -182,8 +186,8 @@ export async function evidence(ctx, solo = false) {
     uploads.map((p) => p.role),
     Array.from({ length: count }, (_, i) => i),
   )
-  assert.equal(pin.abi, 31)
-  assert.equal(pin.deployment, 31)
+  assert.equal(pin.abi, 32)
+  assert.equal(pin.deployment, 32)
   assert.equal(pin.birth, peers[3])
   assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])
   if (solo) assert.equal(pin.control.pure, pin.root.project)
@@ -208,6 +212,7 @@ export async function evidence(ctx, solo = false) {
     first,
     at,
     world: pin.root.origin,
+    beacon,
     abi: pin.abi,
     abiHash,
     limit,

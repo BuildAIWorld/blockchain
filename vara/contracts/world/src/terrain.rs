@@ -58,10 +58,17 @@ impl Geography {
         Some((p.surface, p))
     }
 
+    #[cfg(test)]
     pub(crate) fn reveal(&mut self, id: Id, owner: u64, noise: [u8; 32], round: u32) -> Plot {
+        self.extend(core::iter::once((id, noise)));
+        self.issue(id, owner, noise, round)
+    }
+
+    pub(crate) fn issue(&mut self, id: Id, owner: u64, noise: [u8; 32], round: u32) -> Plot {
         assert!(!self.plots.contains_key(&id));
         let (x, z) = coords(id).unwrap();
-        let (surface, habitat) = self.form(x, z, &noise, round == 0);
+        let (surface, habitat, flow) =
+            self.form(x, z, self.corners(id).map(|p| p.0), &noise, round == 0);
         let elevation = surface.class();
         let [wood, ore] = surface.stock(noise, round == 0);
         let wood = u64::from(wood).min(self.wood) as u32;
@@ -74,6 +81,7 @@ impl Geography {
         Plot {
             surface,
             habitat,
+            flow,
             initial: [wood, ore],
             discoverer: owner,
             until: 0,
@@ -90,6 +98,12 @@ impl WorldSurface<'_> {
     #[export]
     pub fn habitat(&self, plot: u64) -> Option<(u8, u8, i16)> {
         Some(self.0.state.borrow().plots.get(&plot)?.habitat)
+    }
+    #[export]
+    pub fn watershed(&self, plot: u64) -> Option<([i8; 4], u8, Option<i16>, Option<(u8, i16)>)> {
+        let s = self.0.state.borrow();
+        let (kind, level, out) = s.plots.get(&plot)?.flow;
+        Some((s.corners(plot).map(|p| p.1 as i8), kind, level, out))
     }
     #[export]
     pub fn surface_at(&self, plot: u64) -> Option<([i32; 4], i32, u16, u8, bool, i8, i16, i16)> {

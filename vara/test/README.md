@@ -1,5 +1,7 @@
 # Vara adapter tests
 
+[Contract review](foundation-abi.test.mjs) checks ordered metadata and the World service changes against ABI 31.
+
 [Council rule comparison tests](councilRules.test.ts) exercise three-ledger history, active and waiting states, conflicting or missing replies, independent speech settings and exact zero prices and burns.
 
 [Council session tests](councilSession.test.ts) use an in-memory extension and transaction to check unsigned selection, legacy proof requests, stale previews, revocation, original signing addresses and broadcast guards. They use no wallet keys or live chain.

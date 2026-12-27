@@ -1,7 +1,7 @@
 // Metadata is emitted in service order by contracts/shared/headers.rs. Selectors alone
 // do not identify the numeric reply route. Pin both at build time.
 import assert from 'node:assert/strict'
-import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 import { buildPrograms } from './foundation-build.mjs'
 
 export function metadata(builds) {

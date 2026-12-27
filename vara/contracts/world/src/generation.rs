@@ -1,138 +1,132 @@
-// Surface 4. Stable cell order is also the tie breaker for new shared vertices.
-// A cell has at most eight witnesses, including diagonal-only contacts.
+// Surface 5. Water level and bed are distinct from mean ground height.
+// Flow = kind (dry, sea, lip, spring, blocked, enclosed, river), centre, outlet.
 use crate::*;
 use terrain::Surface;
+pub type Flow = (u8, Option<i16>, Option<(u8, i16)>);
+
+fn channel(
+    corners: [i32; 4],
+    height: i32,
+    incoming: Option<i32>,
+    open: u8,
+    r: &[u8; 32],
+    due: bool,
+) -> (u8, Flow) {
+    if height <= 0 && !due {
+        return (1, (1, Some(0), None));
+    }
+    if incoming.is_none() && !due && r[12] >= 2 {
+        return (0, (0, None, None));
+    }
+    let level = height.min(incoming.unwrap_or(height));
+    if height - level + 1 > 20 {
+        return (2, (2, None, None));
+    }
+    let centre = Some(level as i16);
+    if due {
+        return (2, (3, centre, None));
+    }
+    let mut low = i32::MAX;
+    let mut best = [0; 4];
+    let mut n = 0;
+    for (d, (a, b)) in [(0, 2), (1, 3), (0, 1), (2, 3)].into_iter().enumerate() {
+        if open & (1 << d) == 0 {
+            continue;
+        }
+        let ground = (corners[a] + corners[b]) >> 1;
+        let outlet = ground.min(level - 1);
+        if outlet < 0 || ground - outlet + 1 > 20 || ground > low {
+            continue;
+        }
+        if ground < low {
+            low = ground;
+            n = 0;
+        }
+        best[n] = d as u8;
+        n += 1;
+    }
+    if n == 0 {
+        return (2, (if open == 0 { 5 } else { 4 }, centre, None));
+    }
+    let out = best[usize::from(r[15]) % n];
+    (3, (6, centre, Some((out, low.min(level - 1) as i16))))
+}
 
 impl Geography {
     pub(crate) fn form(
         &mut self,
         x: i32,
         z: i32,
+        corners: [i32; 4],
         r: &[u8; 32],
         origin: bool,
-    ) -> (Surface, (u8, u8, i16)) {
-        let mut corners = [None; 4];
-        let (mut count, mut bed, mut mineral, mut humid, mut ridges) = (0, 0, 0, 0, 0);
-        let (mut ports, mut open) = (0u8, 15u8);
-        for dz in -1i32..=1 {
-            for dx in -1i32..=1 {
-                let Some(p) = self.plots.get(&id(x + dx, z + dz)) else {
-                    continue;
-                };
-                let s = p.surface;
-                for (i, h) in corners.iter_mut().enumerate() {
-                    let a = (i as i32 & 1) - dx;
-                    let b = (i as i32 >> 1) - dz;
-                    if (0..2).contains(&a) && (0..2).contains(&b) {
-                        let v = s.corners[(a + 2 * b) as usize];
-                        assert!(h.is_none() || *h == Some(v));
-                        *h = Some(v);
-                    }
-                }
-                let edge = match (dx, dz) {
-                    (-1, 0) => 0,
-                    (1, 0) => 1,
-                    (0, -1) => 2,
-                    (0, 1) => 3,
-                    _ => continue,
-                };
-                open &= !(1 << edge);
-                ports |= ((p.habitat.0 >> (edge ^ 1)) & 1) << edge;
-                count += 1;
-                bed += s.height;
-                mineral += s.vein;
-                humid += i32::from(p.habitat.2);
-                ridges += i32::from(s.relief > 28);
+    ) -> (Surface, (u8, u8, i16), Flow) {
+        let (mut count, mut mineral, mut humid, mut ridges) = (0, 0, 0, 0);
+        let (mut ports, mut open) = (0, 0);
+        let mut incoming = None;
+        for (d, j) in neighbors(id(x, z)).enumerate() {
+            if j == Id::MAX {
+                continue;
             }
-        }
-        let byte = |i: usize| i32::from(r[i]);
-        let h = if count == 0 { 24 } else { bed / count };
-        let ridge = byte(4) < 18 + 90 * ridges / count.max(1);
-        let delta = if ridge {
-            18 + byte(5) / 3
-        } else if byte(5) < 32 {
-            -24 - byte(6) / 4
-        } else {
-            byte(6) / 20 - 6
-        };
-        let corners = core::array::from_fn(|i| {
-            corners[i].unwrap_or_else(|| {
-                if origin {
-                    24 + byte(7 + i) / 40
-                } else {
-                    (h + delta
-                        + if ridge {
-                            byte(7 + i) / 3 - 42
-                        } else {
-                            byte(7 + i) / 26 - 5
-                        })
-                    .clamp(-600, 4200)
+            let Some(p) = self.plots.get(&j) else {
+                open |= 1 << d;
+                continue;
+            };
+            if let Some((side, level)) = p.flow.2 {
+                if usize::from(side) == d ^ 1 {
+                    ports |= 1 << d;
+                    let v = i32::from(level);
+                    incoming = Some(v.min(incoming.unwrap_or(v)));
                 }
-            })
-        });
+            }
+            count += 1;
+            mineral += p.surface.vein;
+            humid += i32::from(p.habitat.2);
+            ridges += i32::from(p.surface.relief > 28);
+        }
+        let n = count.max(1);
         let height = corners.iter().sum::<i32>() >> 2;
         let relief = corners.iter().max().unwrap() - corners.iter().min().unwrap();
-        // Count discoveries, never nominate an unknown coordinate. A spring-fed
-        // lake is mandatory by the 64th eligible discovery near each dry site.
-        let mut due = false;
         let mut near = 0u16;
+        let mut due = false;
         if !origin {
-            for (i, &center) in self.centers.iter().enumerate() {
-                let (a, b) = coords(center).unwrap();
+            for (i, &site) in self.centers.iter().enumerate() {
+                let (a, b) = coords(site).unwrap();
                 if self.springs[i] < 64 && x.abs_diff(a) + z.abs_diff(b) <= 64 {
                     near |= 1 << i;
                     due |= self.springs[i] == 63;
                 }
             }
         }
-        let mut water = if origin {
-            0
-        } else if due {
-            2
-        } else if height <= 0 {
-            1
-        } else if ports != 0 || byte(11) < 7 {
-            3
-        } else if byte(12) < 6 {
-            2
+        let (water, flow) = if origin {
+            (0, (0, None, None))
         } else {
-            0
+            channel(corners, height, incoming, open, r, due)
         };
-        if water == 3 {
-            // Prefer the opposite bank for a through river. Closed pockets drain into lakes.
-            let mut side = if ports != 0 && r[13] < 165 {
-                ports.trailing_zeros() as u8 ^ 1
-            } else {
-                r[14] & 3
-            };
-            for _ in 0..4 {
-                if open & (1 << side) != 0
-                    && neighbors(id(x, z)).nth(side as usize) != Some(Id::MAX)
-                {
-                    ports |= 1 << side;
-                    break;
-                }
-                side = (side + 1) & 3;
-            }
-            if ports & open == 0 || r[15] < 38 {
-                water = 2;
-                ports &= !open;
-            }
+        if let Some((side, _)) = flow.2 {
+            ports |= 1 << side;
         }
         for i in 0..12 {
             if near & (1 << i) != 0 {
                 self.springs[i] = if water >= 2 { 64 } else { self.springs[i] + 1 };
             }
         }
-        let shore = !origin
-            && ((water == 0 && corners.iter().any(|n| *n <= 0))
-                || (water != 0 && corners.iter().any(|n| *n > 0)));
-        let moisture = ((humid * 3 / count.max(1) + (byte(16) - 128) * 8) / 4
-            + if water != 0 { 350 } else { 0 })
-        .clamp(-1024, 1023);
-        let vein =
-            (mineral * 3 / count.max(1) / 4 + (byte(17) - 128) * 3 + if ridge { 180 } else { 0 })
-                .clamp(-1024, 1023);
+        let shore = corners.iter().any(|&h| (h > 0) == (water != 0));
+        let byte = |i: usize| i32::from(r[i]);
+        // Keep genesis ecology byte-compatible with the previous version.
+        let moisture = if origin {
+            (humid * 3 / n + (byte(16) - 128) * 8) / 4
+        } else {
+            3 * humid / (4 * n) + 2 * (byte(16) - 128) + if water != 0 { 350 } else { 0 }
+        };
+        let moisture = moisture.clamp(-1024, 1023);
+        let ridge = if origin {
+            byte(4) < 18 + 90 * ridges / n
+        } else {
+            relief > 28
+        };
+        let vein = (mineral * 3 / (4 * n) + (byte(17) - 128) * 3 + if ridge { 180 } else { 0 })
+            .clamp(-1024, 1023);
         let lat = ((81920 - z).div_euclid(2048)).clamp(-10, 80);
         let cold = (lat - 35) * 12 + height.max(0) / 6;
         let family = if water != 0 || cold > 620 {
@@ -158,10 +152,10 @@ impl Geography {
                 vein,
             },
             (ports, family, moisture as i16),
+            flow,
         )
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,6 +169,10 @@ mod tests {
         for seed in 0..64 {
             let mut w = Geography::default();
             w.grid.revealed = 65536;
+            for z in 0..3 {
+                w.origin_corners(id(-2, z), &[1; 32]);
+                w.origin_corners(id(2, z), &[1; 32]);
+            }
             for x in [-1, 1, 0] {
                 for z in [0, 2, 1] {
                     grow(&mut w, x, z, seed);
@@ -201,6 +199,7 @@ mod tests {
             for (i, z) in [-400000, 81920].into_iter().enumerate() {
                 let mut w = Geography::default();
                 w.grid.revealed = 65536;
+                w.origin_corners(id(-1, z), &[1; 32]);
                 grow(&mut w, 0, z, seed);
                 let p = &w.plots[&id(0, z)];
                 if i == 0 {
@@ -220,10 +219,12 @@ mod tests {
         let mut w = Geography::create([9; 32]);
         for c in w.centers.clone() {
             let (x, z) = coords(c).unwrap();
-            for a in x - 5..=x + 5 {
-                for b in z - 5..=z + 5 {
-                    if !w.plots.contains_key(&id(a, b)) {
-                        grow(&mut w, a, b, 13)
+            for radius in 2..=5 {
+                for a in x - radius..=x + radius {
+                    for b in z - radius..=z + radius {
+                        if !w.plots.contains_key(&id(a, b)) {
+                            grow(&mut w, a, b, 13)
+                        }
                     }
                 }
             }
@@ -233,4 +234,72 @@ mod tests {
             }));
         }
     }
+}
+
+#[test]
+fn rivers_descend_or_pool_without_breaking_a_shared_port() {
+    let draw = [0; 32];
+    let (water, (kind, centre, out)) = channel([25, 23, 25, 23], 24, Some(24), 14, &draw, false);
+    assert_eq!((water, kind, centre, out), (3, 6, Some(24), Some((1, 23))));
+    assert_eq!(
+        channel([23, 90, 23, 90], 56, Some(23), 14, &draw, false),
+        (2, (2, None, None))
+    );
+    assert_eq!(
+        channel([-4; 4], -4, Some(0), 0, &draw, false),
+        (1, (1, Some(0), None))
+    );
+    assert_eq!(
+        channel([55; 4], 55, Some(36), 14, &draw, false),
+        (2, (4, Some(36), None))
+    );
+    assert_eq!(
+        channel([3; 4], 3, None, 0, &draw, true),
+        (2, (3, Some(3), None))
+    );
+}
+
+#[test]
+fn full_batch_preserves_anchors_and_inherits_direction_and_water_level() {
+    let mut w = Geography::create([7; 32]);
+    let (x, z) = coords(w.centers[0]).unwrap();
+    let anchors = w.vertices.clone();
+    let mut links = 0;
+    for round in 1u32..=8 {
+        let cells: Vec<_> = (0..64)
+            .map(|i| {
+                let k = id(x + 2 + i % 8, z + 8 * (round as i32 - 1) + i / 8);
+                let mut r: [u8; 32] = Blake2s256::digest((round, k).encode()).into();
+                // Force springs into this fixture so outlet checks cannot pass vacuously.
+                if i % 8 == 0 {
+                    r[12] = 0;
+                }
+                (k, r)
+            })
+            .collect();
+        w.extend(cells.iter().copied());
+        for (i, r) in cells {
+            let p = w.issue(i, 1, r, round);
+            w.plots.insert(i, p);
+        }
+    }
+    for (k, value) in anchors {
+        assert_eq!(w.vertices[&k], value);
+    }
+    for (&cell, p) in &w.plots {
+        for (d, j) in neighbors(cell).enumerate() {
+            let Some(q) = w.plots.get(&j) else {
+                continue;
+            };
+            assert_eq!((p.habitat.0 >> d) & 1, (q.habitat.0 >> (d ^ 1)) & 1);
+            if let Some((side, level)) = p.flow.2 {
+                if usize::from(side) == d {
+                    assert!(p.flow.1.unwrap() > level && level >= 0);
+                    assert!(q.flow.1.is_none_or(|l| l <= level));
+                    links += 1;
+                }
+            }
+        }
+    }
+    assert!(links > 0);
 }

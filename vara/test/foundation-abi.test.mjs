@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkMetadata } from '../scripts/foundation-abi.mjs'
-import previous from '../scripts/foundation-contracts.json' with { type: 'json' }
-import reviewed from '../scripts/foundation-contracts-v31.json' with { type: 'json' }
+import previous from '../scripts/foundation-contracts-v31.json' with { type: 'json' }
+import reviewed from '../scripts/foundation-contracts-v32.json' with { type: 'json' }
 
 test('contract review binds the code, size, service order and both routes', () => {
   const builds = () => new Map(structuredClone(reviewed).entries())
@@ -28,20 +28,24 @@ test('contract review binds the code, size, service order and both routes', () =
   }
 })
 
-test('ABI 31 preserves all routes and changes only the reviewed services and programs', () => {
+test('ABI 32 changes only World survey and surface services', () => {
   const changed = new Map([
-    ['Settlement', '5007349254bf2f01'],
-    ['WorldExploration', 'f8b51f705c554480'],
-    ['Operations', '7ba1feaa0c28e6bc'],
-    ['Governance', '34499cff1abef17f'],
+    ['WorldSurface', '6f330a5d2a860576'],
+    ['Rounds', '089f23e9f386c3cb'],
   ])
   assert.equal(reviewed.length, previous.length)
   for (const [role, current] of reviewed.entries()) {
     const before = previous[role]
+    if (role !== 4) {
+      assert.deepEqual(current, before)
+      continue
+    }
     assert.equal(current.pkg, before.pkg)
     assert.deepEqual(current.services, before.services)
-    assert.deepEqual(Object.keys(current.headers), Object.keys(before.headers))
-    assert.equal(current.codeId !== before.codeId, [0, 3, 4, 5, 7].includes(role))
+    assert.notEqual(current.codeId, before.codeId)
+    const extra = Object.keys(current.headers).filter((k) => !before.headers[k])
+    assert.deepEqual(extra, ['WorldSurface.Watershed', 'Rounds.Submit', 'Rounds.Witness'])
+    assert.equal(current.headers['Rounds.Settle'], '0x474d0110089f23e9f386c3cb06000000')
     for (const [name, header] of Object.entries(before.headers)) {
       const service = changed.get(name.split('.')[0])
       assert.equal(
