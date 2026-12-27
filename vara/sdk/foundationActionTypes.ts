@@ -26,7 +26,7 @@ type PlotAction = Expiring &
     | {
         kind: 'buy'
         ids: number[]
-        priority: number
+        priority: number[]
         path: number[]
         revision: bigint
         fare: bigint

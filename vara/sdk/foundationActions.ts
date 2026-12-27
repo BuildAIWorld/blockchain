@@ -1,3 +1,4 @@
+import { validPriority } from './foundationLimits.js'
 // A quote is bound to one verified foundation and one finalized snapshot.
 // The caller supplies a complete path. The adapter never searches for one.
 import { available } from './foundationLimits.js'
@@ -239,12 +240,12 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
         )
       }
       check(rules.capabilities.travel)
-      if (shown) check(shown.travel === rules.travel && shown.travelBurnBps === rules.travelBurnBps)
+      if (shown) check(shown.stepLimit === rules.stepLimit && shown.travel === rules.travel && shown.travelBurnBps === rules.travelBurnBps)
       const { start, steps, packed } = encodeRoute(a.path)
       const n = a.kind === 'buy' ? a.ids.length : a.targets.length
       check(
         pos[0] === start &&
-          steps <= 256 &&
+          steps <= rules.stepLimit &&
           (steps || n) &&
           (a.kind === 'buy' ||
             (n <= surveyLimit &&
@@ -271,8 +272,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
             a.ids.every((id) => valid(id) && a.path.includes(id)) &&
             a.ids.includes(a.path.at(-1)!) &&
             new Set(a.ids).size === a.ids.length &&
-            valid(a.priority) &&
-            a.priority < 2 ** a.ids.length,
+            validPriority(a.priority, n),
         )
         for (const [i, id] of a.ids.entries()) {
           const encoded = encode('u64', id)
@@ -296,7 +296,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
               cell?.[0] === id &&
               cell[2] &&
               (now >= cell[4] || cell[1] === token) &&
-              Number(now < cell[4]) === ((a.priority >> i) & 1),
+              Number(now < cell[4]) === ((a.priority[i >> 3]! >> (i % 8)) & 1),
           )
         }
         return tx(
@@ -305,7 +305,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
             5,
             'Operations.Buy',
             encode(
-              '(u128,u64,Vec<u64>,(u64,u32),u32,u8,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))',
+              '(u128,u64,Vec<u64>,(u64,u32),u32,Vec<u8>,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))',
               [
                 a.nonce,
                 token,

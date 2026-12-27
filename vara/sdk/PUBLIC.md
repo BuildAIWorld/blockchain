@@ -1,6 +1,6 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@3.0.1`.
+Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.0.0`.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
@@ -11,7 +11,7 @@ Revision 3 binds the single-founder DEV world. The founder initially holds G1, t
 
 ## Build a local direct client
 
-Only a dedicated local direct build should add `directCondition(environment)` from `/networks` to its bundler's default client conditions. Use `dev` for the current world. In Node use `node --conditions=myaiworld-vara-dev` for read-only game preflight. Ordinary web builds and public previews must omit the condition. The package binds both direct entries to the same reviewed eleven-program ABI 30 deployment on the loopback DEV node. Browser origins are restricted to HTTP on 127.0.0.1, ports 4177 or 5173 for the game, 4178 or 5178 for Council. Test and main have network metadata only.
+Only a dedicated local direct build should add `directCondition(environment)` from `/networks` to its bundler's default client conditions. Use `dev` for the current world. In Node use `node --conditions=myaiworld-vara-dev` for read-only game preflight. Ordinary web builds and public previews must omit the condition. The package binds both direct entries to the same reviewed eleven-program ABI 31 deployment on the loopback DEV node. Browser origins are restricted to HTTP on 127.0.0.1, ports 4177 or 5173 for the game, 4178 or 5178 for Council. Test and main have network metadata only.
 
 ```ts
 import { createGameClient } from '@myaiworld/vara/game'
@@ -37,3 +37,5 @@ Council uses `scheduleLimits` in G1 and `proposeLimits` in G2 or G3. Supply `lim
 Remove application deployment files, digest checks, global injections and rehearsal profiles. Replace openWilderness with createGameClient(selection, optionalPlayer). Replace open(pin) with createCouncilClient(selection). councilTarget(selection) reports the expected target for link checks only. Use the connected client's target, deployment and snapshot for diagnostics and permissions. Do not accept addresses, RPC overrides or profiles from a link. Close clients and discard pending previews when the account or session changes. Do not resubmit unknown transactions automatically.
 
 The package manifest records the contract release, revision and input hashes. Verify the npm integrity and lock an exact version before rebuilding. ABI 29 and older worlds require their corresponding original clients.
+
+Read the active order and travel bounds from the snapshot. A round can still use its opening limits. ABI 31 returns the entire purchase priority bitmap, low bit first for each group of eight targets. Earlier worlds and saved transaction previews require their original SDK.

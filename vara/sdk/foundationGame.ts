@@ -149,13 +149,14 @@ export function gameClient(
           displayed.protocol.rules.limits?.current.version === rules.limits.current.version &&
           targets.length <= rules.batch,
       )
-      const priority = targets.reduce((mask, id, i) => {
+      const priority = Array<number>(Math.ceil(targets.length / 8)).fill(0)
+      targets.forEach((id, i) => {
         const p = now.plots.find((row) => row.id === id)
         requireCurrent(p?.sale && !p.owner && (now.block >= p.until || p.discoverer === owner))
         if (displayed.block !== undefined)
           requireCurrent(displayed.block < p.until === now.block < p.until)
-        return mask | ((now.block < p.until ? 1 : 0) << i)
-      }, 0)
+        if (now.block < p.until) priority[i >> 3] = priority[i >> 3]! | (1 << (i % 8))
+      })
       const tx = await payment(
         {
           kind: 'buy',

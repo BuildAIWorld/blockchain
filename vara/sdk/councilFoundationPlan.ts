@@ -89,8 +89,8 @@ export async function foundationTerms(
       client.peers.length === 11 &&
       [10, 11].includes(pin.codes.length) &&
       client.peers.every((p, i) => (i < pin.codes.length ? !!p && p !== zero : p === zero)) &&
-      pin.abi === 30 &&
-      pin.deployment === 30,
+      pin.abi === 31 &&
+      pin.deployment === 31,
     'WORLD_BINDING',
   )
   if (recovery(intent)) return recoveryTerms(client, s, w.gear, intent)
@@ -102,7 +102,7 @@ export async function foundationTerms(
       technical || world ? undefined : (await voting(client, s, pin, w, signer, intent)).evidence
     return {
       call: direct
-        ? client.target(7, 'Governance.UpdateLimits', manifest.slice(2, 26))
+        ? client.target(7, 'Governance.UpdateLimits', manifest.slice(2, 32))
         : client.target(
             7,
             'Governance.Propose',

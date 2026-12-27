@@ -19,7 +19,9 @@ export function subject(schedule: LimitSchedule) {
   const view = new DataView(bytes.buffer)
   view.setUint32(0, parent, true)
   view.setUint32(4, start, true)
-  bytes.set(quantities(values), 8)
+  bytes.set(quantities(values).slice(0, 3), 8)
+  view.setUint16(11, values.buy, true)
+  view.setUint16(13, values.steps, true)
   return u8aToHex(bytes)
 }
 export function decodeLimits(manifest: string): LimitSchedule {
@@ -29,7 +31,7 @@ export function decodeLimits(manifest: string): LimitSchedule {
   const value = {
     parent: view.getUint32(0, true),
     start: view.getUint32(4, true),
-    values: { survey: bytes[8]!, entries: bytes[9]!, players: bytes[10]!, buy: bytes[11]! },
+    values: { survey: bytes[8]!, entries: bytes[9]!, players: bytes[10]!, buy: view.getUint16(11, true), steps: view.getUint16(13, true) },
   }
   check(subject(value) === manifest)
   return value

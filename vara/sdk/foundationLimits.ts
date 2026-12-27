@@ -1,6 +1,6 @@
 import type { Snapshot } from './foundation.js'
 
-export type Limits = { survey: number; entries: number; players: number; buy: number }
+export type Limits = { survey: number; entries: number; players: number; buy: number; steps: number }
 export type LimitSchedule = { parent: number; start: number; values: Limits }
 export type LimitVersion = {
   version: number
@@ -18,7 +18,7 @@ export type LimitStatus = {
   entriesUsed: number
   remaining: number
 }
-const valuesType = '(u8,u8,u8,u8)'
+const valuesType = '(u8,u8,u8,u16,u16)'
 const versionType = '(u32,u32,u32,H256,' + valuesType + ')'
 const statusType =
   '(' + valuesType + ',' + versionType + ',Option<' + versionType + '>,' + versionType + ',u8,u8)'
@@ -27,14 +27,14 @@ function valid(ok: unknown): asserts ok {
   if (!ok) throw Error('WORLD_RULES')
 }
 export function quantities(v: Limits) {
-  const out = [v.survey, v.entries, v.players, v.buy]
-  valid(out.every((x, i) => u32(x) && x <= [20, 64, 8, 8][i]!) && v.survey <= v.entries)
+  const out = [v.survey, v.entries, v.players, v.buy, v.steps]
+  valid(out.every((x, i) => u32(x) && x <= [20, 64, 8, 1024, 4096][i]!) && v.survey <= v.entries)
   return out
 }
 function limits(raw: unknown): Limits {
-  valid(Array.isArray(raw) && raw.length === 4)
-  const [survey, entries, players, buy] = raw
-  const values = { survey, entries, players, buy }
+  valid(Array.isArray(raw) && raw.length === 5)
+  const [survey, entries, players, buy, steps] = raw
+  const values = { survey, entries, players, buy, steps }
   quantities(values)
   return values
 }
@@ -72,7 +72,7 @@ export async function limitStatus(s: Snapshot): Promise<LimitStatus> {
     current = record(active),
     next = pending === null ? null : record(pending),
     round = record(opened)
-  valid(quantities(hard).join() === '20,64,8,8')
+  valid(quantities(hard).join() === '20,64,8,1024,4096')
   valid(
     round.version === current.version
       ? JSON.stringify(round) === JSON.stringify(current)
@@ -114,4 +114,13 @@ export function available(s: LimitStatus, now: number, deadline: number, registe
   if (registered || (deadline > 0 && now >= deadline) || s.playersUsed >= s.round.values.players)
     return 0
   return Math.min(s.round.values.survey, s.remaining)
+}
+
+export function validPriority(bytes: unknown, count: number): bytes is number[] {
+  return (
+    u32(count) && count <= 1024 && Array.isArray(bytes) &&
+    bytes.length === Math.ceil(count / 8) &&
+    Array.from(bytes).every((b) => Number.isInteger(b) && b >= 0 && b <= 255) &&
+    (count % 8 === 0 || bytes.at(-1)! >> (count % 8) === 0)
+  )
 }

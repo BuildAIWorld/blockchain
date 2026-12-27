@@ -23,7 +23,7 @@ try {
   assert(frame.plots.length >= 108 && frame.capabilities.travel && frame.capabilities.buy)
   assert.equal(frame.program, game.target.registry)
   assert.equal(game.target.genesis, status.genesisHash)
-  assert.equal(game.target.revision, 3)
+  assert.equal(game.target.revision, 4)
   globalThis.location = { origin: 'http://127.0.0.1:4178' }
   assert.deepEqual(councilTarget(selection), game.target)
   const council = await createCouncilClient(selection)
@@ -33,10 +33,10 @@ try {
     assert.equal(s.gear, frame.block)
     assert.equal(s.count, frame.plots.length)
     assert.equal(s.rules.version, frame.protocol.rules.version)
-    assert.equal(game.target.abi, 30)
+    assert.equal(game.target.abi, 31)
     assert.equal(s.capabilities.management, true)
     assert.deepEqual(frame.limits, s.limits)
-    assert.deepEqual(s.limits.hard, { survey: 20, entries: 64, players: 8, buy: 8 })
+    assert.deepEqual(s.limits.hard, { survey: 20, entries: 64, players: 8, buy: 1024, steps: 4096 })
     const version = s.limits.current.version
     assert.deepEqual(await council.limitVersion(s.hash, version), frame.limits.current)
     assert.deepEqual(await game.limitVersion(s.hash, version), frame.limits.current)

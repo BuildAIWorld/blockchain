@@ -8,7 +8,7 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 ## Single-founder DEV
 
-Address book revision 3 uses the same ABI 30 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
+Address book revision 4 uses the same ABI 31 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
 
 ## Direct wallet addresses
 
@@ -89,3 +89,5 @@ Read Settlement.RuleStatus on Resident, World and Land, Conversation.Windows on 
 [Consumer guide](PUBLIC.md) covers the four public entries. [Networks](networks.ts) exposes metadata and a direct-build condition. [Selection](selectedNetwork.ts) checks environment and origin. [Binding](networkBinding.ts) is empty unless the reviewed packaging step selects the DEV export. Both clients verify the same world on 9944. [Council permissions](councilCapabilities.ts) describe actions, review queues and role labels. Preview intent and details are display data. Signing always rechecks the internal plan. [Deployment validation](publicDeployment.ts) checks the public build input. [Node reader](nodeReader.ts) supplies status without browser globals.
 
 [Limit reads](foundationLimits.ts) validate the World hard bounds, active and pending versions, opening version and usage. [Council limits](councilLimits.ts) validates and decodes the exact typed motion subject. Both direct clients expose `limitVersion` on a verified frame. The game keeps eight recent frames. Discard a preview if its version or usage changes. Verify the resulting World record independently of the governance receipt.
+
+The five limits are survey, entries, players, buy and steps. Purchase and travel use two little-endian bytes each. [Receipts](foundationReceipt.ts) retain the full bitmap and reject extra bits or missing bytes. [Actions](foundationActions.ts) compare the route against the live step limit before signing.

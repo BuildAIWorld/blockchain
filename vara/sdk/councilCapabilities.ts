@@ -197,5 +197,5 @@ export function ledgerOptions() {
   }))
 }
 export function supportsManagement(pin: CouncilPin) {
-  return !!pin.root.charter && pin.abi === 30 && pin.deployment === 30
+  return !!pin.root.charter && pin.abi === 31 && pin.deployment === 31
 }

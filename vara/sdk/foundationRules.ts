@@ -140,7 +140,7 @@ export async function rulesAt(s: Snapshot) {
     terrain !== 4 ||
     tariff !== 1 ||
     mode !== 1 ||
-    steps !== 256 ||
+    steps !== capacity.current.values.steps ||
     weights !== '0x0a0f1e321e3250050f' ||
     travel % 10n !== 0n
   )

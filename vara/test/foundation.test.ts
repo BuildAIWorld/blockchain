@@ -202,7 +202,7 @@ function ruleRows(): Record<string, unknown> {
     'Residents.HandoverFee': unit,
     'Residents.Handovers': [0, false, null, [], 600],
     'WorldExploration.SurveyLimits': [3, 20, 64, 8],
-    'WorldExploration.Usage': [[20,64,8,8],[1,0,0,zero,[20,64,8,8]],null,[1,0,0,zero,[20,64,8,8]],0,0],
+    'WorldExploration.Usage': [[20,64,8,1024,4096],[1,0,0,zero,[20,64,8,12,256]],null,[1,0,0,zero,[20,64,8,12,256]],0,0],
     'WorldMobility.TravelManifest': codec
       .createType('(u16,u16,u8,u16,u128,[u8;9])', [
         4,
@@ -241,7 +241,7 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   assert.equal(map.active, map.cap)
   assert.equal(map.surveyLimit, 20)
   assert.equal(map.surveyAvailable, 20)
-  assert.equal(map.batch, 8)
+  assert.equal(map.batch, 12)
   assert.equal(map.burn, '3')
   assert.equal(map.birthShare, '0.5')
   assert.equal(map.exploreTotals[10], '0.1')
@@ -380,7 +380,7 @@ test('pending birth and closed payments are scoped to the exact payer order', as
   assert.equal((await gameReceipt(snap, 3, 8n)).pending, null)
   rows['Settlement.Order'] = [zero, 1, '10', [zero, 2], '4', [[1, zero, '5', 0, null]]]
   await assert.rejects(gameReceipt(snap, 3, 8n), /WORLD_ORDER/)
-  rows['Settlement.OrderTerms'] = [1, 2, 0, 0, [], 1, 2, zero, 0]
+  rows['Settlement.OrderTerms'] = [1, 2, 0, 0, [], 1, 2, zero, [0]]
   await assert.rejects(gameReceipt(snap, 3, 8n), /WORLD_ORDER_AMOUNT/)
   rows['Settlement.Order'] = [zero, 1, '10', [zero, 2], '5', [[1, zero, '5', 0, null]]]
   assert.equal((await gameReceipt(snap, 3, 8n)).payments[0]?.value, 5n)
@@ -464,7 +464,7 @@ test('a payer and nonce shared by two ledgers cannot select a payment implicitly
     read: async (role: number, key: string) => {
       if (role === 4) return null
       if (key === 'Settlement.Order') return [zero, 1, '1', null, '0', []]
-      if (key === 'Settlement.OrderTerms') return [1, 2, 1, 1, [1], 1, 2, zero, 0]
+      if (key === 'Settlement.OrderTerms') return [1, 2, 1, 1, [1], 1, 2, zero, [0]]
       return null
     },
   } as unknown as Snapshot
@@ -475,7 +475,7 @@ test('a payer and nonce shared by two ledgers cannot select a payment implicitly
 test('a refused trip has no fare or arrival and refunds its original payer in full', async () => {
   const [, world, peers] = fixture(10)
   const payer = peers[1]!
-  const terms = [1, 100, 1, 0, [], 0, 0, peers[0], 0]
+  const terms = [1, 100, 1, 0, [], 0, 0, peers[0], [0]]
   const calls: string[] = []
   const rows: Record<string, unknown> = {
     'Settlement.Order': [world, 7, '20', [world, 11], '0', [[2, payer, '20', 1, null]]],
@@ -507,13 +507,13 @@ test('a refused trip has no fare or arrival and refunds its original payer in fu
     rows['Settlement.Receipt'] = [action, 0, 0, [], 0, 19, 1]
     await assert.rejects(lookup(), /TRAVEL_TERMS/)
   }
-  rows['Settlement.OrderTerms'] = [1, 100, 1, 12, [14], 8, 8, peers[0], 0]
+  rows['Settlement.OrderTerms'] = [1, 100, 1, 12, [14], 8, 8, peers[0], [0]]
   rows['Settlement.Order'] = [world, 7, '20', [world, 11], '8', [[2, payer, '12', 0, null]]]
   rows['Settlement.Receipt'] = [24, 0, 2, [], 8, 12, 1]
   const partial = await lookup()
   assert.equal(partial?.business.paid, 8n)
   assert.equal(partial?.business.refund, 12n)
-  rows['Settlement.OrderTerms'] = [2, 100, 1, 12, [14], 8, 8, peers[0], 0]
+  rows['Settlement.OrderTerms'] = [2, 100, 1, 12, [14], 8, 8, peers[0], [0]]
   rows['Settlement.Order'] = [world, 7, '12', [world, 11], '0', [[2, payer, '12', 0, null]]]
   rows['Settlement.Receipt'] = [24, 0, 2, [], 0, 12, 2]
   const free = await paymentAt({ ...snap, owner: payer }, { role: 4, nonce: 2n })
@@ -536,7 +536,7 @@ test('a purchase only shares the price of successful cells and binds the refund 
         [2, payer, 10, 0, null],
       ],
     ],
-    'Settlement.OrderTerms': [1, 100, 1, 10, [11, 12, 13], 7, 100, peers[0], 0],
+    'Settlement.OrderTerms': [1, 100, 1, 10, [11, 12, 13], 7, 100, peers[0], '0x05'],
     'Settlement.Receipt': [2, 2, 0, [11, 13], 23, 10, 1],
     'Operations.PurchaseResult': [[true, 13, 4, 11], '0x000300'],
   }
@@ -575,7 +575,7 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 30: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 31: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
   const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150]]
@@ -605,9 +605,9 @@ test('ABI 30: ledger disagreement blocks dependent actions, actual speech and hi
 
 test('limit versions, active rounds and concurrent consumption are checked independently', async () => {
   const { available, limitStatus, limitVersion } = await import('../sdk/foundationLimits.js')
-  const hard = [20, 64, 8, 8]
+  const hard = [20, 64, 8, 1024, 4096]
   const genesis = [1, 0, 0, zero, hard]
-  const current = [2, 9, 21, blake2AsHex('change'), [10, 32, 4, 4]]
+  const current = [2, 9, 21, blake2AsHex('change'), [10, 32, 4, 4, 256]]
   const pending = [3, 22, 42, blake2AsHex('restore'), hard]
   const rows = [hard, current, pending, genesis, 6, 60]
   const s = {
@@ -632,13 +632,23 @@ test('limit versions, active rounds and concurrent consumption are checked indep
   await assert.rejects(limitStatus(s))
 })
 
-test('ABI 30 validation rejects an earlier release or a mismatched program', async () => {
+test('ABI 31 validation rejects an earlier release or a mismatched program', async () => {
   const { validateDeployment } = await import('../sdk/publicDeployment.js')
   const { readFileSync } = await import('node:fs')
-  const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v30.json', import.meta.url), 'utf8'))
+  const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v31-solo.json', import.meta.url), 'utf8'))
   assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
   for (const bad of [{ abi: 29 }, { deployment: 29 }, { birth: pin.root.address },
     { root: { ...pin.root, address: pin.birth } },
     { root: { ...pin.root, charter: { ...pin.root.charter, bond: [pin.birth, pin.codes[8]] } } }])
     assert.throws(() => validateDeployment({ ...pin, ...bad }, 'game'), /BINDING/)
+})
+
+test('purchase priority uses all 128 bytes and rejects extra bits and missing bytes', async () => {
+  const { validPriority } = await import('../sdk/foundationLimits.js')
+  assert(validPriority([255, 1], 9))
+  assert(validPriority(Array(128).fill(255), 1024))
+  assert(!validPriority([255, 2], 9))
+  assert(!validPriority([255], 9))
+  assert(!validPriority([0, 0], 8))
+  assert(!validPriority(Array(129).fill(0), 1025))
 })

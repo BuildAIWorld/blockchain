@@ -44,7 +44,7 @@ export function inputs(signature: string): ExplorerField[] {
       input,
       optional: type === 'Option<u32>',
       initial: ['before', 'after', 'start'].includes(name) ? '0' : '',
-      maxLength: type === 'plots' ? 4096 : type === 'route' ? 256 : type === 'H256' ? 66 : 40,
+      maxLength: type === 'plots' ? 4096 : type === 'route' ? 4096 : type === 'H256' ? 66 : 40,
       numeric: type.startsWith('u') || type === 'Option<u32>',
     } satisfies ExplorerField
   })
@@ -119,7 +119,7 @@ export function argumentsFor(
         )
       }
       if (type === 'route') {
-        valid(/^[WENS]{1,256}$/i.test(text), name)
+        valid(/^[WENS]{1,4096}$/i.test(text), name)
         const packed = Array<number>(Math.ceil(text.length / 4)).fill(0)
         for (const [i, step] of [...text.toUpperCase()].entries()) {
           const index = i >> 2

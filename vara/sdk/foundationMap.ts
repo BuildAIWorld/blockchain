@@ -260,7 +260,7 @@ export function mapReader(client: Foundation) {
     return {
       at: s.at,
       program: client.registry,
-      deployment: 30,
+      deployment: 31,
       capabilities: {
         ...rules.capabilities,
         climate: true,

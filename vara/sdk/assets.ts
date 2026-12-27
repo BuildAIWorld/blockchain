@@ -292,7 +292,7 @@ export async function reconcilePayment(
   nonce: string,
   row: Order,
   result: [number, number, number, number[], Amount, Amount, number],
-  terms: Awaited<ReturnType<typeof readTerms>>,
+  terms: (Omit<NonNullable<Awaited<ReturnType<typeof readTerms>>>, 'priorityMask'> & { priorityMask: number | number[] }) | undefined,
   mobile: boolean,
   purchase?: { arrived: boolean; fare: bigint },
   foundation = false,
@@ -326,7 +326,7 @@ export async function reconcilePayment(
       travel &&
       (fare < 0n || (!foundation && fare === 0n) ||
         (action === 23 && (quantity !== 0 || state !== 2)) ||
-        (action === 24 && (!quantity || quantity > 10 || (!foundation && !terms.unit))) ||
+        (action === 24 && (!quantity || quantity > (foundation ? 20 : 10) || (!foundation && !terms.unit))) ||
         paid !== fare + (state === 2 ? terms.unit * BigInt(ids.length) : 0n) ||
         new Set(ids).size !== ids.length ||
         ids.some((id) => !terms.targets.includes(id)) ||

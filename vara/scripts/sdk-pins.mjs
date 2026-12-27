@@ -1,4 +1,4 @@
-// Source digests independently reviewed against the GitHub vara-contracts-v30-solo Release.
+// Source digests independently reviewed against the GitHub vara-contracts-v31-solo Release.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -6,19 +6,19 @@ import { validateDeployment } from '../dist/publicDeployment.js'
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export const source = Object.freeze({
-  release: 'vara-contracts-v30-solo',
-  commit: 'ba15ec93b0fe1c734f3215c04a901e90e46c0f1c',
-  revision: 3,
-  game: 'ece88688a0815195e9317cc4bf7341158cb53045f4d98672bbcaf21ea3184f70',
-  manifest: '29e5afae81f4b01533d18056d8f838db9af64447b5db8c61f34a3f8c8f1faec4',
-  evidence: '985f416f1e7f6fc7ed0739e1f1963915a1f72a25d89bddb7e1a28ec58e8e51fd',
+  release: 'vara-contracts-v31-solo',
+  commit: 'c89f2c3f83e0f5fc0afd8874c9d876770e324beb',
+  revision: 4,
+  game: 'be30752fe4d1aea3493ef84d8f94d7d1f5d1869e42be3ac977eba7dac6d4ec8c',
+  manifest: 'b45db84290746fecefee6bac73f8c4e2d0e0c3b3939beb5aabe6f7c6f693c418',
+  evidence: '87eb410491ad55dbdb817c575835d193bc28d4625801a6b1b8810024d79372a1',
 })
 
 export function reviewedDeployment() {
-  const bytes = readFileSync(new URL('./game-dev-v30-solo.json', import.meta.url))
+  const bytes = readFileSync(new URL('./game-dev-v31-solo.json', import.meta.url))
   assert.equal(sha(bytes), source.game, 'Unreviewed DEV record')
   assert.equal(
-    sha(readFileSync(new URL('./foundation-contracts.json', import.meta.url))),
+    sha(readFileSync(new URL('./foundation-contracts-v31.json', import.meta.url))),
     source.manifest,
   )
   const { pin } = validateDeployment(JSON.parse(bytes), 'game')

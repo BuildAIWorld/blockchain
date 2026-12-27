@@ -1,3 +1,4 @@
+import { validPriority } from './foundationLimits.js'
 import { hexToU8a } from '@polkadot/util'
 import { reconcilePayment } from './assets.js'
 import type { Connection, Snapshot } from './foundation.js'
@@ -11,14 +12,14 @@ type Order = [
   Id,
   [number, string, Id, number, [string, number] | null][],
 ]
-type Terms = [number, number, Id, Id, Id[], number, number, string, number]
+type Terms<T = number[]> = [number, number, Id, Id, Id[], number, number, string, T]
 function orderKey(s: Snapshot, payer: string, nonce: bigint) {
   if (!/^0x[0-9a-f]{64}$/.test(payer) || nonce <= 0n || nonce >= 2n ** 128n)
     throw Error('WORLD_ORDER_KEY')
   return s.encode('(H256,u128)', [payer, nonce])
 }
 async function ledgerOrder(s: Snapshot, role: 3 | 4 | 5, key: string) {
-  const [order, terms] = await Promise.all([
+  const [order, raw] = await Promise.all([
     s.read(
       role,
       'Settlement.Order',
@@ -28,10 +29,18 @@ async function ledgerOrder(s: Snapshot, role: 3 | 4 | 5, key: string) {
     s.read(
       role,
       'Settlement.OrderTerms',
-      'Option<(u32,u32,u64,u128,Vec<u64>,u32,u32,H256,u8)>',
+      'Option<(u32,u32,u64,u128,Vec<u64>,u32,u32,H256,Vec<u8>)>',
       key,
-    ) as Promise<Terms | null>,
+    ) as Promise<Terms<string | number[]> | null>,
   ])
+  let terms: Terms | null = null
+  if (raw) {
+    const bytes = typeof raw[8] === 'string' ? Array.from(hexToU8a(raw[8])) : raw[8]
+    if (!validPriority(bytes, role === 5 && raw[4].length ? raw[4].length : 8))
+      throw Error('WORLD_ORDER_PRIORITY')
+    const [version, until, token, unit, targets, ready, end, project] = raw
+    terms = [version, until, token, unit, targets, ready, end, project, bytes]
+  }
   if (!order !== !terms) throw Error('WORLD_ORDER')
   if (order?.[3]) {
     const total = order[5].reduce((sum, p) => sum + BigInt(p[2]), BigInt(order[4]))
@@ -164,7 +173,7 @@ export async function orderAt(
       targets.length ||
       ready ||
       end ||
-      priorityMask)
+      priorityMask[0])
   )
     throw Error('TRAVEL_TERMS')
   return reconcilePayment(

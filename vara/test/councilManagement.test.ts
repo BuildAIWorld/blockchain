@@ -22,8 +22,8 @@ function fixture() {
   const peers = Array.from({ length: 11 }, (_, i) => key(i + 1))
   const charter = { founder: leader, committee: [key(60), key(61)] }
   const pin = {
-    abi: 30,
-    deployment: 30,
+    abi: 31,
+    deployment: 31,
     codes: peers.slice(),
     root: { charter, origin: key(63) },
   } as Pin
@@ -271,24 +271,25 @@ test('reject premature action closure and already delivered stock before preview
 import { subject, decodeLimits, matchesLimit } from '../sdk/councilLimits.js'
 import { permissions } from '../sdk/councilCapabilities.js'
 
-test('limit schedules bind leader, review, parent, height and the four quantities', async () => {
+test('limit schedules bind leader, review, parent, height and the five quantities', async () => {
   const { w, pin, plan, messages, reads } = fixture()
   const current = { version: 3, start: 80, scheduled: 68, decision: key(77),
-    values: { survey: 20, entries: 64, players: 8, buy: 8 } }
+    values: { survey: 20, entries: 64, players: 8, buy: 12, steps: 256 } }
   w.limits = { current, round: current, next: null, hard: current.values,
     playersUsed: 2, entriesUsed: 13, remaining: 51 }
   w.limitNotice = 12
   Object.assign(w.governance!, { motions: [], changes: [], latest: 0 })
-  const limits = { parent: 3, start: 180, values: { survey: 15, entries: 45, players: 6, buy: 5 } }
+  const limits = { parent: 3, start: 180, values: { survey: 15, entries: 45, players: 6, buy: 1024, steps: 4096 } }
   const intent: Intent = { action: 'scheduleLimits', limits }
-  const body = '03000000b40000000f2d0605'
-  assert.equal(subject(limits), '0x' + body + '00'.repeat(20))
+  const body = '03000000b40000000f2d0600040010'
+  assert.equal(subject(limits), '0x' + body + '00'.repeat(17))
   assert.deepEqual(decodeLimits(subject(limits)), limits)
   assert.throws(() => decodeLimits(subject(limits).slice(0, -1) + '1'))
   assert(permissions({ s: w, pin }, leader).actions.includes('scheduleLimits'))
   await assert.rejects(plan(tech, intent))
   for (const x of [{ parent: 1 }, { start: 131 }, { values: current.values },
-    ...['survey','entries','players','buy'].map(k => ({ values: { ...limits.values, [k]: 0 } }))])
+    { values: { ...limits.values, buy: 1025 } }, { values: { ...limits.values, steps: 4097 } },
+    ...['survey','entries','players','buy','steps'].map(k => ({ values: { ...limits.values, [k]: 0 } }))])
     await assert.rejects(plan(leader, { ...intent, limits: { ...limits, ...x } }))
   const p = await plan(leader, intent)
   assert.equal(p.effectiveAfter, 180)
