@@ -8,7 +8,7 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 ## Single-founder DEV
 
-Address book revision 4 uses the same ABI 31 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
+Address book revision 5 uses the same ABI 32 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
 
 ## Council rule history
 
@@ -101,3 +101,9 @@ Read Settlement.RuleStatus on Resident, World and Land, Conversation.Windows on 
 [Limit reads](foundationLimits.ts) validate the World hard bounds, active and pending versions, opening version and usage. [Council limits](councilLimits.ts) validates and decodes the exact typed motion subject. Both direct clients expose `limitVersion` on a verified frame. The game keeps eight recent frames. Discard a preview if its version or usage changes. Verify the resulting World record independently of the governance receipt.
 
 The five limits are survey, entries, players, buy and steps. Purchase and travel use two little-endian bytes each. [Receipts](foundationReceipt.ts) retain the full bitmap and reject extra bits or missing bytes. [Actions](foundationActions.ts) compare the route against the live step limit before signing.
+
+[Views](foundationViews.ts) expose surface 5 and directed outlets.
+[Round evidence](foundationRead.ts) checks the sealed quicknet pulse
+and permits later delivery of that same proof. Verify finalized histories
+with [round-audit](../scripts/round-audit.mjs) and
+[replay](../scripts/foundation-replay.mjs) with game-core 0.6.0.

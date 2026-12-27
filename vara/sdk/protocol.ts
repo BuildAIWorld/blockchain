@@ -184,7 +184,7 @@ export function validateProtocol(
     initialSide,
     cap,
     grid,
-    terrain: terrain as 1 | 2 | 3 | 4,
+    terrain: terrain as 1 | 2 | 3 | 4 | 5,
     wood,
     ore,
     catalog,

@@ -223,7 +223,7 @@ export function mapReader(client: Foundation) {
       initialSide: 256,
       cap,
       grid: 1,
-      terrain: 4,
+      terrain: 5,
       wood: cap * 16,
       ore: cap * 8,
       catalog: 2,
@@ -260,7 +260,7 @@ export function mapReader(client: Foundation) {
     return {
       at: s.at,
       program: client.registry,
-      deployment: 31,
+      deployment: 32,
       capabilities: {
         ...rules.capabilities,
         climate: true,

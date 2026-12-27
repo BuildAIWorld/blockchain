@@ -1,6 +1,6 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@4.4.0`.
+Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@5.0.0`.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
@@ -61,7 +61,7 @@ Use `address.isValid(value)` for format checks. Invalid inputs make equality fal
 
 ## Build a local direct client
 
-Only a dedicated local direct build should add `directCondition(environment)` from `/networks` to its bundler's default client conditions. Use `dev` for the current world. In Node use `node --conditions=myaiworld-vara-dev` for read-only game preflight. Ordinary web builds and public previews must omit the condition. The package binds both direct entries to the same reviewed eleven-program ABI 31 deployment on the loopback DEV node. Browser origins are restricted to HTTP on 127.0.0.1, ports 4177 or 5173 for the game, 4178 or 5178 for Council. Test and main have network metadata only.
+Only a dedicated local direct build should add `directCondition(environment)` from `/networks` to its bundler's default client conditions. Use `dev` for the current world. In Node use `node --conditions=myaiworld-vara-dev` for read-only game preflight. Ordinary web builds and public previews must omit the condition. The package binds both direct entries to the same reviewed eleven-program ABI 32 deployment on the loopback DEV node. Browser origins are restricted to HTTP on 127.0.0.1, ports 4177 or 5173 for the game, 4178 or 5178 for Council. Test and main have network metadata only.
 
 ```ts
 import { createGameClient } from '@myaiworld/vara/game'
@@ -88,4 +88,16 @@ Remove application deployment files, digest checks, global injections and rehear
 
 The package manifest records the contract release, revision and input hashes. Verify the npm integrity and lock an exact version before rebuilding. ABI 29 and older worlds require their corresponding original clients.
 
-Read the active order and travel bounds from the snapshot. A round can still use its opening limits. ABI 31 returns the entire purchase priority bitmap, low bit first for each group of eight targets. Earlier worlds and saved transaction previews require their original SDK.
+Read the active order and travel bounds from the snapshot. A round can still use its opening limits. ABI 32 returns the entire purchase priority bitmap, low bit first for each group of eight targets. Earlier worlds and saved transaction previews require their original SDK.
+
+## Terrain and round evidence
+
+In ABI 32, use `client.surface(frame.at, plotId)` for a revealed plot.
+The surface includes `drift` and `flow` with a kind, optional centre
+`levelDm` and optional outlet (side and levelDm). Sides run west, east,
+north, south. A null centre on a wet cell denotes a local inlet pool.
+`client.evidence(frame.at, round)` returns activity, the two runtime
+samples and a nullable witness tuple of block timestamp (ms), quicknet
+pulse and nullable signature. Only a finalized closed draw establishes
+success. The SDK checks timing and shape. The on-chain verifier checks
+the signature. A missed pulse is never replaced by a later one.

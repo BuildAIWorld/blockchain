@@ -71,8 +71,8 @@ export async function finance(view: View, pin: Pin): Promise<Finance> {
   // Only a vacant-committee charter with the original single delegate qualifies.
   const solo =
     pin.deployment === 23 ||
-    (pin.deployment === 31 &&
-      pin.abi === 31 &&
+    (pin.deployment === 32 &&
+      pin.abi === 32 &&
       !pin.groups &&
       pin.root.charter?.founder === creator &&
       pin.root.charter.committee.length === 2 &&

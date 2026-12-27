@@ -3,7 +3,7 @@ import type { Foundation, Snapshot } from './foundation.js'
 import type { Neighbor, PublicLine } from './neighborhood.js'
 import { region, cleanLine } from './neighborhood.js'
 import { travelHistory } from './travel.js'
-import { conditionsAt } from './foundationRead.js'
+import { conditionsAt, surveyEvidence } from './foundationRead.js'
 import { decodeAir, decodeSky } from './climate.js'
 
 export function frames(client: Foundation) {
@@ -171,8 +171,38 @@ export function publicViews(client: Foundation, get: ReturnType<typeof frames>['
     if (!habitat || habitat[0] > 15 || habitat[1] > 2 || habitat[2] < -1024 || habitat[2] > 1023)
       throw Error('WORLD_HABITAT')
     const [ports, family, moisture] = habitat
+    const watershed = (await get(at).read(
+      4,
+      'WorldSurface.Watershed',
+      'Option<([i8;4],u8,Option<i16>,Option<(u8,i16)>)>',
+      encode('u64', id),
+    )) as [number[], number, number | null, [number, number] | null] | null
+    if (!watershed) throw Error('WORLD_WATERSHED')
+    const [drift, kind, levelDm, outletRow] = watershed
+    if (
+      drift.length !== 4 ||
+      drift.some((n) => Math.abs(n) > 115) ||
+      kind > 6 ||
+      (kind === 6 ? 3 : Math.min(kind, 2)) !== water ||
+      (levelDm === null) !== (kind === 0 || kind === 2) ||
+      (kind === 1 && levelDm !== 0) ||
+      (kind === 6) !== !!outletRow ||
+      (outletRow &&
+        (outletRow[0] > 3 ||
+          !(ports & (1 << outletRow[0])) ||
+          outletRow[1] < 0 ||
+          outletRow[1] >= levelDm!))
+    )
+      throw Error('WORLD_WATERSHED')
+    const flow = {
+      kind,
+      levelDm,
+      outlet: outletRow ? { side: outletRow[0], levelDm: outletRow[1] } : null,
+    }
     return {
       cornersDm,
+      drift,
+      flow,
       heightDm,
       reliefDm,
       water,
@@ -194,5 +224,6 @@ export function publicViews(client: Foundation, get: ReturnType<typeof frames>['
     weather,
     conditions,
     surface,
+    evidence: (at: string, round: number) => surveyEvidence(get(at), round),
   }
 }

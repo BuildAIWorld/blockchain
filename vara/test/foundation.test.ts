@@ -575,7 +575,7 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 31: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 32: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
   const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150]]
@@ -632,12 +632,12 @@ test('limit versions, active rounds and concurrent consumption are checked indep
   await assert.rejects(limitStatus(s))
 })
 
-test('ABI 31 validation rejects an earlier release or a mismatched program', async () => {
+test('ABI 32 validation rejects an earlier release or a mismatched program', async () => {
   const { validateDeployment } = await import('../sdk/publicDeployment.js')
   const { readFileSync } = await import('node:fs')
-  const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v31-solo.json', import.meta.url), 'utf8'))
+  const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v32-solo.json', import.meta.url), 'utf8'))
   assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
-  for (const bad of [{ abi: 29 }, { deployment: 29 }, { birth: pin.root.address },
+  for (const bad of [{ abi: 31 }, { deployment: 31 }, { abi: 29 }, { deployment: 29 }, { birth: pin.root.address },
     { root: { ...pin.root, address: pin.birth } },
     { root: { ...pin.root, charter: { ...pin.root.charter, bond: [pin.birth, pin.codes[8]] } } }])
     assert.throws(() => validateDeployment({ ...pin, ...bad }, 'game'), /BINDING/)
@@ -651,4 +651,40 @@ test('purchase priority uses all 128 bytes and rejects extra bits and missing by
   assert(!validPriority([255], 9))
   assert(!validPriority([0, 0], 8))
   assert(!validPriority(Array(129).fill(0), 1025))
+})
+
+test('ABI 32 accepts delayed settlement only with the scheduled future proof', async () => {
+  const { surveyEvidence } = await import('../sdk/foundationRead.js')
+  const hash = '0x' + 'ab'.repeat(32)
+  const sig = '0x' + '12'.repeat(48)
+  const rows: Record<string, unknown> = {
+    'Rounds.Inputs': [0, hash, [10, 1, hash], [12, 1, hash]],
+    'WorldAtlas.ClosedRound': [10, 15, 1, [], [hash, 1]],
+    'Rounds.Witness': [1692803367001, 4, sig],
+  }
+  const s = { at: hash, encode: () => '', read: (_: number, key: string) => rows[key] } as unknown as Snapshot
+  assert.deepEqual((await surveyEvidence(s, 1)).witness, rows['Rounds.Witness'])
+  for (const w of [null, [1692803367001, 3, sig], [1692803367001, 4, null], [1692803367001, 4, hash]]) {
+    rows['Rounds.Witness'] = w
+    await assert.rejects(surveyEvidence(s, 1), /WORLD_WITNESS|WORLD_SAMPLE/)
+  }
+  rows['WorldAtlas.ClosedRound'] = [10, 18, 1, [], null]
+  rows['Rounds.Witness'] = [1692803367001, 4, null]
+  assert.equal((await surveyEvidence(s, 1)).closed?.[4], null)
+})
+
+test('surface 5 reports directed water and rejects a rising outlet or missing port', async () => {
+  const rows: Record<string, unknown> = {
+    'WorldSurface.SurfaceAt': [[25, 23, 25, 23], 24, 2, 3, true, -2, -1024, 1],
+    'WorldSurface.Habitat': [2, 0, 0],
+    'WorldSurface.Watershed': [[0, 1, -1, 0], 6, 24, [1, 23]],
+  }
+  const s = { read: (_: number, key: string) => rows[key] } as unknown as Snapshot
+  const c = { peers: Array(11).fill('0x01'), encode: () => '' } as unknown as Foundation
+  const v = publicViews(c, () => s)
+  assert.deepEqual((await v.surface('head', 1))?.flow.outlet, { side: 1, levelDm: 23 })
+  for (const out of [[1, 24], [2, 23], null]) {
+    rows['WorldSurface.Watershed'] = [[0, 1, -1, 0], 6, 24, out]
+    await assert.rejects(v.surface('head', 1), /WORLD_WATERSHED/)
+  }
 })

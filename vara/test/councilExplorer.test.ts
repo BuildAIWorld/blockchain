@@ -41,7 +41,7 @@ function fixture(missing = -1) {
   return { ...explorer(client as unknown as Foundation), calls, snapshots: () => snapshots }
 }
 
-test('ABI 31 matches the reviewed Rust inventory', () => {
+test('ABI 32 matches the reviewed Rust inventory', () => {
   assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi())
 })
 

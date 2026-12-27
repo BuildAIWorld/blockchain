@@ -25,7 +25,16 @@ try {
   assert(frame.plots.length >= 108 && frame.capabilities.travel && frame.capabilities.buy)
   assert.equal(frame.program, game.target.registry)
   assert.equal(game.target.genesis, status.genesisHash)
-  assert.equal(game.target.revision, 4)
+  assert.equal(game.target.revision, 5)
+  assert.equal(frame.protocol.terrain, 5)
+  const surface = await game.surface(frame.at, frame.plots[0].id)
+  assert.equal(surface.drift.length, 4)
+  assert.ok(surface.flow.kind >= 0 && surface.flow.kind <= 6)
+  const first = await game.evidence(frame.at, 1)
+  if (first.closed?.[4]) {
+    assert.ok(first.witness[2])
+    assert.equal(first.last[0], first.first[0] + 2)
+  }
   globalThis.location = { origin: 'http://127.0.0.1:4178' }
   assert.deepEqual(councilTarget(selection), game.target)
   const council = await createCouncilClient(selection)
@@ -56,7 +65,7 @@ try {
       assert.equal(prepareRuleSchedule(s, ttl, draft).hash, draft.hash)
       console.log('Rule schedule', { notice: draft.notice, earliest: draft.earliest, recommended: draft.recommended })
     }
-    assert.equal(game.target.abi, 31)
+    assert.equal(game.target.abi, 32)
     assert.equal(s.capabilities.management, true)
     assert.deepEqual(frame.limits, s.limits)
     assert.deepEqual(s.limits.hard, { survey: 20, entries: 64, players: 8, buy: 1024, steps: 4096 })

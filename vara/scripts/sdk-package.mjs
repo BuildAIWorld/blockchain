@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync, mkdtempSync } fro
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import { deployedCode } from '../dist/foundationHeaders.js'
-import reviewed from './foundation-contracts-v31.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 import manifest from '../package.json' with { type: 'json' }
 import './sdk-bindings.mjs'
 import { reviewedDeployment, source as release } from './sdk-pins.mjs'
@@ -113,7 +113,7 @@ writeFileSync(
   JSON.stringify(
     {
       name: manifest.name,
-      version: '4.4.0',
+      version: '5.0.0',
       deployment: release,
       description: 'Vara game, council and node clients for My AI World',
       type: 'module',

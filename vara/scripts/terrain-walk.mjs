@@ -157,7 +157,8 @@ async function walk(ctx) {
       : path.length === 1
         ? 'WorldExploration.Register'
         : 'WorldExploration.MoveAndRegister'
-    return send(a, 4, method, '(' + types.join(',') + ')', values, value)
+    await send(a, 4, method, '(' + types.join(',') + ')', values, value)
+    return value
   }
   const scout = team[4]
   const first = cell(2, 1)
@@ -190,7 +191,7 @@ async function walk(ctx) {
     )
     const jobs = plans.map((args) => order(...args, h, round))
     if (radius === 4) jobs.push(wait(5500).then(() => order(scout, center, [], h, round)))
-    await Promise.all(jobs)
+    const quotes = await Promise.all(jobs)
     for (let i = 0; i < 80; i++) {
       const [, next, , plots] = await status()
       if (next === round + 1) {
@@ -200,7 +201,7 @@ async function walk(ctx) {
       assert(next === round && i < 79)
       await wait(1200)
     }
-    for (const [a, , targets] of plans) {
+    for (const [i, [a, , targets]] of plans.entries()) {
       const row = await read(
         4,
         'Settlement.Receipt',
@@ -209,7 +210,7 @@ async function walk(ctx) {
       )
       assert.equal(row[1], 2)
       assert.deepEqual(new Set(row[3]), new Set(targets))
-      assert.deepEqual(row.slice(4, 6), [targets.length * fee, 0])
+      assert.deepEqual(row.slice(4, 6), [quotes[i], 0])
     }
     console.log('Confirmed', round, radius, expected)
   }
