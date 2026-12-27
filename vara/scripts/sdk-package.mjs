@@ -69,6 +69,10 @@ async function bundle(entry, source, direct) {
     legalComments: 'eof',
   })
   const code = result.outputFiles[0].text
+  for (const file of ['game-dev-v29.json', 'game-dev-v30.json']) {
+    const old = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8')).root
+    assert(!code.includes(old.address) && !code.includes(old.origin), 'Retired world in ' + entry)
+  }
   const inputs = Object.entries(Object.values(result.metafile.outputs)[0].inputs)
     .filter(([, v]) => v.bytesInOutput)
     .map(([name]) => name)
@@ -109,7 +113,7 @@ writeFileSync(
   JSON.stringify(
     {
       name: manifest.name,
-      version: '3.0.0',
+      version: '3.0.1',
       deployment: release,
       description: 'Vara game, council and node clients for My AI World',
       type: 'module',

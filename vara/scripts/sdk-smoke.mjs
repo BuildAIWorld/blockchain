@@ -23,7 +23,7 @@ try {
   assert(frame.plots.length >= 108 && frame.capabilities.travel && frame.capabilities.buy)
   assert.equal(frame.program, game.target.registry)
   assert.equal(game.target.genesis, status.genesisHash)
-  assert.equal(game.target.revision, 2)
+  assert.equal(game.target.revision, 3)
   globalThis.location = { origin: 'http://127.0.0.1:4178' }
   assert.deepEqual(councilTarget(selection), game.target)
   const council = await createCouncilClient(selection)
@@ -41,6 +41,18 @@ try {
     assert.deepEqual(await council.limitVersion(s.hash, version), frame.limits.current)
     assert.deepEqual(await game.limitVersion(s.hash, version), frame.limits.current)
     assert.deepEqual(permissions({ s, pin: council.deployment }, '').actions, [])
+    const founder = council.deployment.root.charter.founder
+    assert.equal(council.deployment.control.creator, founder)
+    assert.equal(s.finance.policy, true)
+    assert.equal(s.finance.groups.length, 1)
+    const [group] = s.finance.groups
+    assert.deepEqual(group.members, [founder])
+    assert.equal(group.threshold, 1)
+    assert.equal(group.delay, 30)
+    assert.equal(s.vault.finance, founder)
+    const rights = permissions({ s, pin: council.deployment }, founder)
+    assert(rights.solo && rights.tech && rights.lead && rights.actions.includes('pay'))
+    assert(!rights.actions.some((a) => ['voteStage', 'rotate', 'vetoGroup'].includes(a)))
     const leader = s.governance.offices.find((o) => o.role === 2)
     if (leader && !s.limits.next)
       assert(

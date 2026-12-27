@@ -13,7 +13,7 @@ node --import tsx --test test/*.test.ts test/*.test.mjs
 - Catalog and identity tests read v13 and v15 vectors from [abi.lock](../scripts/abi.lock). [ABI tests](abi.test.mjs) cover the digest, routes, five program manifests, incorrect lengths, same-length byte changes, and office headers. They check each Wilderness delegate against its public parameter order, including adjacent values of the same type.
 - [Treasury tests](project-control.test.mjs) reject mismatched solo signers, chains, code, missing creation proof and self-payment. They also check the creating signer, address, block, and extrinsic index against fixed DEV events. Rotation cases include incoming groups with announcements, incomplete multisigs, empty histories, and query failures. See [isolated native checks](../scripts/README.md#native-authorization-tests).
 - [Wallet adapter tests](passport.test.ts) simulate SubWallet, Polkadot.js and Talisman accounts, including duplicate aliases, unsupported addresses, network mismatches, reconnects and account removal.
-- [Registry tests](world-registry.test.ts) cover empty committees and address collisions.
+- [Council tests](council.test.ts) verify the delayed solo delegate and reject mismatched control records. [Registry tests](world-registry.test.ts) cover empty committees and address collisions.
 
 Run `npm run check:docs` separately. [Build verification](../README.md#build-and-interface-checks) checks the actual Wasm artifacts.
 

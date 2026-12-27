@@ -1,11 +1,13 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@3.0.0`.
+Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@3.0.1`.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
 - `@myaiworld/vara/council` exposes inspection, capabilities and verified diagnostics. Charter actions require a live session and the relevant authority.
 - `@myaiworld/vara/node` retains varaConfig, VaraReader and varaIdentity. validateDeployment checks evidence structure only. Do not use its result to select a world.
+
+Revision 3 binds the single-founder DEV world. The founder initially holds G1, technical review and finance. The two committee seats are vacant. Earlier deployments have separate residents and titles. Rebuild both direct clients together.
 
 ## Build a local direct client
 

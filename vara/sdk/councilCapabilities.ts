@@ -68,7 +68,8 @@ export function permissions({ s, pin }: { s: World; pin: CouncilPin }, address: 
   }
   if (f?.policy) {
     if (finance || f.announcements.length) {
-      actions.push('pay', 'rotate', 'vetoGroup')
+      actions.push('pay')
+      if ('groups' in pin && pin.groups?.length) actions.push('rotate', 'vetoGroup')
       if (f.groups.some((group) => group.proxy === 'CancelProxy')) actions.push('removeVeto')
     }
     if (finance && f.announcements.length) actions.push('withdraw')

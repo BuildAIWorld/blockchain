@@ -6,6 +6,10 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 [Vara](../README.md) · [Contributor instructions](../../AGENTS.md)
 
+## Single-founder DEV
+
+Address book revision 3 uses the same ABI 30 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
+
 ## Direct wallet addresses
 
 [connectWallet](wallet.ts) uses the selected provider in `window.injectedWeb3`. In transaction-only mode, it presents one Vara SS58 address (prefix 137) per valid AccountId32 from that provider. Restoring a tab and account updates accept other SS58 prefixes for the same key. [Transaction selection](transactions.ts) checks the owner and uses the original injected address for that account. Removing a key invalidates signing. Network-specific accounts still have to match the selected genesis. An address alone cannot identify a network or its balance.

@@ -68,11 +68,20 @@ export async function finance(view: View, pin: Pin): Promise<Finance> {
     reserved = BigInt(data.reserved)
   const locked = frozen > reserved ? frozen - reserved : 0n
   const rows = (proxy as unknown as [ProxyRow[]])[0]
+  // Only a vacant-committee charter with the original single delegate qualifies.
+  const solo =
+    pin.deployment === 23 ||
+    (pin.deployment === 30 &&
+      pin.abi === 30 &&
+      !pin.groups &&
+      pin.root.charter?.founder === creator &&
+      pin.root.charter.committee.length === 2 &&
+      pin.root.charter.committee.every((seat) => seat === emptyAddress))
   const groups = rows.map((row) => {
     const delegate = row.delegate.toHex()
     const members =
       pin.groups?.find((list) => multi(list) === delegate)?.map(account) ??
-      (delegate === creator && pin.deployment === 23 ? [creator] : [])
+      (delegate === creator && solo ? [creator] : [])
     return {
       delegate,
       members,

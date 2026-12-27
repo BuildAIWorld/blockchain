@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cryptoWaitReady } from '@polkadot/util-crypto'
-import { account, multi } from '../sdk/councilFinance.js'
+import { account, finance, multi } from '../sdk/councilFinance.js'
 import { parseValue, samePreview } from '../sdk/councilPlan.js'
 import { validatePin } from '../sdk/councilRead.js'
 import type { Preview, Pin } from '../sdk/councilTypes.js'
@@ -122,4 +122,37 @@ test('seven deployed game roles allow inspection but cannot connect a signer or 
   peers[10] = key(0)
   pin.codes[5] = key(1)
   assert.throws(open, /COUNCIL_BINDING/)
+})
+
+test('solo finance requires the live delayed delegate and a matching ABI 30 charter', async () => {
+  const { readFileSync } = await import('node:fs')
+  const pin: Pin = JSON.parse(
+    readFileSync(new URL('../scripts/game-dev-v30-solo.json', import.meta.url), 'utf8'),
+  )
+  const founder = pin.root.charter.founder
+  const row = { delegate: { toHex: () => founder }, proxyType: 'Any', delay: 30 }
+  const view = {
+    query: {
+      system: { account: async () => ({ toJSON: () => ({ data: { free: 0, frozen: 0, reserved: 0 } }) }) },
+      proxy: { proxies: async () => [[row]], announcements: async () => [[]] },
+      multisig: { multisigs: { entries: async () => [] } },
+    },
+  } as unknown as Parameters<typeof finance>[0]
+  const current = await finance(view, pin)
+  assert(current.policy)
+  assert.deepEqual(current.groups[0]?.members, [founder])
+  assert.equal(current.groups[0]?.threshold, 1)
+  for (const wrong of [
+    { ...pin, abi: 29 },
+    { ...pin, control: { ...pin.control, creator: key(4) } },
+    { ...pin, groups: [[key(4), key(5), key(6)]] },
+  ]) assert.equal((await finance(view, wrong)).policy, false)
+  row.delay = 0
+  assert.equal((await finance(view, pin)).policy, false)
+  row.delay = 30
+  row.delegate = { toHex: () => key(7) }
+  assert.equal((await finance(view, pin)).policy, false)
+  row.delegate = { toHex: () => founder }
+  pin.root.charter.committee[0] = key(5)
+  assert.equal((await finance(view, pin)).policy, false)
 })

@@ -1,4 +1,4 @@
-// Source digests independently reviewed against the GitHub vara-contracts-v30 Release.
+// Source digests independently reviewed against the GitHub vara-contracts-v30-solo Release.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -6,16 +6,16 @@ import { validateDeployment } from '../dist/publicDeployment.js'
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export const source = Object.freeze({
-  release: 'vara-contracts-v30',
-  commit: '4eb5d3d9f16dcf6cdbd149d2042af236d6554843',
-  revision: 2,
-  game: 'f918a89a0eb0f97a6e5bf7dfa1d4559836e5a82c9202070329e014f1bdf1a3ee',
+  release: 'vara-contracts-v30-solo',
+  commit: 'ba15ec93b0fe1c734f3215c04a901e90e46c0f1c',
+  revision: 3,
+  game: 'ece88688a0815195e9317cc4bf7341158cb53045f4d98672bbcaf21ea3184f70',
   manifest: '29e5afae81f4b01533d18056d8f838db9af64447b5db8c61f34a3f8c8f1faec4',
-  evidence: '40c3d5c35591c762d573035e508f3eba0cf9b80b589fe24b891a1ae7853b9b2f',
+  evidence: '985f416f1e7f6fc7ed0739e1f1963915a1f72a25d89bddb7e1a28ec58e8e51fd',
 })
 
 export function reviewedDeployment() {
-  const bytes = readFileSync(new URL('./game-dev-v30.json', import.meta.url))
+  const bytes = readFileSync(new URL('./game-dev-v30-solo.json', import.meta.url))
   assert.equal(sha(bytes), source.game, 'Unreviewed DEV record')
   assert.equal(
     sha(readFileSync(new URL('./foundation-contracts.json', import.meta.url))),
@@ -23,7 +23,10 @@ export function reviewedDeployment() {
   )
   const { pin } = validateDeployment(JSON.parse(bytes), 'game')
   assert.equal(pin.codes.length, 11)
-  assert(pin.root.charter && pin.control && pin.groups?.length === 4)
+  assert(pin.root.charter && pin.control && !pin.groups)
+  assert.equal(pin.control.creator, pin.root.charter.founder)
+  assert.notEqual(pin.control.creator, pin.root.project)
+  assert.deepEqual(pin.root.charter.committee, Array(2).fill('0x' + '00'.repeat(32)))
   // Never copy unknown fields from deployment input into an npm artifact.
   const { network, block, abi, deployment, codes, birth } = pin
   const { address, code, origin, project } = pin.root
@@ -51,7 +54,6 @@ export function reviewedDeployment() {
     },
     manifest: pin.manifest,
     workshopCode: pin.workshopCode,
-    groups: pin.groups,
     codes,
     birth,
   }
@@ -68,6 +70,9 @@ if (import.meta.main) {
   const pin = reviewedDeployment()
   assert.equal(row.verified, true)
   assert.deepEqual(row.pin, pin)
+  assert.equal(ref.signer, pin.root.charter.founder)
+  assert.deepEqual(ref.control, pin.control)
+  assert.deepEqual(ref.officers.map((row) => row[0]), [ref.signer, ref.signer])
   assert.equal(pin.network, ref.network)
   assert.equal(pin.block, ref.first)
   assert.equal(pin.root.origin, ref.world)
