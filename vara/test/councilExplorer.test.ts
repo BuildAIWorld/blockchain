@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { TypeRegistry } from '@polkadot/types'
 import { u8aToHex } from '@polkadot/util'
+import { signatures } from '../sdk/councilExplorerAbi.js'
 import { explorer } from '../sdk/councilExplorer.js'
 import { deployedCode } from '../sdk/foundationHeaders.js'
 import { VARA_LOCAL } from '../sdk/config.js'
 import type { Foundation } from '../sdk/foundation.js'
-import { rustInventory } from './councilExplorerAbi.js'
+import { renderAbi, rustInventory } from './councilExplorerAbi.js'
 
 const registry = new TypeRegistry()
 const hash = '0x' + 'ab'.repeat(32)
@@ -46,6 +47,7 @@ test('ABI 37 matches current Rust exports and omits retired queries', () => {
   const lock = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v37.json', import.meta.url), 'utf8'))
   for (const program of lock) for (const method of Object.keys(program.headers)) {
     assert.ok(current.has(method), method)
+    assert.deepEqual(signatures[method as keyof typeof signatures], current.get(method), method)
   }
   assert.deepEqual(current.get('WorldAtlas.Origin'), ['', '(u16,u16,u32,H256,u32)'])
   assert.deepEqual(current.get('GeographyView.Territory'), ['', '(u32,u64,u64,u64,Vec<u64>)'])
@@ -55,6 +57,7 @@ test('ABI 37 matches current Rust exports and omits retired queries', () => {
   ])
   for (const key of ['WorldSurface.Habitat','WorldSurface.Watershed','WorldSurface.SurfaceAt','Rounds.Evidence'])
     assert.equal(current.has(key),false)
+  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi(current))
 })
 
 test('catalog matches every deployed header and only public immutable methods reach snapshots', async () => {

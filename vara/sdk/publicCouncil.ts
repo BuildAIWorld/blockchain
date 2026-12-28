@@ -1,6 +1,8 @@
 import { open } from './foundationCouncil.js'
 import { selectedNetwork } from './selectedNetwork.js'
 import type { NetworkSelection } from './networks.js'
+import { plotGrid } from './plotGrid.js'
+export { plotGrid }
 export { address } from './address.js'
 export type { NetworkSelection } from './networks.js'
 
@@ -13,7 +15,7 @@ export async function createCouncilClient(selection: NetworkSelection) {
   const { pin, target } = selectedNetwork(selection, 'council')
   const client = await open(pin)
   // open() keeps its own copy. Display and permission hints cannot change the binding.
-  return { ...client, target, deployment: pin }
+  return { ...client, plotGrid, target, deployment: pin }
 }
 
 export {
@@ -29,5 +31,6 @@ export {
 } from './councilCapabilities.js'
 export { nested } from './councilColumns.js'
 export { prepareRuleSchedule } from './councilManagement.js'
+export type CouncilClient = Awaited<ReturnType<typeof createCouncilClient>>
 export type * from './councilTypes.js'
 export type * from './councilExplorerTypes.js'

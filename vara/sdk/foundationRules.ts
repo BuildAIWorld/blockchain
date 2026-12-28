@@ -137,7 +137,7 @@ export async function rulesAt(s: Snapshot) {
     surveyLimit !== capacity.round.values.survey ||
     limits[2] !== capacity.round.values.entries ||
     players !== capacity.round.values.players ||
-    terrain !== 4 ||
+    terrain !== 6 ||
     tariff !== 1 ||
     mode !== 1 ||
     steps !== capacity.current.values.steps ||

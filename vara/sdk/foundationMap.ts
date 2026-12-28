@@ -10,9 +10,9 @@ import { amount } from './registry.js'
 import { worldPoint } from './worldGrid.js'
 import { objectKey, worldKey } from './protocol.js'
 import { VARA_LOCAL } from './config.js'
+import { mapAbi, tileReader, territoryAt, type Cell, type Viewport } from './foundationTiles.js'
 
 type Offer = [number, string, string, number, number]
-type Cell = [number, number, boolean, number, number, number, [number, number], number]
 type Holding = [number, number, number, number, boolean]
 type Status = [number, number, number, number, string, number[], [number, number[], string] | null]
 export type OrderKey = { role: 3 | 4 | 5; nonce: bigint }
@@ -84,6 +84,10 @@ export async function mapPage(s: Snapshot, start: number) {
   )
     throw Error('WORLD_PAGE')
   if (!rows.length) return []
+  return withTitles(s, rows)
+}
+
+async function withTitles(s: Snapshot, rows: Cell[]) {
   const holdings = (await s.read(
     5,
     'Estate.Page',
@@ -154,7 +158,8 @@ function offer([serial, from, to, ticket, expires]: Offer) {
 }
 export function mapReader(client: Foundation) {
   let cached: { version: string; plots: Awaited<ReturnType<typeof plotsAt>> } | undefined
-  return async function readMap(s: Snapshot, recent?: OrderKey) {
+  const load = tileReader()
+  return async function readMap(s: Snapshot, recent?: OrderKey, view?: Viewport | 'all') {
     if (client.world !== s.world) throw Error('WORLD_BINDING')
     const holder = s.owner.slice(2)
     const token = s.owner === zero ? 0 : Number(await s.read(3, 'Residents.TokenOf', 'u64', holder))
@@ -171,9 +176,7 @@ export function mapReader(client: Foundation) {
       latest,
       counts,
     ] = await Promise.all([
-      s.read(4, 'GeographyView.Territory', '(u32,u64,u32,u64,u64,Vec<u64>)') as Promise<
-        [number, number, number, number, number, number[]]
-      >,
+      territoryAt(s),
       s.read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])') as Promise<
         [number, number, number, [number, number]]
       >,
@@ -194,13 +197,13 @@ export function mapReader(client: Foundation) {
       >,
     ])
     const cap = 39765626880
-    const [side, active, seed, count, habitable, centers] = territory
-    const [delivered, sales, prepared] = totals
+    const { side, active, count, habitable, centers } = territory
+    const [delivered, sales] = totals
     const { origins: originPopulation, nextRuleBlock, rules, handovers, surveyLimit } = schedule
     const [revision, minted, current, inbox, ttl] = handovers
     const { window } = rules
     const [block, round, deadline, revealed, , pending, last] = status
-    const [harvests, wood, ore] = counts
+    const [, wood, ore] = counts
     if (count !== delivered || revealed !== count) throw Error('WORLD_STOCK_PENDING')
     if (
       centers.length !== 12 ||
@@ -222,8 +225,8 @@ export function mapReader(client: Foundation) {
       metres: 16,
       initialSide: 256,
       cap,
-      grid: 1,
-      terrain: 5,
+      grid: 2,
+      terrain: 6,
       wood: cap * 16,
       ore: cap * 8,
       catalog: 2,
@@ -253,14 +256,33 @@ export function mapReader(client: Foundation) {
         controllerVersion: BigInt(r.controller[1]),
       }
     }
-    const key = [count, sales, prepared, harvests, revision].join('/')
-    if (cached?.version !== key) cached = { version: key, plots: await plotsAt(s, count) }
+    let plots: Awaited<ReturnType<typeof plotsAt>>
+    let viewport
+    if (view !== 'all') {
+      const center = worldPoint(Number(record?.position[0] ?? centers[0]))
+      const frame = await load(s, block, count, cap, view ?? { ...center, radius: 32 })
+      viewport = frame.viewport
+      plots = []
+      for (let i = 0; i < frame.tiles.length; i += 64) {
+        const batch = frame.tiles.slice(i, i + 64)
+        plots.push(
+          ...(await withTitles(
+            s,
+            batch.map(([cell]) => cell),
+          )),
+        )
+      }
+    } else {
+      const key = s.at
+      if (cached?.version !== key) cached = { version: key, plots: await plotsAt(s, count) }
+      plots = cached.plots
+    }
     const prices = (value: bigint | undefined, n: number) =>
       value === undefined ? [] : Array.from({ length: n + 1 }, (_, i) => amount(BigInt(i) * value))
     return {
       at: s.at,
       program: client.registry,
-      deployment: 32,
+      deployment: mapAbi,
       capabilities: {
         ...rules.capabilities,
         climate: true,
@@ -269,7 +291,7 @@ export function mapReader(client: Foundation) {
         purchaseReceipt: true,
         reason: rules.capabilities.governance ? undefined : 'WORLD_RULES',
       },
-      worldVersion: 4,
+      worldVersion: protocol.terrain,
       schema: protocol.schema,
       protocol,
       block,
@@ -304,9 +326,10 @@ export function mapReader(client: Foundation) {
       centers,
       side,
       active,
-      seed,
+      revealed: count,
+      viewport,
       cap,
-      plots: cached.plots,
+      plots,
       wood,
       ore,
       developer: client.project,
@@ -324,6 +347,8 @@ export function mapReader(client: Foundation) {
       handoverFee: amount(outgoing?.escrow ?? rules.transfer),
       handoverShare: outgoing ? outgoing.share : burnAmount(rules.transfer, rules.transferBurnBps),
     } satisfies GenesisSnapshot & {
+      viewport: typeof viewport
+      revealed: number
       limits: LimitStatus
       surveyAvailable: number
       capabilities: Record<string, boolean | string | undefined>

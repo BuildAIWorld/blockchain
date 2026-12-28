@@ -1,3 +1,4 @@
+import { mapAbi } from './foundationTiles.js'
 import { blake2AsHex, createKeyMulti } from '@polkadot/util-crypto'
 import { address } from './address.js'
 import { stringToU8a, u8aToHex } from '@polkadot/util'
@@ -71,8 +72,8 @@ export async function finance(view: View, pin: Pin): Promise<Finance> {
   // Only a vacant-committee charter with the original single delegate qualifies.
   const solo =
     pin.deployment === 23 ||
-    (pin.deployment === 32 &&
-      pin.abi === 32 &&
+    (pin.deployment === mapAbi &&
+      pin.abi === mapAbi &&
       !pin.groups &&
       pin.root.charter?.founder === creator &&
       pin.root.charter.committee.length === 2 &&

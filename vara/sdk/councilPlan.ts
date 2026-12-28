@@ -1,3 +1,4 @@
+import { mapAbi } from './foundationTiles.js'
 import type { SubmittableExtrinsic } from '@polkadot/api/types'
 import { sortAddresses } from '@polkadot/util-crypto'
 import type { Registry } from './registry.js'
@@ -315,7 +316,7 @@ export async function buildPlan(
   intent: Intent,
   contractPlan: typeof gearPlan,
 ) {
-  if (pin.abi === 32) requireThat(s.governance && pin.deployment === 32, 'GOVERNANCE')
+  if (pin.abi === mapAbi) requireThat(s.governance && pin.deployment === mapAbi, 'GOVERNANCE')
   const native = ['pay', 'rotate', 'vetoGroup', 'removeVeto', 'reject', 'withdraw'].includes(
     intent.action,
   )

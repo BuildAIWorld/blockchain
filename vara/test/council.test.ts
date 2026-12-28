@@ -91,8 +91,8 @@ test('seven deployed game roles allow inspection but cannot connect a signer or 
   const codes = deployedCode.slice(0, 7).map((row) => row.codeId)
   const pin = {
     network: VARA_LOCAL,
-    deployment: 32,
-    abi: 32,
+    deployment: 37,
+    abi: 37,
     birth: peers[3],
     codes,
     root: { origin: key(8), address: peers[0], code: codes[0], project: key(9) },
@@ -125,11 +125,12 @@ test('seven deployed game roles allow inspection but cannot connect a signer or 
   assert.throws(open, /COUNCIL_BINDING/)
 })
 
-test('solo finance requires the live delayed delegate and a matching ABI 32 charter', async () => {
+test('solo finance requires the live delayed delegate and a matching ABI 37 charter', async () => {
   const { readFileSync } = await import('node:fs')
   const pin: Pin = JSON.parse(
     readFileSync(new URL('../scripts/game-dev-v32-solo.json', import.meta.url), 'utf8'),
   )
+  Object.assign(pin,{ deployment: 37, abi: 37 })
   const founder = pin.root.charter.founder
   const row = { delegate: { toHex: () => founder }, proxyType: 'Any', delay: 30 }
   const view = {

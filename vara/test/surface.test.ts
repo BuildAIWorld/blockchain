@@ -24,7 +24,7 @@ test('grid and surface access pin scope and reject older worlds before RPC', asy
   for (const read of [surfaceAt, locate]) {
     await assert.rejects(read({ deployment: 18 } as Registry, 'at', 0), /UNSUPPORTED_DEPLOYMENT/)
     await assert.rejects(
-      read({ deployment: 19, root: {} } as Registry, 'at', 65536 + 2 ** 39 + 2 ** 19),
+      read({ deployment: 19, root: {} } as Registry, 'at', 2 ** 40),
       /NON_CANONICAL/,
     )
   }

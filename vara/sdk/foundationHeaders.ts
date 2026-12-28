@@ -25,8 +25,8 @@ export const deployedCode = [
   },
   {
     "pkg": "environment",
-    "codeId": "0x4bb422c35b07857115dabbe1e505d11691abbcc342655564ec6462bb16c79c96",
-    "bytes": 86067,
+    "codeId": "0x6fa60485a7a37210a66ce8f37193d5490d38102180fb8171417ed45083d74740",
+    "bytes": 85858,
     "services": [
       "Program",
       "Registration",
@@ -68,8 +68,8 @@ export const deployedCode = [
   },
   {
     "pkg": "resident",
-    "codeId": "0xb5f1a673a060987226263064c8adfd30bea9cfe75cba0961bdd684a5671bc6be",
-    "bytes": 221683,
+    "codeId": "0x7c9a53a1d26c9b7e75830be84924be255a1b77b34281a79c1803613bbc093e84",
+    "bytes": 224656,
     "services": [
       "Program",
       "Registration",
@@ -77,7 +77,8 @@ export const deployedCode = [
       "ResidentIdentity",
       "Birth",
       "Settlement",
-      "Access"
+      "Access",
+      "ActivityLog"
     ],
     "headers": {
       "Program.New": "0x474d0110000000000000000000000000",
@@ -123,18 +124,20 @@ export const deployedCode = [
       "Settlement.ScheduleRules": "0x474d01105007349254bf2f0107000000",
       "Access.Authorize": "0x474d0110b90bf91ba434a1d300000000",
       "Access.Release": "0x474d0110b90bf91ba434a1d301000000",
-      "Access.Witness": "0x474d0110b90bf91ba434a1d302000000"
+      "Access.Witness": "0x474d0110b90bf91ba434a1d302000000",
+      "ActivityLog.Count": "0x474d0110ee86c27fb2261aed00000000",
+      "ActivityLog.Page": "0x474d0110ee86c27fb2261aed01000000"
     }
   },
   {
     "pkg": "world",
-    "codeId": "0x243ccbae36112ec15efed3cc6d3b81caaf0f955a0db81233a9763495fa99aea7",
-    "bytes": 268607,
+    "codeId": "0x4f13a79fa7a5ac77723cc2b44f32ee56440b181e42f129b49b4fca117164cd00",
+    "bytes": 273685,
     "services": [
       "Program",
       "Registration",
       "WorldGrid",
-      "WorldSurface",
+      "WorldTiles",
       "WorldAtlas",
       "GeographyView",
       "Placement",
@@ -144,7 +147,8 @@ export const deployedCode = [
       "Rounds",
       "Settlement",
       "Recovery",
-      "Distribution"
+      "Distribution",
+      "WorldActivity"
     ],
     "headers": {
       "Program.New": "0x474d0110000000000000000000000000",
@@ -153,15 +157,13 @@ export const deployedCode = [
       "Registration.Grant": "0x474d01104f9b373dd51692a002000000",
       "WorldGrid.GridManifest": "0x474d0110bf6538c13994cdba00000000",
       "WorldGrid.Locate": "0x474d0110bf6538c13994cdba01000000",
-      "WorldSurface.Habitat": "0x474d01106f330a5d2a86057600000000",
-      "WorldSurface.SurfaceAt": "0x474d01106f330a5d2a86057601000000",
-      "WorldSurface.Watershed": "0x474d01106f330a5d2a86057602000000",
-      "WorldAtlas.Chunk": "0x474d0110613250c6f486a4c800000000",
-      "WorldAtlas.ClosedRound": "0x474d0110613250c6f486a4c801000000",
-      "WorldAtlas.Origin": "0x474d0110613250c6f486a4c802000000",
-      "GeographyView.Page": "0x474d0110dff66a8b777a86bc00000000",
-      "GeographyView.Territory": "0x474d0110dff66a8b777a86bc01000000",
-      "GeographyView.Unallocated": "0x474d0110dff66a8b777a86bc02000000",
+      "WorldTiles.Cells": "0x474d0110a5206ee9a257887000000000",
+      "WorldAtlas.Chunk": "0x474d0110903a72bbc18b392000000000",
+      "WorldAtlas.ClosedRound": "0x474d0110903a72bbc18b392001000000",
+      "WorldAtlas.Origin": "0x474d0110903a72bbc18b392002000000",
+      "GeographyView.Page": "0x474d0110da96a14cc90802d000000000",
+      "GeographyView.Territory": "0x474d0110da96a14cc90802d001000000",
+      "GeographyView.Unallocated": "0x474d0110da96a14cc90802d002000000",
       "Placement.Decide": "0x474d0110bc23f348248da18100000000",
       "Placement.Prepare": "0x474d0110bc23f348248da18101000000",
       "Placement.Status": "0x474d0110bc23f348248da18102000000",
@@ -182,16 +184,15 @@ export const deployedCode = [
       "WorldExploration.UpdateLimits": "0x474d0110f8b51f705c55448004000000",
       "WorldExploration.Usage": "0x474d0110f8b51f705c55448005000000",
       "WorldExploration.Version": "0x474d0110f8b51f705c55448006000000",
-      "Rounds.Activity": "0x474d0110089f23e9f386c3cb00000000",
-      "Rounds.Evidence": "0x474d0110089f23e9f386c3cb01000000",
-      "Rounds.Expire": "0x474d0110089f23e9f386c3cb02000000",
-      "Rounds.Inputs": "0x474d0110089f23e9f386c3cb03000000",
-      "Rounds.RoundTerms": "0x474d0110089f23e9f386c3cb04000000",
-      "Rounds.Sample": "0x474d0110089f23e9f386c3cb05000000",
-      "Rounds.Settle": "0x474d0110089f23e9f386c3cb06000000",
-      "Rounds.Status": "0x474d0110089f23e9f386c3cb07000000",
-      "Rounds.Submit": "0x474d0110089f23e9f386c3cb08000000",
-      "Rounds.Witness": "0x474d0110089f23e9f386c3cb09000000",
+      "Rounds.Activity": "0x474d01107771021edb47667800000000",
+      "Rounds.Expire": "0x474d01107771021edb47667801000000",
+      "Rounds.Inputs": "0x474d01107771021edb47667802000000",
+      "Rounds.RoundTerms": "0x474d01107771021edb47667803000000",
+      "Rounds.Sample": "0x474d01107771021edb47667804000000",
+      "Rounds.Settle": "0x474d01107771021edb47667805000000",
+      "Rounds.Status": "0x474d01107771021edb47667806000000",
+      "Rounds.Submit": "0x474d01107771021edb47667807000000",
+      "Rounds.Witness": "0x474d01107771021edb47667808000000",
       "Settlement.Money": "0x474d01105007349254bf2f0100000000",
       "Settlement.Order": "0x474d01105007349254bf2f0101000000",
       "Settlement.OrderTerms": "0x474d01105007349254bf2f0102000000",
@@ -202,13 +203,16 @@ export const deployedCode = [
       "Settlement.ScheduleRules": "0x474d01105007349254bf2f0107000000",
       "Recovery.Close": "0x474d0110f3ab02b061c54ce600000000",
       "Recovery.Outstanding": "0x474d0110f3ab02b061c54ce601000000",
-      "Distribution.Deliver": "0x474d0110578c2f0c172f108800000000"
+      "Distribution.Deliver": "0x474d0110578c2f0c172f108800000000",
+      "WorldActivity.Entries": "0x474d0110885408dd81d3178400000000",
+      "WorldActivity.Record": "0x474d0110885408dd81d3178401000000",
+      "WorldActivity.Summary": "0x474d0110885408dd81d3178402000000"
     }
   },
   {
     "pkg": "land",
-    "codeId": "0x4213611958fe2f876e5033ec5d6e37255ea315acf514154dd12b90192e0e1a51",
-    "bytes": 188956,
+    "codeId": "0x3bb8fc6b38a6922ccae792c8b644e3034ac75abd730b6bef12ed6a396708b4f6",
+    "bytes": 197406,
     "services": [
       "Program",
       "Registration",
@@ -217,7 +221,8 @@ export const deployedCode = [
       "Operations",
       "Settlement",
       "Recovery",
-      "Trade"
+      "Trade",
+      "ActivityLog"
     ],
     "headers": {
       "Program.New": "0x474d0110000000000000000000000000",
@@ -253,7 +258,9 @@ export const deployedCode = [
       "Trade.Release": "0x474d01100a992c2f43b25e6c03000000",
       "Trade.Reserve": "0x474d01100a992c2f43b25e6c04000000",
       "Trade.Settle": "0x474d01100a992c2f43b25e6c05000000",
-      "Trade.TradeOrder": "0x474d01100a992c2f43b25e6c06000000"
+      "Trade.TradeOrder": "0x474d01100a992c2f43b25e6c06000000",
+      "ActivityLog.Count": "0x474d0110ee86c27fb2261aed00000000",
+      "ActivityLog.Page": "0x474d0110ee86c27fb2261aed01000000"
     }
   },
   {

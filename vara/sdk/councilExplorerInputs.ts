@@ -16,6 +16,7 @@ export function inputs(signature: string): ExplorerField[] {
     .replace('subject: ResidentRef', 'subject: u64')
     .replace('route: (u16, Vec<u8>)', 'route: route')
     .replace('ids: Vec<Id>', 'ids: plots')
+    .replace('offsets: Vec<u16>', 'offsets: offsets')
     .replace('id: Id', 'plot: u64')
     .replace(
       'observation: ([i32; 4], i32, i32, u8, bool)',
@@ -25,7 +26,7 @@ export function inputs(signature: string): ExplorerField[] {
   return flat.split(', ').map((part) => {
     const [name, type] = part.split(': ')
     valid(
-      name && type && /^(?:u8|u32|i32|u64|u128|H256|Option<u32>|bool|plots|route)$/.test(type),
+      name && type && /^(?:u8|u32|i32|u64|u128|H256|Option<u32>|bool|plots|offsets|route)$/.test(type),
       part,
     )
     const input =
@@ -33,6 +34,7 @@ export function inputs(signature: string): ExplorerField[] {
         ? 'boolean'
         : type === 'H256'
           ? 'account'
+          : type === 'offsets' ? 'plots'
           : type === 'plots' || type === 'route'
             ? type
             : name === 'role'
@@ -44,7 +46,7 @@ export function inputs(signature: string): ExplorerField[] {
       input,
       optional: type === 'Option<u32>',
       initial: ['before', 'after', 'start'].includes(name) ? '0' : '',
-      maxLength: type === 'plots' ? 4096 : type === 'route' ? 4096 : type === 'H256' ? 66 : 40,
+      maxLength: type === 'offsets' ? 319 : type === 'plots' ? 4096 : type === 'route' ? 4096 : type === 'H256' ? 66 : 40,
       numeric: type.startsWith('u') || type === 'Option<u32>',
     } satisfies ExplorerField
   })
@@ -108,6 +110,12 @@ export function argumentsFor(
       if (type === 'bool') {
         valid(text === 'true' || text === 'false', name)
         return client.encode(type, text === 'true')
+      }
+      if (type === 'offsets') {
+        valid(text.length <= 319, name)
+        const offsets = text.split(',').map(n => Number(integer(n.trim(), name, 0n, 4095n)))
+        valid(offsets.length <= 64 && offsets.every((n, i) => !i || n > offsets[i - 1]!), name)
+        return client.encode('Vec<u16>', offsets)
       }
       if (type === 'plots') {
         valid(text.length <= 4096, name)

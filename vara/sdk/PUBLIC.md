@@ -1,13 +1,13 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Install with `npm install --save-exact @myaiworld/vara@5.0.0`.
+Use Node 24 and ESM. Version 6.0.0 uses Protocol 0.3.0, Grid 2 and terrain 6. The dedicated DEV condition selects the ABI 37 solo deployment at address book revision 6. Ordinary imports contain no active deployment.
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
 - `@myaiworld/vara/game` exposes the player client, wallet, quotes and receipts.
 - `@myaiworld/vara/council` exposes inspection, capabilities and verified diagnostics. Charter actions require a selected wallet account and the relevant authority.
 - `@myaiworld/vara/node` retains varaConfig, VaraReader and varaIdentity. validateDeployment checks evidence structure only. Do not use its result to select a world.
 
-Revision 4 binds the single-founder DEV world. The founder initially holds G1, technical review and finance. The two committee seats are vacant. Earlier deployments have separate residents and titles. Rebuild both direct clients together.
+The existing public release remains bound to a different world. Rebuild both direct clients together after binding.
 
 ## Council rule history
 
@@ -61,7 +61,7 @@ Use `address.isValid(value)` for format checks. Invalid inputs make equality fal
 
 ## Build a local direct client
 
-Only a dedicated local direct build should add `directCondition(environment)` from `/networks` to its bundler's default client conditions. Use `dev` for the current world. In Node use `node --conditions=myaiworld-vara-dev` for read-only game preflight. Ordinary web builds and public previews must omit the condition. The package binds both direct entries to the same reviewed eleven-program ABI 32 deployment on the loopback DEV node. Browser origins are restricted to HTTP on 127.0.0.1, ports 4177 or 5173 for the game, 4178 or 5178 for Council. Test and main have network metadata only.
+Only a dedicated local direct build should add `directCondition(environment)` from `/networks` to its bundler's default client conditions. Use `dev` for the current world. In Node use `node --conditions=myaiworld-vara-dev` for read-only game preflight. Ordinary web builds and public previews must omit the condition. Without the DEV condition both entries reject connections with WORLD_UNCONFIGURED. Browser origins are restricted to HTTP on 127.0.0.1, ports 4177 or 5173 for the game, 4178 or 5178 for Council. Test and main have network metadata only.
 
 ```ts
 import { createGameClient } from '@myaiworld/vara/game'
@@ -88,11 +88,11 @@ Remove application deployment files, digest checks, global injections and rehear
 
 The package manifest records the contract release, revision and input hashes. Verify the npm integrity and lock an exact version before rebuilding. ABI 29 and older worlds require their corresponding original clients.
 
-Read the active order and travel bounds from the snapshot. A round can still use its opening limits. ABI 32 returns the entire purchase priority bitmap, low bit first for each group of eight targets. Earlier worlds and saved transaction previews require their original SDK.
+Read the active order and travel bounds from the snapshot. A round can still use its opening limits. ABI 37 returns the entire purchase priority bitmap, low bit first for each group of eight targets. Earlier worlds and saved transaction previews require their original SDK.
 
 ## Terrain and round evidence
 
-In ABI 32, use `client.surface(frame.at, plotId)` for a revealed plot.
+In ABI 37, use `client.surface(frame.at, plotId)` for a revealed plot.
 The surface includes `drift` and `flow` with a kind, optional centre
 `levelDm` and optional outlet (side and levelDm). Sides run west, east,
 north, south. A null centre on a wet cell denotes a local inlet pool.
@@ -100,4 +100,10 @@ north, south. A null centre on a wet cell denotes a local inlet pool.
 samples and a nullable witness tuple of block timestamp (ms), quicknet
 pulse and nullable signature. Only a finalized closed draw establishes
 success. The SDK checks timing and shape. The on-chain verifier checks
-the signature. A missed pulse is never replaced by a later one.
+the signature. The extra activity summary and ordered entries are separate from the journey list. Read the draw from closed[4] and terrain seed from summary[8]. A missed pulse is never replaced by a later one.
+
+## Plot addresses and map coverage
+
+The game and Council clients expose `plotGrid`. Use `plotGrid.plotCode(x, z)` for display and `plotGrid.plotPoint(code)` for local navigation. For a shared address use `plotGrid.plotAddress({ genesis, root }, x, z)` and check it with `plotGrid.resolvePlotAddress(expectedWorld, address)`. The root is the verified registry program address. An eight-character code alone carries no world or ownership information.
+
+In the ABI 37 reader, `client.snapshot({ x, z, radius })` selects an inclusive square. Radius is an integer from 0 to 128. Without a view the initial center is the resident or first origin, with radius 32. A snapshot with `viewport` has partial coverage. Use `revealed` for the world total. Outside minX…maxX and minZ…maxZ the plot status is unknown. A transfer quote explicitly loads all titles for the bundle. No application option can replace the compiled binding.

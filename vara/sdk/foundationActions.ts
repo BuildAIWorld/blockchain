@@ -1,3 +1,4 @@
+import { tileAt } from './foundationTiles.js'
 import { validPriority } from './foundationLimits.js'
 // A quote is bound to one verified foundation and one finalized snapshot.
 // The caller supplies a complete path. The adapter never searches for one.
@@ -102,12 +103,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
           /[\p{L}\p{N}]/u.test(a.name) &&
           !/[\p{Cc}\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u.test(a.name),
       )
-      const surface = (await s.read(
-        4,
-        'WorldSurface.SurfaceAt',
-        'Option<([i32;4],i32,u16,u8,bool,i8,i16,i16)>',
-        encode('u64', a.tile),
-      )) as unknown[] | null
+      const surface = (await tileAt(s, a.tile))?.[1]
       check(surface && (surface[5] === 1 || surface[5] === 2))
       const edition = (await s.read(
         2,

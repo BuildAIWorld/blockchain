@@ -14,6 +14,7 @@ import {
 import { connectReader } from './transactions.js'
 import { checkout } from './foundationPay.js'
 import { frames, publicViews } from './foundationViews.js'
+import type { Viewport } from './foundationTiles.js'
 import { mapReader, paymentAt, protectionAt } from './foundationMap.js'
 import { orderAt } from './foundationReceipt.js'
 import { residentAt } from './foundationRead.js'
@@ -102,7 +103,11 @@ export function gameClient(
   const read = mapReader(client)
   const { get, next } = frames(client)
   const { payment, estimate, recent } = checkout(client, connection, player, signers)
-  const snapshot = async () => read(await next(), recent())
+  let currentView: Viewport | undefined
+  const snapshot = async (view = currentView) => {
+    currentView = view
+    return read(await next(), recent(), view)
+  }
   const views = publicViews(client, get)
   async function receipt(n: string, at?: string) {
     const snap = at ? get(at) : await next()
@@ -290,7 +295,7 @@ export function gameClient(
     })
   }
   async function quoteHandover(req: Handover, displayedVersion?: number) {
-    const now = await snapshot()
+    const now = await read(await next(), recent(), 'all')
     if (req.action === 'offer' || displayedVersion !== undefined)
       requireCurrent(displayedVersion === now.protocol.rules.version)
     const { serial, action } = req,
@@ -528,5 +533,9 @@ export function gameClient(
         n,
         recent()?.nonce === BigInt(n) ? recent()?.role : undefined,
       ),
-  } satisfies Partial<GenesisClient> & { resumePurchase: unknown; limitVersion: unknown }
+  } satisfies Partial<Omit<GenesisClient, 'snapshot'>> & {
+    snapshot: (view?: Viewport) => Promise<GenesisSnapshot>
+    resumePurchase: unknown
+    limitVersion: unknown
+  }
 }

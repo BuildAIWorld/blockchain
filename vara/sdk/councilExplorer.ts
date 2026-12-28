@@ -45,6 +45,7 @@ const deployment = new Set<Method>([
   'Registration.Attest',
 ])
 const callbacks: Partial<Record<Method, string>> = {
+  'WorldActivity.Record': 'Resident / Land',
   'WorldCatalog.Publish': 'WorldRegistry (namespace 10)',
   'Directory.Attest': 'Registration',
   'Registration.Grant': 'Directory',

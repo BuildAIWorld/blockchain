@@ -92,7 +92,7 @@ test('hidden and undelivered plots cannot fabricate local conditions, and slots 
     encode: () => '',
     peers: fixture(7)[2],
     read: async (role: number, key: string) => {
-      if (key === 'WorldSurface.SurfaceAt') return surface
+      if (key === 'WorldTiles.Cells') return surface ? [[[1], surface]] : null
       if (key === 'Estate.Page') return [page]
       if (key === 'WorldSky.SkyAt') return [18]
       if (key === 'WorldClimate.RegionalWeather') return [18, 2]
@@ -134,8 +134,8 @@ test('weather reuses only a validated Land page on its own finalized frame', asy
             return [18, 2]
           case 'WorldClimate.ProjectCover':
             return [18, 2]
-          case 'WorldSurface.SurfaceAt':
-            return [[0, 0, 0, 0], 0, 0, 0, false]
+          case 'WorldTiles.Cells':
+            return [[[JSON.parse(args)[2][0]], [[0, 0, 0, 0], 0, 0, 0, false]]]
           default:
             throw Error(key)
         }
@@ -205,7 +205,7 @@ function ruleRows(): Record<string, unknown> {
     'WorldExploration.Usage': [[20,64,8,1024,4096],[1,0,0,zero,[20,64,8,12,256]],null,[1,0,0,zero,[20,64,8,12,256]],0,0],
     'WorldMobility.TravelManifest': codec
       .createType('(u16,u16,u8,u16,u128,[u8;9])', [
-        4,
+        6,
         1,
         1,
         256,
@@ -219,7 +219,7 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
-    'GeographyView.Territory': [256, 39765626880, 0, 1, 1, Array(12).fill(1)],
+    'GeographyView.Territory': [256, 39765626880, 1, 1, Array(12).fill(1)],
     'GeographyView.Page': [[1, 0, true, 1, 0, 0, [2, 3], 15]],
     'Estate.Page': [[0, 0, 2, 3, false]],
     'Estate.Totals': [1, 1, 0, [2, 3]],
@@ -237,7 +237,7 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
     read: async (_: number, k: string) => rows[k],
   } as unknown as Snapshot
   const read = mapReader({ world, registry: peers[0] } as Foundation)
-  const map = await read(snap)
+  const map = await read(snap, undefined, 'all')
   assert.equal(map.active, map.cap)
   assert.equal(map.surveyLimit, 20)
   assert.equal(map.surveyAvailable, 20)
@@ -247,7 +247,7 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   assert.equal(map.exploreTotals[10], '0.1')
   rows['Settlement.Money'] = null
   rows['Residents.HandoverFee'] = 0
-  const divergent = await read(snap)
+  const divergent = await read(snap, undefined, 'all')
   assert.equal(divergent.burn, undefined)
   assert.equal(divergent.handoverShare, undefined)
   assert.equal(divergent.protocol.rules.buy, BigInt(unit))
@@ -255,8 +255,8 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   rows['Rounds.RoundTerms'] = [2, 9, 80]
   rows['Residents.BirthRules'] = [0, Array(12).fill(0)]
   rows['Residents.HandoverFee'] = 3 * unit
-  rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
-  const current = await read(snap)
+  rows['WorldMobility.TravelManifest'] = [6, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
+  const current = await read(snap, undefined, 'all')
   assert.equal(current.birthFee, '0')
   assert.equal(current.handoverFee, '3')
   assert.equal(current.protocol.rules.travel, 0n)
@@ -266,7 +266,7 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   rows['Residents.OfferTerms'] = [4, 1, unit]
   assert.deepEqual(await offerAt(snap, 2, 4n), { version: 1, escrow: BigInt(unit), share: '0.5' })
   await assert.rejects(offerAt(snap, 2, 5n), /QUOTE_CHANGED/)
-  rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 11, '0x0a0f1e321e3250050f']
+  rows['WorldMobility.TravelManifest'] = [6, 1, 1, 256, 11, '0x0a0f1e321e3250050f']
   await assert.rejects(read(snap), /WORLD_RULES/)
   rows['WorldMobility.TravelManifest'] = ruleRows()['WorldMobility.TravelManifest']
   rows['WorldExploration.SurveyLimits'] = [2, 10, 31, 8]
@@ -357,13 +357,13 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
   await assert.rejects(gameQuote(c, snap, trip, rules), /QUOTE_CHANGED/)
   rows['Rounds.RoundTerms'] = [2, 8, null]
   rows['Settlement.RuleStatus'] = [[2,20,owner,owner,[1e10,unit,unit,unit,200],[10000,5000,5000,5000,10000],[200,8,600,5,120]],null]
-  rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 200, '0x0a0f1e321e3250050f']
+  rows['WorldMobility.TravelManifest'] = [6, 1, 1, 256, 200, '0x0a0f1e321e3250050f']
   assert.equal((await gameQuote(c, snap, trip)).value, 10_000_000_200n)
   const move = { ...trip, targets: [] }
   await assert.rejects(gameQuote(c, snap, move, rules), /QUOTE_CHANGED/)
   assert.equal((await gameQuote(c, snap, move)).value, 200n)
   await assert.rejects(gameQuote(c, snap, { ...move, fare: 201n }), /QUOTE_CHANGED/)
-  rows['WorldMobility.TravelManifest'] = [4, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
+  rows['WorldMobility.TravelManifest'] = [6, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
   rows['WorldMobility.QuoteRoute'] = [46, 0]
   await assert.rejects(gameQuote(c, snap, { ...move, fare: 0n }), /QUOTE_CHANGED/)
   rows['Conversation.Windows'] = undefined
@@ -575,7 +575,7 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 32: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 37: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
   const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150]]
@@ -632,10 +632,13 @@ test('limit versions, active rounds and concurrent consumption are checked indep
   await assert.rejects(limitStatus(s))
 })
 
-test('ABI 32 validation rejects an earlier release or a mismatched program', async () => {
+test('ABI 37 validation rejects an earlier release or a mismatched program', async () => {
   const { validateDeployment } = await import('../sdk/publicDeployment.js')
   const { readFileSync } = await import('node:fs')
   const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v32-solo.json', import.meta.url), 'utf8'))
+  assert.throws(() => validateDeployment(pin, 'game'), /BINDING/)
+  Object.assign(pin, { abi: 37, deployment: 37, codes: deployedCode.map(p => p.codeId) })
+  pin.birth = blake2AsHex(u8aConcat(stringToU8a('program_from_user'),hexToU8a(pin.codes[3]),hexToU8a(pin.root.origin)))
   assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
   for (const bad of [{ abi: 31 }, { deployment: 31 }, { abi: 29 }, { deployment: 29 }, { birth: pin.root.address },
     { root: { ...pin.root, address: pin.birth } },
@@ -653,13 +656,14 @@ test('purchase priority uses all 128 bytes and rejects extra bits and missing by
   assert(!validPriority(Array(129).fill(0), 1025))
 })
 
-test('ABI 32 accepts delayed settlement only with the scheduled future proof', async () => {
+test('ABI 37 accepts delayed settlement only with the scheduled future proof', async () => {
   const { surveyEvidence } = await import('../sdk/foundationRead.js')
   const hash = '0x' + 'ab'.repeat(32)
   const sig = '0x' + '12'.repeat(48)
   const rows: Record<string, unknown> = {
     'Rounds.Inputs': [0, hash, [10, 1, hash], [12, 1, hash]],
     'WorldAtlas.ClosedRound': [10, 15, 1, [], [hash, 1]],
+    'WorldActivity.Summary': [2, 2, 10, 1, 0, zero, 0, 0, hash],
     'Rounds.Witness': [1692803367001, 4, sig],
   }
   const s = { at: hash, encode: () => '', read: (_: number, key: string) => rows[key] } as unknown as Snapshot
@@ -668,23 +672,92 @@ test('ABI 32 accepts delayed settlement only with the scheduled future proof', a
     rows['Rounds.Witness'] = w
     await assert.rejects(surveyEvidence(s, 1), /WORLD_WITNESS|WORLD_SAMPLE/)
   }
+  rows['WorldActivity.Summary'] = [2, 2, 10, 1, 0, zero, 0, 0, null]
   rows['WorldAtlas.ClosedRound'] = [10, 18, 1, [], null]
   rows['Rounds.Witness'] = [1692803367001, 4, null]
   assert.equal((await surveyEvidence(s, 1)).closed?.[4], null)
 })
 
-test('surface 5 reports directed water and rejects a rising outlet or missing port', async () => {
+test('surface 6 reports directed water and rejects a rising outlet or missing port', async () => {
   const rows: Record<string, unknown> = {
-    'WorldSurface.SurfaceAt': [[25, 23, 25, 23], 24, 2, 3, true, -2, -1024, 1],
-    'WorldSurface.Habitat': [2, 0, 0],
-    'WorldSurface.Watershed': [[0, 1, -1, 0], 6, 24, [1, 23]],
+    'WorldTiles.Cells': [[[1,0,false,-2], [[25,23,25,23],24,2,3,true,-2,-1024,1],
+      [2,0,0], [[0,1,-1,0],6,24,[1,23]]]],
   }
-  const s = { read: (_: number, key: string) => rows[key] } as unknown as Snapshot
+  const s = { encode: () => '', read: (_:number,key:string) => rows[key] } as unknown as Snapshot
   const c = { peers: Array(11).fill('0x01'), encode: () => '' } as unknown as Foundation
   const v = publicViews(c, () => s)
   assert.deepEqual((await v.surface('head', 1))?.flow.outlet, { side: 1, levelDm: 23 })
   for (const out of [[1, 24], [2, 23], null]) {
-    rows['WorldSurface.Watershed'] = [[0, 1, -1, 0], 6, 24, out]
+    ;(rows['WorldTiles.Cells'] as unknown[][])[0]![3] = [[0, 1, -1, 0], 6, 24, out]
     await assert.rejects(v.surface('head', 1), /WORLD_WATERSHED/)
+  }
+})
+
+test('a compact viewport hydrates the same head, refreshes title, and never needs full pages', async () => {
+  const [, world, peers] = fixture(7)
+  const rows: Record<string, unknown> = {
+    ...ruleRows(),
+    'GeographyView.Territory': [256, 39765626880, 500, 200, Array(12).fill(1)],
+    'Estate.Page': [[0, 1, 2, 3, false]],
+    'Estate.Totals': [500, 1, 0, [2, 3]],
+    'Estate.Inventory': [0, 0, 0],
+    'Residents.Census': 0,
+    'Rounds.Status': [20, 1, 0, 500, 999, [], null],
+    'Settlement.Money': [unit, 0, 0, 0, 0, unit, 0],
+    'WorldAtlas.Chunk': [2, ...Array(63).fill(0)],
+    'WorldTiles.Cells': [[[1, 0, true, 1, 0, 0, [2, 3], 15],
+      [[4,4,4,4],4,0,0,false,1,0,0], [0,0,0], [[0,0,0,0],0,null,null]]],
+  }
+  const snap = {
+    owner: zero, world, peers, at: world, encode: () => '',
+    read: async (_: number, key: string) => rows[key],
+  } as unknown as Snapshot
+  const client = { world, registry: peers[0], peers, encode: snap.encode } as Foundation
+  const read = mapReader(client)
+  const view = { x: -524287, z: -524288, radius: 0 }
+  const map = await read(snap, undefined, view)
+  assert.equal(map.revealed, 500)
+  assert.equal(map.plots.length, 1)
+  assert.equal('seed' in map, false)
+  assert.equal((await publicViews(client, () => snap).surface(map.at, 1))?.heightDm, 4)
+  const tile = rows['WorldTiles.Cells']
+  rows['WorldTiles.Cells'] = null
+  rows['Estate.Page'] = [[0, 2, 0, 3, true]]
+  rows['Rounds.Status'] = [21, 1, 0, 500, 999, [], null]
+  const next = { ...snap, at: '0x01' as const }
+  assert.equal((await read(next, undefined, view)).plots[0]!.wood, 0)
+  rows['Estate.Page'] = [null]
+  await assert.rejects(read(next, undefined, view), /WORLD_STOCK_PENDING/)
+  rows['Estate.Page'] = [[0, 1, 5, 3, false]]
+  await assert.rejects(read(next, undefined, view), /WORLD_STOCK/)
+  await assert.rejects(mapReader(client)(snap, undefined, view), /WORLD_TILES/)
+  rows['WorldTiles.Cells'] = tile
+  rows['WorldAtlas.Chunk'] = [4, ...Array(63).fill(0)]
+  await assert.rejects(read(snap, undefined, { ...view, x: -524286 }), /WORLD_TILES/)
+})
+
+test('activity evidence checks both pages, sources, duplicates and cutoff before returning', async () => {
+  const { surveyEvidence } = await import('../sdk/foundationRead.js')
+  const hash = '0x' + 'ab'.repeat(32)
+  const entries = Array.from({length:33},(_,i)=> [
+    i, hash, 3, blake2AsHex(String(i)), [hash,i+1], 1, 8, 9, hash,
+  ])
+  const rows: Record<string,unknown> = {
+    'Rounds.Inputs': [0,zero,null,null],
+    'WorldActivity.Summary': [2,2,10,1,33,hash,0,0,null],
+  }
+  const s = { peers: [zero,zero,zero,zero,zero,hash], encode: (_:string,v:unknown) => JSON.stringify(v),
+    read: (_:number,k:string,args:string,input:string) => {
+      if(k!=='WorldActivity.Entries') return rows[k] ?? null
+      const start = JSON.parse(input)[1]
+      return entries.slice(start,start+32)
+    } } as unknown as Snapshot
+  assert.deepEqual((await surveyEvidence(s,1)).entries,entries)
+  for(const [key,bad] of [[0,31],[1,zero],[2,1],[3,entries[0]![3]],[6,1],[7,10],[8,zero]] as const) {
+    const last = entries[32]!
+    const good = last[key]!
+    last[key] = bad!
+    await assert.rejects(surveyEvidence(s,1),/WORLD_ACTIVITY/)
+    last[key] = good
   }
 })

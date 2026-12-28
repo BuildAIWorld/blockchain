@@ -3,6 +3,7 @@
 import type { ApiPromise, WsProvider } from '@polkadot/api'
 import { hexToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
+import { worldId } from '@myaiworld/protocol'
 import { VARA_LOCAL } from './config.js'
 import { deployedCode } from './foundationHeaders.js'
 import { query } from './registry.js'
@@ -54,7 +55,7 @@ export function selector<R extends Role>(role: R, key: Method<R>) {
   const { headers, services } = deployedCode[role]
   requireWorld(Object.hasOwn(headers, key))
   const service = (services as readonly string[]).indexOf(key.split('.')[0]!)
-  requireWorld(service > 0 && service <= 13)
+  requireWorld(service > 0 && service <= 14)
   return { header: (headers as Record<string, string>)[key]!, service: service as Route }
 }
 type Route = NonNullable<Parameters<typeof query>[5]>
@@ -136,6 +137,7 @@ export function simulationQueue() {
 }
 
 export async function openFoundation(connection: Connection, pin: FoundationPin) {
+  requireWorld(worldId(-524288, -524288) === 0 && worldId(0, 0) === 2 ** 39 + 2 ** 19)
   const { api, ws, owner } = connection
   const { registry, world } = pin
   requireWorld(
@@ -193,6 +195,25 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
           binding[3][1] === timestamp,
       )
     }),
+  )
+  const grid = selector(4, 'WorldGrid.GridManifest')
+  const [identity, version, min, max, chunk, region, writer] = (await query(
+    { api, ws, owner, program: peers[4]! },
+    grid.header,
+    at,
+    '((H256,H256),u16,i32,i32,u16,u16,u32)',
+    0,
+    grid.service,
+  )) as [[string, string], number, number, number, number, number, number]
+  requireWorld(
+    identity[0] === VARA_LOCAL &&
+      identity[1] === registry &&
+      version === 2 &&
+      min === -524288 &&
+      max === 524287 &&
+      chunk === 64 &&
+      region === 1024 &&
+      writer === 0,
   )
   function target<R extends Role>(role: R, key: Method<R>, args = '') {
     const program = peers[role]

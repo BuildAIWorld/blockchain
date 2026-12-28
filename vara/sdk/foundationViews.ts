@@ -4,6 +4,7 @@ import type { Neighbor, PublicLine } from './neighborhood.js'
 import { region, cleanLine } from './neighborhood.js'
 import { travelHistory } from './travel.js'
 import { conditionsAt, surveyEvidence } from './foundationRead.js'
+import { tileAt } from './foundationTiles.js'
 import { decodeAir, decodeSky } from './climate.js'
 
 export function frames(client: Foundation) {
@@ -146,38 +147,22 @@ export function publicViews(client: Foundation, get: ReturnType<typeof frames>['
     }
   }
   async function surface(at: string, id: number) {
-    const row = (await get(at).read(
-      4,
-      'WorldSurface.SurfaceAt',
-      'Option<([i32;4],i32,u16,u8,bool,i8,i16,i16)>',
-      encode('u64', id),
-    )) as Awaited<ReturnType<typeof conditionsAt>>['surface']
-    if (!row) return null
+    const tile = await tileAt(get(at), id)
+    if (!tile) return null
+    const [cell, row, habitat, watershed] = tile
     const [cornersDm, heightDm, reliefDm, water, mixed, terrain, forest, vein] = row
     if (
       heightDm !== Math.floor(cornersDm.reduce((n, m) => n + m, 0) / 4) ||
       reliefDm !== Math.max(...cornersDm) - Math.min(...cornersDm) ||
+      cell[3] !== terrain ||
       water > 3 ||
       (water ? terrain !== 1 - water : terrain < 1 || terrain > 4) ||
       [forest, vein].some((n) => n < -1024 || n > 1023)
     )
       throw Error('WORLD_SURFACE')
-    const habitat = (await get(at).read(
-      4,
-      'WorldSurface.Habitat',
-      'Option<(u8,u8,i16)>',
-      encode('u64', id),
-    )) as [number, number, number] | null
     if (!habitat || habitat[0] > 15 || habitat[1] > 2 || habitat[2] < -1024 || habitat[2] > 1023)
       throw Error('WORLD_HABITAT')
     const [ports, family, moisture] = habitat
-    const watershed = (await get(at).read(
-      4,
-      'WorldSurface.Watershed',
-      'Option<([i8;4],u8,Option<i16>,Option<(u8,i16)>)>',
-      encode('u64', id),
-    )) as [number[], number, number | null, [number, number] | null] | null
-    if (!watershed) throw Error('WORLD_WATERSHED')
     const [drift, kind, levelDm, outletRow] = watershed
     if (
       drift.length !== 4 ||

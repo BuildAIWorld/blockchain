@@ -14,6 +14,7 @@ import { decodeLimits } from './councilLimits.js'
 import { available, limitVersion } from './foundationLimits.js'
 import { accountsAt, conditionsAt, councilAt, motionAt } from './foundationRead.js'
 import { orderAt } from './foundationReceipt.js'
+import { mapAbi, territoryAt } from './foundationTiles.js'
 import { deployedCode } from './foundationHeaders.js'
 import { burnAt, hash as proposalHash, votesAt } from './councilManagement.js'
 import { decodeAir, decodeSky } from './climate.js'
@@ -36,8 +37,8 @@ function sequence(id: number) {
 export function verifyCouncil(reg: Registry, pin: Pin, client: Foundation) {
   const { root } = pin
   valid(
-    pin.deployment === 32 &&
-      pin.abi === 32 &&
+    pin.deployment === mapAbi &&
+      pin.abi === mapAbi &&
       pin.network === VARA_LOCAL &&
       root.address === client.registry &&
       root.origin === client.world &&
@@ -285,9 +286,7 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
     const [header, territory, population, fees, status, books, nativeFunds, decisions, vault] =
       await Promise.all([
         api.rpc.chain.getHeader(hash),
-        s.read(4, 'GeographyView.Territory', '(u32,u64,u32,u64,u64,Vec<u64>)') as Promise<
-          [number, number, number, number, number, number[]]
-        >,
+        territoryAt(s),
         s.read(3, 'Residents.Census', 'u64') as Promise<number>,
         rulesAt(s),
         roundsStatus(s),
@@ -302,7 +301,7 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
     const { rules, origins, nextRuleBlock } = fees
     const [gear, round, deadline, count] = status
     available(rules.limits, gear, deadline, false)
-    const [, capacity, , revealed, , centers] = territory
+    const { active: capacity, count: revealed, centers } = territory
     valid(
       gear >= client.start &&
         count === revealed &&

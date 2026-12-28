@@ -2,6 +2,7 @@ import { blake2AsHex } from '@polkadot/util-crypto'
 import { hexToU8a, stringToU8a, u8aConcat } from '@polkadot/util'
 import type { CouncilPin } from './councilTypes.js'
 import { VARA_LOCAL } from './config.js'
+import { mapAbi } from './foundationTiles.js'
 import { deployedCode } from './foundationHeaders.js'
 
 const digest = (v: unknown) =>
@@ -14,8 +15,8 @@ export function validateDeployment(input: unknown, target: 'game' | 'council') {
     (target !== 'game' && target !== 'council') ||
     !pin?.root ||
     pin.network !== VARA_LOCAL ||
-    pin.abi !== 32 ||
-    pin.deployment !== 32 ||
+    pin.abi !== mapAbi ||
+    pin.deployment !== mapAbi ||
     !Array.isArray(pin.codes) ||
     ![pin.block, pin.root.address, pin.root.origin, pin.root.project, pin.birth].every(digest) ||
     pin.codes[0] !== pin.root.code ||

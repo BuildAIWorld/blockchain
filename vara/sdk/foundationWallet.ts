@@ -9,6 +9,8 @@ import { selectedNetwork } from './selectedNetwork.js'
 import type { NetworkSelection } from './networks.js'
 import { deployment } from './networkBinding.js'
 import { openFoundation } from './foundation.js'
+import { plotGrid } from './plotGrid.js'
+export { plotGrid }
 export { address } from './address.js'
 export type { NetworkSelection } from './networks.js'
 
@@ -22,7 +24,7 @@ function configuration(options: NetworkSelection) {
 export async function createGameClient(options: NetworkSelection, player?: PlayerSession) {
   const target = configuration(options)
   const client = await openFoundationGame(target, target.genesis, player)
-  return { ...client, target }
+  return { ...client, plotGrid, target }
 }
 
 export async function connectWallet(...args: Parameters<typeof connect>) {

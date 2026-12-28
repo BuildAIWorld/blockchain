@@ -1,5 +1,7 @@
 # Vara transactions and queries
 
+[Viewport reads](foundationTiles.ts) use the compiled World method list, the verified snapshot and a bounded immutable cache. [Map assembly](foundationMap.ts) verifies the global count, reads matching titles and resolves holders. [Surface queries](foundationViews.ts) reuse batch results. Changing the compiled schema requires the corresponding reviewed deployment and code list. [Grid codec](plotGrid.ts) delegates to the installed Protocol implementation. Vara 6.0.0 uses Protocol 0.3.0 and the ABI 37 solo release. Older worlds require their original clients. See [public API](PUBLIC.md#plot-addresses-and-map-coverage).
+
 Adapt messages, SCALE codecs, wallets, finalized snapshots, and receipts. Use shared coordinate and route encodings with a user-confirmed path. Frontier selection, route search, and terrain simulation belong outside this SDK. Generate call headers from program metadata.
 
 In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md), [worldRegistryHeaders.ts](worldRegistryHeaders.ts) exports office headers. [worldRegistry.ts](worldRegistry.ts) validates the optional charter. The committee must be empty or have two valid members. Read `Mandate` for historical founding authority and `Current` for the incumbent. Tests must leave the web manifest unchanged.
@@ -8,7 +10,7 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 ## Single-founder DEV
 
-Address book revision 5 uses the same ABI 32 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
+The published address book revision 6 uses the same ABI 37 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
 
 ## Council rule history
 
@@ -80,7 +82,7 @@ In the [foundation wallet](foundationWallet.ts), `varaWallet.atlas(genesis, addr
 
 ## Survey and purchase APIs
 
-Deployment 30 uses surveyEvidence for the two samples, ordered activity and closed-round inputs. Request only revealed WorldSurface data. Purchase quotes bind the finalized start, revision, path, targets, priority mask, amount and controller. Use the purchase field on the original receipt for arrival, fare, unit price and per-cell reasons. A missing reply after authorization can use resumePurchase with the same nonce and no new deposit. Keep the original wallet and distinguish refund credit from a pending transfer.
+Deployment 30 uses surveyEvidence for the two samples, ordered activity and closed-round inputs. Read current surfaces through WorldTiles.Cells. Purchase quotes bind the finalized start, revision, path, targets, priority mask, amount and controller. Use the purchase field on the original receipt for arrival, fare, unit price and per-cell reasons. A missing reply after authorization can use resumePurchase with the same nonce and no new deposit. Keep the original wallet and distinguish refund credit from a pending transfer.
 
 ## World v4 game snapshots
 
@@ -102,7 +104,7 @@ Read Settlement.RuleStatus on Resident, World and Land, Conversation.Windows on 
 
 The five limits are survey, entries, players, buy and steps. Purchase and travel use two little-endian bytes each. [Receipts](foundationReceipt.ts) retain the full bitmap and reject extra bits or missing bytes. [Actions](foundationActions.ts) compare the route against the live step limit before signing.
 
-[Views](foundationViews.ts) expose surface 5 and directed outlets.
+[Views](foundationViews.ts) expose surface 6 and directed outlets.
 [Round evidence](foundationRead.ts) checks the sealed quicknet pulse
 and permits later delivery of that same proof. Verify finalized histories
 with [round-audit](../scripts/round-audit.mjs) and

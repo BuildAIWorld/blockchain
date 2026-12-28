@@ -6,7 +6,7 @@ export type ExplorerField = {
   maxLength?: number
   numeric?: boolean
   name: string
-  type: 'u8' | 'u32' | 'i32' | 'u64' | 'u128' | 'H256' | 'Option<u32>' | 'bool' | 'plots' | 'route'
+  type: 'u8' | 'u32' | 'i32' | 'u64' | 'u128' | 'H256' | 'Option<u32>' | 'bool' | 'offsets' | 'plots' | 'route'
 }
 export type ExplorerMethod = {
   id: string

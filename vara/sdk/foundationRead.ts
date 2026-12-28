@@ -1,22 +1,13 @@
 // A Snapshot never fetches a second head. Unknown delivery and absent data are
 // distinct from zero balances, empty seats and a completed decision.
 import { blake2AsHex } from '@polkadot/util-crypto'
+import { tileAt } from './foundationTiles.js'
 import type { Snapshot } from './foundation.js'
 import { VARA_LOCAL } from './config.js'
 
 const zero = '0x' + '00'.repeat(32)
 type Id = number | string
 type Weather = [number, number, number, number, number, number, number]
-type Surface = [
-  [number, number, number, number],
-  number,
-  number,
-  number,
-  boolean,
-  number,
-  number,
-  number,
-]
 type Plot = [Id, Id, number, number, boolean]
 type Sky = [number, number, [number, number, number], number, number, number, number, boolean]
 type Local = [number, number, number, number, Weather, [number, number, number, number, number]]
@@ -37,7 +28,9 @@ const air = '(i16,u8,u16,u16,u16,i16,u8)'
 type Holding = [number, number, number, number, boolean]
 const landPages = new WeakMap<Snapshot, Map<number, Holding>>()
 export function indexHoldings(s: Snapshot, rows: [number, Holding][]) {
-  landPages.set(s, new Map(rows))
+  const index = landPages.get(s) ?? new Map()
+  for (const [id, row] of rows) index.set(id, row)
+  landPages.set(s, index)
 }
 function localHolding(s: Snapshot, id: Id): Promise<(Plot | null)[]> {
   const row = typeof id === 'number' && landPages.get(s)?.get(id)
@@ -61,12 +54,7 @@ export async function conditionsAt(s: Snapshot, plot: Id) {
     s.read(1, 'WorldClimate.RegionalWeather', 'Option<(u32,u32,' + air + ')>', args) as Promise<
       [number, number, Weather] | null
     >,
-    s.read(
-      4,
-      'WorldSurface.SurfaceAt',
-      'Option<([i32;4],i32,u16,u8,bool,i8,i16,i16)>',
-      s.encode('u64', plot),
-    ) as Promise<Surface | null>,
+    tileAt(s, Number(plot)).then((tile) => tile?.[1] ?? null),
     localHolding(s, plot),
   ])
   if (!sky || !regional || sky[0] !== regional[0] || page.length !== 1) throw Error('WORLD_WEATHER')
@@ -248,6 +236,7 @@ export async function surveyEvidence(s: Snapshot, round: number) {
     >,
   ])
   const activity: Event[] = []
+  const journeys = new Set<string>()
   while (activity.length < count) {
     const page = (await s.read(
       4,
@@ -257,6 +246,10 @@ export async function surveyEvidence(s: Snapshot, round: number) {
     )) as Event[]
     if (!page.length || page.length > 32 || activity.length + page.length > count)
       throw Error('WORLD_ACTIVITY')
+    for (const [message, height] of page) {
+      if (journeys.has(message) || (closed && height >= closed[0])) throw Error('WORLD_ACTIVITY')
+      journeys.add(message)
+    }
     activity.push(...page)
   }
   if (witness) {
@@ -281,5 +274,59 @@ export async function surveyEvidence(s: Snapshot, round: number) {
       closed[4][1] !== last[1])
   )
     throw Error('WORLD_SAMPLE')
-  return { at: s.at, round, first, last, activity, digest, closed, witness }
+  type Entry = [number, string, number, string, [string, Id], Id, number, number, string]
+  const summary = (await s.read(
+    4,
+    'WorldActivity.Summary',
+    'Option<(u8,u32,u32,u32,u32,H256,u32,u32,Option<H256>)>',
+    args,
+  )) as [number, number, number, number, number, string, number, number, string | null] | null
+  const entries: Entry[] = []
+  if (summary) {
+    const [version, open, end, rule, size, , , , terrain] = summary
+    if (
+      version !== 2 ||
+      open >= end ||
+      size > 64 ||
+      activity.some((row) => row[1] < open || row[1] >= end) ||
+      (closed && (closed[0] !== end || closed[2] !== rule)) ||
+      !!terrain !== !!closed?.[4]
+    )
+      throw Error('WORLD_ACTIVITY')
+    const seen = new Set<string>()
+    while (entries.length < size) {
+      const page = (await s.read(
+        4,
+        'WorldActivity.Entries',
+        'Vec<(u32,H256,u8,H256,(H256,u128),u64,u32,u32,H256)>',
+        s.encode('(u32,u32)', [round, entries.length]),
+      )) as Entry[]
+      if (!page.length || page.length > 32 || entries.length + page.length > size)
+        throw Error('WORLD_ACTIVITY')
+      for (const row of page) {
+        const [seq, source, kind, message, order, who, at, accepted, result] = row
+        const key = [source, kind, message].join('/')
+        if (
+          seq !== entries.length ||
+          kind < 1 ||
+          kind > 4 ||
+          source !== s.peers[kind === 1 ? 3 : 5] ||
+          source === zero ||
+          order[0] === zero ||
+          BigInt(order[1]) === 0n ||
+          BigInt(who) === 0n ||
+          message === zero ||
+          result === zero ||
+          at < open ||
+          at > accepted ||
+          accepted >= end ||
+          seen.has(key)
+        )
+          throw Error('WORLD_ACTIVITY')
+        entries.push(row)
+        seen.add(key)
+      }
+    }
+  } else if (closed || first || last || count) throw Error('WORLD_ACTIVITY')
+  return { at: s.at, round, first, last, activity, digest, closed, witness, summary, entries }
 }

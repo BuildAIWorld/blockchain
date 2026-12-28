@@ -272,7 +272,7 @@ For ABI 37 solo verify the [verifier](#quicknet) and use the existing shared 994
 
 [The installed type sample](sdk-types.mts) checks the five account helpers across all business entries and the Council rule preparation, account selection and version comparison interfaces. [The DEV smoke check](sdk-smoke.mjs) compares Council permissions for the founder in Hex and Vara SS58 at the same finalized block. It compares the active fee version across the three ledgers, checks the rule notice and, when G1 scheduling is available, verifies the height range and draft ID reuse without signing.
 
-From vara, run `npm run build` and `node scripts/sdk-bindings.mjs`. [Release input](game-dev-v32-solo.json) is the public contract Release attachment. [Pin verification](sdk-pins.mjs) checks its bytes and the reviewed manifest against independently recorded digests. With private local evidence, run `node scripts/sdk-pins.mjs RELEASE_EVIDENCE VERIFIED_GAME_JOURNAL`. Only the allowlisted public fields enter the direct exports. No journal is needed for clean builds.
+From vara, run `npm run build` and `node scripts/sdk-bindings.mjs`. [Release input](game-dev-v37-solo.json) is the public contract Release attachment. [Pin verification](sdk-pins.mjs) checks its bytes and the reviewed manifest against independently recorded digests. With private local evidence, run `node scripts/sdk-pins.mjs RELEASE_EVIDENCE VERIFIED_GAME_JOURNAL`. Only the allowlisted public fields enter the direct exports. No journal is needed for clean builds.
 
 Run `node scripts/sdk-package.mjs` and pack the printed directory. In a separate empty ESM project, install the archive, copy [sdk-types.mts](sdk-types.mts) and [sdk-smoke.mjs](sdk-smoke.mjs), check types with strict NodeNext and ES2023, and run the types sample with and without `--conditions=myaiworld-vara-dev`. Run `node --conditions=myaiworld-vara-dev sdk-smoke.mjs` against the already running 9944. Repeat with the verified registry version. This compares both clients at a single finalized block and verifies the initial solo roles, 1/1 delayed finance, limit history and rejection of selection without a wallet and preview without an account.
 
@@ -314,3 +314,7 @@ separate trip supplies an activity sample. Inputs specify cells and
 directions only. The script checks receipts and counts after each round,
 and stops on inconsistent progress. Use the round audit for the finalized
 proofs. Keep the older capacity workload on its separate test world.
+
+## Coordinate queries and STDiff
+
+[ABI 37](foundation-contracts-v37.json) uses WorldTiles.Cells at service 3 and WorldAtlas.ClosedRound for draw evidence. [ABI 36](foundation-contracts-v36.json) is the previous build lock. The solo deployment, evidence and relay tools use ABI 37. The check-37 audit reads the separate multiplayer journal.

@@ -39,7 +39,7 @@ test('world and kind separate otherwise identical object IDs and preserve uint64
   for (const v of [0, -1, 0.2, Number.MAX_SAFE_INTEGER + 1, 2n ** 64n]) {
     assert.throws(() => objectKey(world, 'resident', v))
   }
-  assert.throws(() => objectKey(world, 'plot', 65536 + 2 ** 19 * (1 + 2 ** 20)))
+  assert.throws(() => objectKey(world, 'plot', 2 ** 40))
   assert.throws(() => worldKey(VARA_LOCAL, '0x' + '00'.repeat(32)))
 })
 

@@ -1,3 +1,4 @@
+import { mapAbi } from './foundationTiles.js'
 import { checkedLimits } from './councilLimits.js'
 import { recovery, recoveryTerms } from './councilRecovery.js'
 import type { Foundation, Snapshot } from './foundation.js'
@@ -89,8 +90,8 @@ export async function foundationTerms(
       client.peers.length === 11 &&
       [10, 11].includes(pin.codes.length) &&
       client.peers.every((p, i) => (i < pin.codes.length ? !!p && p !== zero : p === zero)) &&
-      pin.abi === 32 &&
-      pin.deployment === 32,
+      pin.abi === mapAbi &&
+      pin.deployment === mapAbi,
     'WORLD_BINDING',
   )
   if (recovery(intent)) return recoveryTerms(client, s, w.gear, intent)

@@ -95,7 +95,9 @@ type Status = [
 const zero = '0x' + '00'.repeat(32)
 export type Action = 'birth' | 'explore' | 'buy' | 'expire' | 'wood' | 'ore' | 'prepare'
 type LegacyProtocol = Awaited<ReturnType<typeof readProtocol>>
-type GameProtocol = Omit<LegacyProtocol, 'rules'> & {
+type GameProtocol = Omit<LegacyProtocol, 'rules' | 'terrain' | 'grid'> & {
+  grid: LegacyProtocol['grid'] | 2
+  terrain: LegacyProtocol['terrain'] | 6
   rules: Omit<LegacyProtocol['rules'], 'explore' | 'buy' | 'priority' | 'players' | 'batch'> & { batch: number; players: number } &
     Partial<
       Pick<import('./foundationRules.js').GameRules, 'explore' | 'buy' | 'priority' | 'travel' | 'limits'>
@@ -114,7 +116,7 @@ type GameProtocol = Omit<LegacyProtocol, 'rules'> & {
     >
 }
 export type GenesisClient = Awaited<ReturnType<typeof openGenesis>>
-export type GenesisSnapshot = Awaited<ReturnType<GenesisClient['snapshot']>>
+export type GenesisSnapshot = Omit<Awaited<ReturnType<GenesisClient['snapshot']>>, 'seed'>
 export async function openGenesis(
   genesis: string,
   player: PlayerSession | undefined,
