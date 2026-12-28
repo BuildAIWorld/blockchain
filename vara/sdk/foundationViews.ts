@@ -154,7 +154,7 @@ export function publicViews(client: Foundation, get: ReturnType<typeof frames>['
     if (
       heightDm !== Math.floor(cornersDm.reduce((n, m) => n + m, 0) / 4) ||
       reliefDm !== Math.max(...cornersDm) - Math.min(...cornersDm) ||
-      cell[3] !== terrain ||
+      cell[2] !== terrain ||
       water > 3 ||
       (water ? terrain !== 1 - water : terrain < 1 || terrain > 4) ||
       [forest, vein].some((n) => n < -1024 || n > 1023)

@@ -1,6 +1,8 @@
 # Vara adapter tests
 
-[Contract review](foundation-abi.test.mjs) checks the ABI 32–37 manifests. [Explorer tests](councilExplorer.test.ts) compare the ABI 37 signatures to Rust. [Viewport tests](foundationTiles.test.ts) verify the ABI 37 routes and exercise SCALE decoding, bitmap precision, invalidation and batching. [Frame tests](foundation.test.ts) include same-head titles, stock and surface reuse.
+Run `npm test` from blockchain for [territory, purchase and harvest quotes](foundation.test.ts) and the [ABI 38 tile layout](foundationTiles.test.ts). These tests use local snapshots without a signer.
+
+[Contract review](foundation-abi.test.mjs) checks the ABI 32–38 manifests. [Explorer tests](councilExplorer.test.ts) compare the ABI 38 signatures to Rust. [Viewport tests](foundationTiles.test.ts) verify the ABI 37 routes and exercise SCALE decoding, bitmap precision, invalidation and batching. [Frame tests](foundation.test.ts) include same-head titles, stock and surface reuse.
 
 [Council rule comparison tests](councilRules.test.ts) exercise three-ledger history, active and waiting states, conflicting or missing replies, independent speech settings and exact zero prices and burns.
 
@@ -83,5 +85,5 @@ Run `node --import tsx --test test/council*.test.ts` in `vara/`. [Explorer cover
 
 The [ABI checks](foundation-abi.test.mjs) compare ABI 31 program, service and method order against the published ABI 30 manifest. [Explorer tests](councilExplorer.test.ts) compare the complete Rust inventory against the ABI 31 browser signatures, including purchase masks and five-field limits. A changed header alone does not grant access to a command.
 
-The [foundation suite](foundation.test.ts) covers ABI 37 scheduled witnesses,
+The [foundation suite](foundation.test.ts) covers ABI 38 scheduled witnesses,
 delayed settlement, expired records and invalid surface outlets.

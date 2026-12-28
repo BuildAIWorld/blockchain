@@ -124,7 +124,7 @@ test('weather reuses only a validated Land page on its own finalized frame', asy
       read: async (_role: number, key: string, _type: string, args: string) => {
         switch (key) {
           case 'GeographyView.Page':
-            return [10, 11].map((id) => [id, 0, true, 1, 0, 0, [6, 1], 0])
+            return [10, 11].map((id) => [id, 0, 1, 0, 0, [6, 1], 0])
           case 'Estate.Page':
             reads++
             return JSON.parse(args).map((id: number) => [0, 1, id === 10 ? wood : 1, 0, false])
@@ -219,8 +219,8 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
-    'GeographyView.Territory': [256, 39765626880, 1, 1, Array(12).fill(1)],
-    'GeographyView.Page': [[1, 0, true, 1, 0, 0, [2, 3], 15]],
+    'GeographyView.Territory': [256, 400000000, 1, 1, Array(12).fill(1)],
+    'GeographyView.Page': [[1, 0, 1, 0, 0, [2, 3], 15]],
     'Estate.Page': [[0, 0, 2, 3, false]],
     'Estate.Totals': [1, 1, 0, [2, 3]],
     'Estate.Inventory': [0, 0, 0],
@@ -239,6 +239,14 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   const read = mapReader({ world, registry: peers[0] } as Foundation)
   const map = await read(snap, undefined, 'all')
   assert.equal(map.active, map.cap)
+  assert.equal(map.cap, 400_000_000)
+  assert.equal('sale' in map.plots[0]!, false)
+  const territory = rows['GeographyView.Territory']
+  for (const [cap, count] of [[39_765_626_880, 1], [400_000_000, 400_000_001]]) {
+    rows['GeographyView.Territory'] = [256, cap, count, 1, Array(12).fill(1)]
+    await assert.rejects(read(snap, undefined, 'all'), /WORLD_RULES/)
+  }
+  rows['GeographyView.Territory'] = territory
   assert.equal(map.surveyLimit, 20)
   assert.equal(map.surveyAvailable, 20)
   assert.equal(map.batch, 12)
@@ -326,6 +334,41 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
     }),
     /WORLD_QUOTE/,
   )
+  const gather = {
+    kind: 'harvest' as const, token: 1, epoch: 1n, id: 45, revision: 0n, nonce: 1n,
+    until: 35, resource: 0 as const, count: 1, remaining: 2,
+  }
+  const title = [-2, 1, 0, 0, 0, 0, 0, 0, 0]
+  rows['Estate.Title'] = title
+  const purchase = {
+    kind: 'buy' as const, token: 1, epoch: 1n, nonce: 1n, revision: 2n,
+    path: [45], ids: [45], priority: [0], fare: 0n, until: 35,
+  }
+  for (let elevation = -2; elevation <= 4; elevation++) {
+    title[0] = elevation
+    rows['GeographyView.Page'] = [[45, 2, elevation, 27, 1, [0, 1], 0]]
+    await assert.rejects(gameQuote(c, snap, purchase), /WORLD_QUOTE/)
+    rows['GeographyView.Page'] = [[45, 1, elevation, 27, 1, [0, 1], 0]]
+    assert.equal((await gameQuote(c, snap, { ...purchase, priority: [1] })).value, BigInt(unit))
+    rows['GeographyView.Page'] = [[45, 2, elevation, 26, 1, [0, 1], 0]]
+    assert.equal((await gameQuote(c, snap, purchase)).value, BigInt(unit))
+    await assert.rejects(gameQuote(c, snap, { ...purchase, priority: [1] }), /WORLD_QUOTE/)
+  }
+  title[0] = -2
+  const cell = [45, 1, -2, 27]
+  rows['WorldTiles.Cells'] = [[cell]]
+  await assert.rejects(gameQuote(c, snap, gather), /WORLD_QUOTE/)
+  cell[3] = 26
+  assert.equal((await gameQuote(c, snap, gather)).program, peers[5])
+  title[2] = 2
+  title[6] = 1
+  await assert.rejects(gameQuote(c, snap, gather), /WORLD_QUOTE/)
+  const issued = { ...gather, revision: 1n }
+  await assert.rejects(gameQuote(c, snap, issued), /WORLD_QUOTE/)
+  title[4] = 1
+  assert.equal((await gameQuote(c, snap, issued)).program, peers[5])
+  title[5] = 4
+  await assert.rejects(gameQuote(c, snap, issued), /WORLD_QUOTE/)
   const q = await gameQuote(c, snap, say)
   assert.equal(q.program, peers[6])
   assert(q.payload.endsWith('18307836313632'))
@@ -575,7 +618,7 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 37: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 38: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
   const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150]]
@@ -632,12 +675,12 @@ test('limit versions, active rounds and concurrent consumption are checked indep
   await assert.rejects(limitStatus(s))
 })
 
-test('ABI 37 validation rejects an earlier release or a mismatched program', async () => {
+test('ABI 38 validation rejects an earlier release or a mismatched program', async () => {
   const { validateDeployment } = await import('../sdk/publicDeployment.js')
   const { readFileSync } = await import('node:fs')
-  const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v32-solo.json', import.meta.url), 'utf8'))
+  const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v37-solo.json', import.meta.url), 'utf8'))
   assert.throws(() => validateDeployment(pin, 'game'), /BINDING/)
-  Object.assign(pin, { abi: 37, deployment: 37, codes: deployedCode.map(p => p.codeId) })
+  Object.assign(pin, { abi: 38, deployment: 38, codes: deployedCode.map(p => p.codeId) })
   pin.birth = blake2AsHex(u8aConcat(stringToU8a('program_from_user'),hexToU8a(pin.codes[3]),hexToU8a(pin.root.origin)))
   assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
   for (const bad of [{ abi: 31 }, { deployment: 31 }, { abi: 29 }, { deployment: 29 }, { birth: pin.root.address },
@@ -656,7 +699,7 @@ test('purchase priority uses all 128 bytes and rejects extra bits and missing by
   assert(!validPriority(Array(129).fill(0), 1025))
 })
 
-test('ABI 37 accepts delayed settlement only with the scheduled future proof', async () => {
+test('ABI 38 accepts delayed settlement only with the scheduled future proof', async () => {
   const { surveyEvidence } = await import('../sdk/foundationRead.js')
   const hash = '0x' + 'ab'.repeat(32)
   const sig = '0x' + '12'.repeat(48)
@@ -680,7 +723,7 @@ test('ABI 37 accepts delayed settlement only with the scheduled future proof', a
 
 test('surface 6 reports directed water and rejects a rising outlet or missing port', async () => {
   const rows: Record<string, unknown> = {
-    'WorldTiles.Cells': [[[1,0,false,-2], [[25,23,25,23],24,2,3,true,-2,-1024,1],
+    'WorldTiles.Cells': [[[1,0,-2], [[25,23,25,23],24,2,3,true,-2,-1024,1],
       [2,0,0], [[0,1,-1,0],6,24,[1,23]]]],
   }
   const s = { encode: () => '', read: (_:number,key:string) => rows[key] } as unknown as Snapshot
@@ -697,7 +740,7 @@ test('a compact viewport hydrates the same head, refreshes title, and never need
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
-    'GeographyView.Territory': [256, 39765626880, 500, 200, Array(12).fill(1)],
+    'GeographyView.Territory': [256, 400000000, 500, 200, Array(12).fill(1)],
     'Estate.Page': [[0, 1, 2, 3, false]],
     'Estate.Totals': [500, 1, 0, [2, 3]],
     'Estate.Inventory': [0, 0, 0],
@@ -705,7 +748,7 @@ test('a compact viewport hydrates the same head, refreshes title, and never need
     'Rounds.Status': [20, 1, 0, 500, 999, [], null],
     'Settlement.Money': [unit, 0, 0, 0, 0, unit, 0],
     'WorldAtlas.Chunk': [2, ...Array(63).fill(0)],
-    'WorldTiles.Cells': [[[1, 0, true, 1, 0, 0, [2, 3], 15],
+    'WorldTiles.Cells': [[[1, 0, 1, 0, 0, [2, 3], 15],
       [[4,4,4,4],4,0,0,false,1,0,0], [0,0,0], [[0,0,0,0],0,null,null]]],
   }
   const snap = {

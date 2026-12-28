@@ -157,7 +157,7 @@ export function gameClient(
       const priority = Array<number>(Math.ceil(targets.length / 8)).fill(0)
       targets.forEach((id, i) => {
         const p = now.plots.find((row) => row.id === id)
-        requireCurrent(p?.sale && !p.owner && (now.block >= p.until || p.discoverer === owner))
+        requireCurrent(p && !p.owner && (now.block >= p.until || p.discoverer === owner))
         if (displayed.block !== undefined)
           requireCurrent(displayed.block < p.until === now.block < p.until)
         if (now.block < p.until) priority[i >> 3] = priority[i >> 3]! | (1 << (i % 8))
@@ -350,7 +350,7 @@ export function gameClient(
       ore: Number(subject.inventory[2]),
       land: now.plots.filter((p) => p.ownerSerial === serial).length,
       priority: now.plots.filter(
-        (p) => p.sale && !p.owner && p.discovererSerial === serial && p.until > now.block,
+        (p) => !p.owner && p.discovererSerial === serial && p.until > now.block,
       ).length,
     }
     return {

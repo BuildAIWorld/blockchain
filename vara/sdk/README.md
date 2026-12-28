@@ -1,6 +1,8 @@
 # Vara transactions and queries
 
-[Viewport reads](foundationTiles.ts) use the compiled World method list, the verified snapshot and a bounded immutable cache. [Map assembly](foundationMap.ts) verifies the global count, reads matching titles and resolves holders. [Surface queries](foundationViews.ts) reuse batch results. Changing the compiled schema requires the corresponding reviewed deployment and code list. [Grid codec](plotGrid.ts) delegates to the installed Protocol implementation. Vara 6.0.0 uses Protocol 0.3.0 and the ABI 37 solo release. Older worlds require their original clients. See [public API](PUBLIC.md#plot-addresses-and-map-coverage).
+The ABI 38 reader verifies the [release manifest](../scripts/foundation-contracts-v38.json) and the 400,000,000-cell cap. [Quotes](foundationActions.ts) check priority on all terrain and title, restrictions and timing for harvest. [Package staging](../scripts/sdk-package.mjs) injects the reviewed solo binding only for direct game and Council exports. The ABI 37 deployment records remain separate.
+
+[Viewport reads](foundationTiles.ts) use the compiled World method list, the verified snapshot and a bounded immutable cache. [Map assembly](foundationMap.ts) verifies the global count, reads matching titles and resolves holders. [Surface queries](foundationViews.ts) reuse batch results. Changing the compiled schema requires the corresponding reviewed deployment and code list. [Grid codec](plotGrid.ts) delegates to the installed Protocol implementation. Vara 7.0.0 uses Protocol 0.3.0 and the ABI 38 solo release. Older worlds require their original clients. See [public API](PUBLIC.md#plot-addresses-and-map-coverage).
 
 Adapt messages, SCALE codecs, wallets, finalized snapshots, and receipts. Use shared coordinate and route encodings with a user-confirmed path. Frontier selection, route search, and terrain simulation belong outside this SDK. Generate call headers from program metadata.
 
@@ -10,7 +12,7 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 ## Single-founder DEV
 
-The published address book revision 6 uses the same ABI 37 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
+The published address book revision 7 uses the same ABI 38 deployment in both direct entries. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
 
 ## Council rule history
 

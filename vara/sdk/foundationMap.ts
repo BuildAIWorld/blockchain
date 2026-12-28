@@ -73,7 +73,7 @@ export async function mapPage(s: Snapshot, start: number) {
   const rows = (await s.read(
     4,
     'GeographyView.Page',
-    'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>',
+    'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>',
     s.encode('u64', start),
   )) as Cell[]
   if (
@@ -106,7 +106,7 @@ async function withTitles(s: Snapshot, rows: Cell[]) {
     return who
   }
   const plots = await Promise.all(
-    rows.map(async ([id, found, sale, elevation, until, round, initial, mask], i) => {
+    rows.map(async ([id, found, elevation, until, round, initial, mask], i) => {
       const title = holdings[i]
       if (!title) throw Error('WORLD_STOCK_PENDING')
       const [holder, revision, wood, ore, prepared] = title
@@ -119,7 +119,6 @@ async function withTitles(s: Snapshot, rows: Cell[]) {
         ownerSerial: holder || undefined,
         discoverer,
         discovererSerial: found || undefined,
-        sale,
         elevation,
         until,
         round,
@@ -196,8 +195,7 @@ export function mapReader(client: Foundation) {
         [number, number, number]
       >,
     ])
-    const cap = 39765626880
-    const { side, active, count, habitable, centers } = territory
+    const { side, active: cap, count, habitable, centers } = territory
     const [delivered, sales] = totals
     const { origins: originPopulation, nextRuleBlock, rules, handovers, surveyLimit } = schedule
     const [revision, minted, current, inbox, ttl] = handovers
@@ -210,8 +208,6 @@ export function mapReader(client: Foundation) {
       originPopulation.length !== 12 ||
       originPopulation.reduce((n, m) => n + m, 0) !== population ||
       side < 256 ||
-      active !== cap ||
-      count > active ||
       (nextRuleBlock !== null && nextRuleBlock <= block)
     )
       throw Error('WORLD_RULES')
@@ -325,7 +321,7 @@ export function mapReader(client: Foundation) {
       habitable,
       centers,
       side,
-      active,
+      active: cap,
       revealed: count,
       viewport,
       cap,

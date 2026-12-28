@@ -282,17 +282,16 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
             s.read(
               4,
               'GeographyView.Page',
-              'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>',
+              'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>',
               encoded,
-            ) as Promise<[number, number, boolean, number, number][]>,
+            ) as Promise<[number, number, number, number][]>,
           ])
           const cell = rows[0]
           check(
             title?.[1] === 1 &&
               cell?.[0] === id &&
-              cell[2] &&
-              (now >= cell[4] || cell[1] === token) &&
-              Number(now < cell[4]) === ((a.priority[i >> 3]! >> (i % 8)) & 1),
+              (now >= cell[3] || cell[1] === token) &&
+              Number(now < cell[3]) === ((a.priority[i >> 3]! >> (i % 8)) & 1),
           )
         }
         return tx(
@@ -345,7 +344,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
         a.fare + BigInt(n) * deposit,
       )
     }
-    case 'harvest':
+    case 'harvest': {
       check(
         valid(a.id) &&
           [0, 1].includes(a.resource) &&
@@ -356,6 +355,15 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
           a.count <= a.remaining &&
           a.remaining <= 0xffffffff,
       )
+      const title = (await s.read(
+        5, 'Estate.Title', 'Option<(i8,u8,u64,u64,u64,u8,u64,u64,u64)>', encode('u64', a.id),
+      )) as number[] | null
+      check(title && BigInt(title[6]!) === a.revision && !title[8] && !(title[5]! & 4))
+      if (title[2]) check((title[4] || title[2]) === token)
+      else {
+        const cell = (await tileAt(s, a.id))?.[0]
+        check(cell && now >= cell[3])
+      }
       return tx(
         5,
         client.target(
@@ -375,6 +383,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
           ]),
         ),
       )
+    }
     case 'prepare':
       check(valid(a.id))
       return tx(

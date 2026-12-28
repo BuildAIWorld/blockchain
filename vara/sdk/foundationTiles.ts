@@ -3,9 +3,9 @@
 import { worldId, worldNeighbors, worldPoint, plotLocation } from '@myaiworld/protocol'
 import type { Snapshot } from './foundation.js'
 
-export const mapAbi = 37
+export const mapAbi = 38
 export type Viewport = { x: number; z: number; radius: number }
-export type Cell = [number, number, boolean, number, number, number, [number, number], number]
+export type Cell = [number, number, number, number, number, [number, number], number]
 type Four = [number, number, number, number]
 export type Tile = [
   Cell,
@@ -31,7 +31,7 @@ export async function tileAt(s: Snapshot, id: number) {
 }
 
 export const cellsType =
-  'Option<Vec<((u64,u64,bool,i8,u32,u32,[u32;2],u8),([i32;4],i32,u16,u8,bool,i8,i16,i16),(u8,u8,i16),([i8;4],u8,Option<i16>,Option<(u8,i16)>))>>'
+  'Option<Vec<((u64,u64,i8,u32,u32,[u32;2],u8),([i32;4],i32,u16,u8,bool,i8,i16,i16),(u8,u8,i16),([i8;4],u8,Option<i16>,Option<(u8,i16)>))>>'
 type Chunk = { bitmap: bigint[]; cells: Map<number, Tile> }
 type Frame = {
   world: string
@@ -47,6 +47,7 @@ export async function territoryAt(s: Snapshot) {
     'GeographyView.Territory',
     '(u32,u64,u64,u64,Vec<u64>)',
   )) as [number, number, number, number, number[]]
+  if (active !== 400_000_000 || count > active) throw Error('WORLD_RULES')
   return { side, active, count, habitable, centers }
 }
 
@@ -131,7 +132,7 @@ export function tileReader() {
         chunks.set(key, { bitmap, cells })
         for (const row of cells.values()) {
           const tile = structuredClone(row)
-          tile[0][7] =
+          tile[0][6] =
             count >= cap
               ? 0
               : worldNeighbors(tile[0][0]).reduce(

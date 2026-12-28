@@ -38,6 +38,11 @@ assert.throws(() => directCondition('test'))
 await assert.rejects(createGameClient({ environment: 'main' }), /WORLD_UNCONFIGURED/)
 await assert.rejects(createCouncilClient({ environment: 'test' }), /WORLD_UNCONFIGURED/)
 if (false) {
+  const plot = (await game()).plots[0]!
+  const deadline: number = plot.until
+  assert(Number.isInteger(deadline))
+  // @ts-expect-error Primary eligibility is determined by title and deadline.
+  void plot.sale
   const client = await council()
   const comparison: RuleComparison = await client.ruleComparison!(hex, 1)
   assert.equal(comparison.version, 1)
@@ -49,7 +54,7 @@ if (false) {
 Object.defineProperty(globalThis, 'location', { value: { origin: 'http://127.0.0.1:4178' } })
 if (process.execArgv.includes('--conditions=' + directCondition('dev'))) {
   assert.equal(councilTarget(dev).genesis, config.genesis)
-  assert.equal(councilTarget(dev).abi, 37)
+  assert.equal(councilTarget(dev).abi, 38)
   await assert.rejects(createGameClient(dev), /LOCAL_ONLY/)
 } else {
   assert.throws(() => councilTarget(dev), /WORLD_UNCONFIGURED/)

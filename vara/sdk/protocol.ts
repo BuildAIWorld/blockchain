@@ -182,7 +182,7 @@ export function validateProtocol(
     schema,
     metres,
     initialSide,
-    cap,
+    cap: Number(cap),
     grid,
     terrain: terrain as 1 | 2 | 3 | 4 | 5,
     wood,

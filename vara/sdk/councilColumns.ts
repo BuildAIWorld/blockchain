@@ -43,7 +43,7 @@ export const columns: Record<string, string> = {
   'WorldTiles.Cells': 'cell surface habitat watershed',
   'WorldAtlas.ClosedRound': 'until closed version orders draw',
   'WorldAtlas.Origin': 'terrain version height seed source',
-  'GeographyView.Page': 'plot discoverer sale elevation until round initial mask',
+  'GeographyView.Page': 'plot discoverer elevation until round initial mask',
   'GeographyView.Territory': 'side capacity revealed habitable origins',
   'GeographyView.Unallocated': 'wood ore',
   'Placement.Status': 'status token',

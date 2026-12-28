@@ -29,7 +29,7 @@ function fixture() {
       )
       calls.push(offsets)
       const data = offsets.map((n): Tile => [
-        [worldId(cx * 64 + (n % 64), cz * 64 + (n >> 6)), 0, true, 1, 0, 1, [3, 4], 15],
+        [worldId(cx * 64 + (n % 64), cz * 64 + (n >> 6)), 0, 1, 0, 1, [3, 4], 15],
         [[2, 3, 4, 5], 3, 3, 0, false, 1, -10, 20],
         [0, 0, 0],
         [[1, 2, -1, -2], 0, null, null],
@@ -47,9 +47,9 @@ function fixture() {
   }
 }
 
-test('ABI 37 compact SCALE and bounded explorer inputs match Rust and stay off the old binding', () => {
+test('ABI 38 compact SCALE and bounded explorer inputs match Rust and stay off the old binding', () => {
   const [args, result] = rustInventory().get('WorldTiles.Cells')!
-  assert.equal(result!.replace('u64,u64,i8,', 'u64,u64,bool,i8,'), cellsType)
+  assert.equal(result, cellsType)
   assert.equal(selector(4, 'WorldTiles.Cells').service, 3)
   const encode = (type: string, value: unknown) => registry.createType(type, value).toHex()
   const run = (offsets: string) =>
@@ -82,12 +82,12 @@ test('sparse and dense frames retain precision, delta batches and isolation at n
   )
   assert.equal(first.tiles.length, 66)
   assert.equal(first.tiles.at(-1)![0][0], worldId(-1021, -1022))
-  first.tiles[0]![0][6][0] = 999
+  first.tiles[0]![0][5][0] = 999
   rows[2] = 30
   const next = await load({ ...s, at: '0xbb' }, 3, 67, 67, view)
   assert.deepEqual(calls.at(-1), [132])
-  assert.equal(next.tiles[0]![0][6][0], 3)
-  assert.ok(next.tiles.every((t) => t[0][7] === 0))
+  assert.equal(next.tiles[0]![0][5][0], 3)
+  assert.ok(next.tiles.every((t) => t[0][6] === 0))
   rows[1] = 0
   await load({ ...s, at: '0xcc' }, 4, 68, 100, view)
   assert.deepEqual(calls.at(-1), [129, 130, 131, 132])
@@ -106,7 +106,7 @@ test('high bits and the outermost cells never wrap, malformed and oversized view
   for (const x of [-524288, 524287]) {
     const { tiles } = await load(s, 1, 2, 20, { x, z: x, radius: 0 })
     assert.equal(tiles[0]![0][0], worldId(x, x))
-    assert.equal(tiles[0]![0][7], x < 0 ? 10 : 5)
+    assert.equal(tiles[0]![0][6], x < 0 ? 10 : 5)
   }
   for (const radius of [-1, 0.2, 129])
     await assert.rejects(load(s, 1, 1, 20, { x: 0, z: 0, radius }), /WORLD_VIEWPORT/)
@@ -124,12 +124,12 @@ test('high bits and the outermost cells never wrap, malformed and oversized view
   }
 })
 
-test('newly compiled World selectors and Council read routes agree with the isolated ABI 37 lock', async () => {
-  const { default: lock } = await import('../scripts/foundation-contracts-v37.json', { with: { type: 'json' } })
+test('newly compiled World selectors and Council read routes agree with the isolated ABI 38 lock', async () => {
+  const { default: lock } = await import('../scripts/foundation-contracts-v38.json', { with: { type: 'json' } })
   const { mapAbi } = await import('../sdk/foundationTiles.js')
   const { explorer } = await import('../sdk/councilExplorer.js')
   const route = selector
-  assert.equal(mapAbi, 37)
+  assert.equal(mapAbi, 38)
   assert.deepEqual(route(4, 'WorldTiles.Cells'), {
     header: lock[4].headers['WorldTiles.Cells'],
     service: 3,
@@ -138,6 +138,16 @@ test('newly compiled World selectors and Council read routes agree with the isol
   const { catalog } = explorer({ peers: lock.map((p: { codeId: string }) => p.codeId) })
   const method = (key: string) => catalog.find((r: { method: string }) => r.method === key)
   assert.equal(method('WorldTiles.Cells').kind, 'read')
+  const page = method('GeographyView.Page')
+  assert.equal(page.columns, 'plot discoverer elevation until round initial mask')
+  assert.equal(page.output, 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>')
+  assert.equal(page.output, rustInventory().get('GeographyView.Page')![1])
+  const rows = Array.from({ length: 108 }, (_, i) => [
+    worldId(i - 54, 0), 0, 1, 0, 0, [4 + i, 1], 15,
+  ])
+  const encoded = registry.createType(page.output, rows).toU8a()
+  assert.deepEqual(registry.createType(page.output, encoded).toJSON(), rows)
+
   assert.equal(method('WorldActivity.Record').kind, 'callback')
   assert.equal(method('WorldAtlas.Origin').output, '(u16,u16,u32,H256,u32)')
   assert.equal(
