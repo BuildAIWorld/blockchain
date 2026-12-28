@@ -1,5 +1,13 @@
 # Vara program tooling
 
+## ABI 37 local multiplayer experiment
+
+On the existing 9944 Development chain, [deployment](activity-deploy.mjs) accepts `--inspect-37` for read-only checks. Its separately authorized `--deploy-37` installs the matching verifier and uses an independent check-37 journal. The ABI 33 flags and solo journals retain their original meaning. The binding is private to the [DEV adapter](../sdk/diffusionDev.ts).
+
+Use an isolated build of vara with the matching Grid 2 Protocol and Game Core candidates. Keep the working directory at the local vara with its existing .local journal. Run Node on that build's [driver](diffusion-run.mjs) with `--inspect <world-root> <unique-run-id>` for a finalized read. The separately authorized `--walk` mode signs with public Development accounts, funds empty test accounts and runs one connected expansion from the first origin. It requires an idle round boundary with the expected count. Investigate any interruption before signing again. The [recorder](activity-evidence.mjs) retains transaction evidence, block events, finality notifications and snapshots. It refuses reused filenames.
+
+Run the isolated [audit](diffusion-audit.mjs) with `<unused-result.json> <walk-chain.jsonl>` or `--partial <walk-chain.jsonl>` for interim checks. The [plotter](diffusion-plot.mjs) takes the result and an unused output prefix for two CSV files and one SVG. The replay assumes authentic finalized RPC responses. Local arrival times are observations of the client. A block's bank transfers include all work in that block.
+
 Build Wasm, export call headers, deploy programs, and run isolated regressions. Confirm the network and whether the command writes the default manifest before running it. Keep game algorithms outside these scripts.
 
 ## Purchase capacity lab
@@ -318,3 +326,15 @@ proofs. Keep the older capacity workload on its separate test world.
 ## Coordinate queries and STDiff
 
 [ABI 37](foundation-contracts-v37.json) uses WorldTiles.Cells at service 3 and WorldAtlas.ClosedRound for draw evidence. [ABI 36](foundation-contracts-v36.json) is the previous build lock. The solo deployment, evidence and relay tools use ABI 37. The check-37 audit reads the separate multiplayer journal.
+
+Set `STDIFF_ARCHIVE` to the isolated source root extracted from the ABI 36 archive, containing contracts/world and contracts/shared. Run `node scripts/stdiff-replay.mjs .local/terrain-33-*-A-chain.jsonl .local/terrain-33-*-B-chain.jsonl .local/terrain-33-*-C-chain.jsonl` from vara with the three EXP-0006 captures for one world, the installed dependencies and the local offline Rust toolchain. [The driver](stdiff-replay.mjs) calls the ABI 33 evidence verifier, then runs the archived native World replay with the archived samples, travel and activity entries, proofs and original claims. Rust independently derives the two seeds and checks each settlement receipt. The relay timestamp is unavailable, so the test uses the earliest allowed pulse timestamp and the actual block height. It checks samples, allocation pools, persisted surfaces, stock at reveal, winners, expiry, coordinates and the geographical inputs to climate observations. The archived weather replies are checked at the original heights. This does not run a new chain, submit a transaction or render a client.
+
+## Activity test world
+
+The [ABI 33 lock](foundation-contracts-v33.json) is for the existing local Development node only. The [ABI comparison](foundation-abi.mjs) pins every earlier method header and service position. [Build checks](foundation-build.mjs) also verify the peer receiver header. The historical capacity check uses the ABI 32 lock. Build that revision from its original checkout. No script here updates SDK pins.
+
+From vara, `node scripts/activity-deploy.mjs --inspect` verifies the saved test manifest, eleven active programs, verifier and installed sizes. The separately authorized `--deploy` form signs with public test accounts, writes the isolated check-33 journal and reuses the verifier. [Binding evidence](activity-binding.mjs) takes a finalized deployment log and an unused output filename. Capture it before the node prunes old state.
+
+[Scenario driver](activity-run.mjs) takes the full test root, unique alphanumeric run ID and inclusive first and last rounds. Signing requires explicit authorization. Only start 0 through 12 on an unused world and 13 through 13 after the preceding rounds. The driver funds isolated DEV accounts, submits orders and relays the specified pulse except on expiry. It preserves failed attempts. Never repeat a completed interval. The first run records the preflight baseline. [Evidence](activity-evidence.mjs) also accepts just root and run ID for a read-only follow-up. [Storage](activity-storage.mjs) accepts chronological chain JSONL filenames and saves finalized page payload hashes. Supply all earlier runs too so the installation snapshot can be reused.
+
+Offline with Node 24 and the repository lock installed, pass the chronological files to `node scripts/activity-audit.mjs <unused-output.json> <files...>` and `node scripts/activity-cases.mjs <files...>`. The [audit](activity-audit.mjs) decodes saved SCALE replies, checks final receipts, travel, new activity, refund transfers, Quicknet signatures using the locked @noble/curves package, both draw domains and terrain vectors. [Cases](activity-cases.mjs) checks the full schedule, the later snapshot and rejection of altered evidence. These checks assume the archived finalized blocks are authentic. They do not verify consensus or infer independent entropy from source heights.

@@ -2,6 +2,8 @@
 
 The ABI 38 reader verifies the [release manifest](../scripts/foundation-contracts-v38.json) and the 400,000,000-cell cap. [Quotes](foundationActions.ts) check priority on all terrain and title, restrictions and timing for harvest. [Package staging](../scripts/sdk-package.mjs) injects the reviewed solo binding only for direct game and Council exports. The ABI 37 deployment records remain separate.
 
+[The private DEV adapter](diffusionDev.ts) checks a separately verified ABI 37 multi-account journal against the connected first block, directory, code catalog, ABI hash, grid and peer addresses. It exposes the existing Foundation snapshot and transaction methods to the local experiment only. It is excluded from public npm entry points and does not relax the public single-wallet checks.
+
 [Viewport reads](foundationTiles.ts) use the compiled World method list, the verified snapshot and a bounded immutable cache. [Map assembly](foundationMap.ts) verifies the global count, reads matching titles and resolves holders. [Surface queries](foundationViews.ts) reuse batch results. Changing the compiled schema requires the corresponding reviewed deployment and code list. [Grid codec](plotGrid.ts) delegates to the installed Protocol implementation. Vara 7.0.0 uses Protocol 0.3.0 and the ABI 38 solo release. Older worlds require their original clients. See [public API](PUBLIC.md#plot-addresses-and-map-coverage).
 
 Adapt messages, SCALE codecs, wallets, finalized snapshots, and receipts. Use shared coordinate and route encodings with a user-confirmed path. Frontier selection, route search, and terrain simulation belong outside this SDK. Generate call headers from program metadata.
