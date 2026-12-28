@@ -47,7 +47,11 @@ if (import.meta.main) {
     const { default: current } = await import('./foundation-contracts-v37.json', {
       with: { type: 'json' },
     })
-    checkMetadata(builds, current)
+    const { default: allTerrain } = await import('./foundation-contracts-v38.json', {
+      with: { type: 'json' },
+    })
+    checkMetadata(builds, allTerrain)
+    checkAllTerrain(current, allTerrain)
     checkGrid2(tiles, current)
     checkTiles(compact, tiles)
     checkAdditions(activity)
@@ -143,4 +147,21 @@ export function checkGrid2(previous, current) {
   w.headers = Object.fromEntries(entries)
   assert.deepEqual(current, expected)
   assert.deepEqual(Object.keys(current[4].headers), Object.keys(w.headers))
+}
+
+// World page and tile replies and the Land delivery tuple lose the sale flag.
+export function checkAllTerrain(previous, current) {
+  const expected = structuredClone(previous)
+  for (const role of [4, 5]) {
+    assert.notEqual(current[role].codeId, previous[role].codeId)
+    expected[role].codeId = current[role].codeId
+    expected[role].bytes = current[role].bytes
+  }
+  expected[4].headers['WorldTiles.Cells'] = '0x474d01109b97fc27d69ed95700000000'
+  expected[4].headers['GeographyView.Page'] = '0x474d0110daa45e8967e2534000000000'
+  expected[4].headers['GeographyView.Territory'] = '0x474d0110daa45e8967e2534001000000'
+  expected[4].headers['GeographyView.Unallocated'] = '0x474d0110daa45e8967e2534002000000'
+  expected[5].headers['Delivery.Accept'] = '0x474d0110c5e4c0e6ce8f5ed500000000'
+  expected[5].headers['Delivery.Receipt'] = '0x474d0110c5e4c0e6ce8f5ed501000000'
+  assert.deepEqual(current, expected)
 }

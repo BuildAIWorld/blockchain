@@ -13,7 +13,7 @@ impl WorldTiles<'_> {
         offsets: Vec<u16>,
     ) -> Option<
         Vec<(
-            (u64, u64, bool, i8, u32, u32, [u32; 2], u8),
+            (u64, u64, i8, u32, u32, [u32; 2], u8),
             ([i32; 4], i32, u16, u8, bool, i8, i16, i16),
             (u8, u8, i16),
             ([i8; 4], u8, Option<i16>, Option<(u8, i16)>),
@@ -110,7 +110,7 @@ mod tests {
             assert!(view.cells(c, c, (0..65).collect()).is_none());
             state.borrow_mut().grid.revealed = CAP;
             let closed = view.cells(c, c, offsets).unwrap();
-            assert!(closed.iter().all(|row| row.0.7 == 0));
+            assert!(closed.iter().all(|row| row.0.6 == 0));
         }
     }
 }

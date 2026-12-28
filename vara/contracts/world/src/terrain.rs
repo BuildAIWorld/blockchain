@@ -75,7 +75,6 @@ impl Geography {
             initial: [wood, ore],
             discoverer: owner,
             until: 0,
-            sale: elevation > 0 && (origin || noise[1] >= 36),
             elevation,
             round,
         }
@@ -219,7 +218,6 @@ mod tests {
                         plot.flow.2.map_or(0, |v| i64::from(v.1)),
                         i64::from(plot.initial[0]),
                         i64::from(plot.initial[1]),
-                        i64::from(plot.sale),
                     ]);
                     println!("sample {row:?}");
                 }
@@ -283,7 +281,7 @@ mod tests {
             assert!(
                 w.plots
                     .values()
-                    .all(|p| p.sale && is_plain(p.elevation) && p.surface.water == 0)
+                    .all(|p| p.until == 0 && is_plain(p.elevation) && p.surface.water == 0)
             );
             for p in w.plots.values() {
                 assert!(p.surface.corners.iter().all(|h| (24..=30).contains(h)));

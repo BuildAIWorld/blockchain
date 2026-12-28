@@ -62,7 +62,7 @@ impl Operations<'_> {
                 .get(&id)
                 .is_some_and(|p| p.rights.revision == revision)
             && match action {
-                3 => s.harvest(token, id, mask, remaining, count),
+                3 => s.harvest(token, id, mask, remaining, count, now),
                 4 => s.prepare(token, id),
                 _ => false,
             };

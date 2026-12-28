@@ -165,7 +165,7 @@ mod tests {
     fn lost_middle_and_expired_orders_preserve_fare_once() {
         let mut s = State::default();
         for id in 1..=3 {
-            assert!(s.receive((id, 1, true, 1, 0, 1, [4, 1])))
+            assert!(s.receive((id, 1, 1, 0, 1, [4, 1])))
         }
         assert!(s.buy(2, &[2], 1));
         let unit = s.rules.at(1).buy;
@@ -226,7 +226,7 @@ mod tests {
             } else {
                 0
             };
-            assert!(s.receive((id, 1, true, 1, until, 1, [0, 0])));
+            assert!(s.receive((id, 1, 1, until, 1, [0, 0])));
         }
         let mut mask = vec![0; 128];
         mask[0] = 128;

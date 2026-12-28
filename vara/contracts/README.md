@@ -1,5 +1,7 @@
 # Vara program catalog
 
+[ABI 38](../scripts/foundation-contracts-v38.json) uses the [shared reveal and stock limits](shared/continent.rs). World issues geography and priority. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
+
 [Beacon](beacon/README.md) verifies quicknet signatures independently of the foundation role table. Its address is pinned by World code.
 
 [Blockchain](../../README.md) · [Contract domains](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md) · [Long-term interfaces](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md)

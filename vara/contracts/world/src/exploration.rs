@@ -109,9 +109,7 @@ impl Geography {
             let id = *id;
             let winner = discoverer(&mut draw, id, players);
             let mut plot = self.issue(id, winner, noise, self.round);
-            if plot.sale {
-                plot.until = now.saturating_add(terms.priority);
-            }
+            plot.until = now.saturating_add(terms.priority);
             assert!(self.plots.insert(id, plot).is_none());
         }
         self.seal_round(now, Some((seed, source_height)));

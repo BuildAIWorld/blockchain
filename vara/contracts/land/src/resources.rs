@@ -1,12 +1,20 @@
 use crate::*;
 impl State {
-    // Public resources and titled plots only. Unsold deposits stay intact.
-    pub fn harvest(&mut self, who: TokenId, id: Id, kind: u8, remaining: u32, n: u32) -> bool {
+    // Evaluate priority at execution, after asynchronous resident authorization.
+    pub fn harvest(
+        &mut self,
+        who: TokenId,
+        id: Id,
+        kind: u8,
+        remaining: u32,
+        n: u32,
+        now: u32,
+    ) -> bool {
         let Some(p) = self.plots.get_mut(&id) else {
             return false;
         };
         if who == 0
-            || (p.sale && p.owner == 0)
+            || (p.owner == 0 && now < p.until)
             || !p.rights.unlocked(assets::NO_HARVEST)
             || (p.owner != 0
                 && who

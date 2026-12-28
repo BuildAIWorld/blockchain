@@ -7,7 +7,7 @@ import { blake2AsHex } from '@polkadot/util-crypto'
 import { onDev, submit } from './chain.mjs'
 import { reader, journalPath, soloPath } from './contract-release.mjs'
 import { payload, beacon as original, verifier37 } from './beacon.mjs'
-import current from './foundation-contracts-v37.json' with { type: 'json' }
+import current from './foundation-contracts-v38.json' with { type: 'json' }
 import historical from './foundation-contracts-v32.json' with { type: 'json' }
 import previous from './game-dev-v31-solo.json' with { type: 'json' }
 
@@ -38,7 +38,7 @@ async function run(ctx, solo) {
   const { api, ws, keyring } = ctx
   const operator = keyring.addFromUri('//WorldDev//Quicknet//' + (solo ? 'Solo' : 'Check'))
   const { peers, pin, verified } = JSON.parse(readFileSync(solo ? soloPath : journalPath, 'utf8'))
-  assert(verified && pin.abi === (solo ? 37 : 32) && !!pin.control === solo)
+  assert(verified && pin.abi === (solo ? 38 : 32) && !!pin.control === solo)
   assert.equal(pin.network, api.genesisHash.toHex())
   assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), previous.block)
   assert.equal(pin.block, previous.block)

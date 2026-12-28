@@ -8,7 +8,6 @@ pub struct Plot {
     pub initial: [u32; 2],
     pub until: u32,
     pub discoverer: u64,
-    pub sale: bool,
     pub elevation: i8,
     pub round: u32,
 }
@@ -79,11 +78,10 @@ impl Geography {
         &self,
         id: Id,
         p: &Plot,
-    ) -> (u64, u64, bool, i8, u32, u32, [u32; 2], u8) {
+    ) -> (u64, u64, i8, u32, u32, [u32; 2], u8) {
         (
             id,
             p.discoverer,
-            p.sale,
             p.elevation,
             p.until,
             p.round,
@@ -132,7 +130,7 @@ impl GeographyView<'_> {
         )
     }
     #[export]
-    pub fn page(&self, start: u64) -> Vec<(u64, u64, bool, i8, u32, u32, [u32; 2], u8)> {
+    pub fn page(&self, start: u64) -> Vec<(u64, u64, i8, u32, u32, [u32; 2], u8)> {
         let s = self.0.state.borrow();
         s.plots
             .range(start..)

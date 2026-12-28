@@ -762,8 +762,14 @@ fn full_round_has_eight_distinct_residents_and_sixty_four_claims() {
         assert_eq!(status, Some(if i < 8 { 1 } else { 0 }));
     }
     assert_eq!(m.pending.len(), 8);
+    let until = 10 + m.round_rules().priority;
+    assert!(m.plots.values().all(|p| p.until == 0));
     assert_eq!(m.settle([9; 32], 10, 10), 64 * FEE);
     assert_eq!(m.plots.len(), before + 64);
+    assert_eq!(m.plots.values().filter(|p| p.until == until).count(), 64);
+    for plot in m.plots.values() {
+        assert_eq!(plot.until, if plot.discoverer == 0 { 0 } else { until });
+    }
     for n in 10..=18 {
         let key = (ActorId::new([n; 32]), 2);
         assert_eq!(m.receipts[&key].5, if n == 18 { 8 * FEE } else { 0 });

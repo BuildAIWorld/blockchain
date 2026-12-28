@@ -1,5 +1,7 @@
 # World
 
+ABI 38 removes the sale flag from stored plots, both map queries and the delivery to Land. All 108 origins start with a zero priority deadline. Every successful discovery receives the priority window locked by its round. Capacity is 400,000,000 revealed cells.
+
 World uses a [stateless verifier](../beacon/README.md) for the final survey input. Surface 6 extends shared vertices and records water levels. The settlement window requires a live relay.
 
 [Geography and terrain](src/README.md) maintain the coordinate domain, immutable original stocks and discovery index. First grant comes from the committed registry. The rehearsal profile (`--features rehearsal`) exports only an isolated delivery fixture and is mutually exclusive with the game build.

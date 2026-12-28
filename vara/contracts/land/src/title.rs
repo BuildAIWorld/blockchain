@@ -10,7 +10,6 @@ impl State {
                         p.rights.revision == 0
                             && p.rights.jurisdiction == 0
                             && p.rights.unlocked(assets::NO_TRANSFER)
-                            && p.sale
                             && p.owner == 0
                             && (now >= p.until || p.discoverer == buyer)
                     })

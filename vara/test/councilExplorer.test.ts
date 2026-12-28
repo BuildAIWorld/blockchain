@@ -42,22 +42,29 @@ function fixture(missing = -1) {
   return { ...explorer(client as unknown as Foundation), calls, snapshots: () => snapshots }
 }
 
-test('ABI 37 matches current Rust exports and omits retired queries', () => {
+test('ABI 38 matches current Rust exports and omits retired queries', () => {
   const current = rustInventory()
-  const lock = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v37.json', import.meta.url), 'utf8'))
+  const lock = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v38.json', import.meta.url), 'utf8'))
+  // The contract release precedes SDK publication. Verify both sides of the field removal.
+  const published = new Map(current)
+  for (const key of ['WorldTiles.Cells', 'GeographyView.Page']) {
+    const [args, output] = current.get(key)!
+    assert.ok(output!.includes('u64,u64,i8,u32,u32,[u32;2],u8'))
+    published.set(key, [args!, output!.replace('u64,u64,i8,', 'u64,u64,bool,i8,')])
+  }
   for (const program of lock) for (const method of Object.keys(program.headers)) {
     assert.ok(current.has(method), method)
-    assert.deepEqual(signatures[method as keyof typeof signatures], current.get(method), method)
+    assert.deepEqual(signatures[method as keyof typeof signatures], published.get(method), method)
   }
   assert.deepEqual(current.get('WorldAtlas.Origin'), ['', '(u16,u16,u32,H256,u32)'])
   assert.deepEqual(current.get('GeographyView.Territory'), ['', '(u32,u64,u64,u64,Vec<u64>)'])
   assert.deepEqual(current.get('WorldTiles.Cells'), [
     'cx: i32, cz: i32, offsets: Vec<u16>',
-    'Option<Vec<((u64,u64,bool,i8,u32,u32,[u32;2],u8),([i32;4],i32,u16,u8,bool,i8,i16,i16),(u8,u8,i16),([i8;4],u8,Option<i16>,Option<(u8,i16)>))>>',
+    'Option<Vec<((u64,u64,i8,u32,u32,[u32;2],u8),([i32;4],i32,u16,u8,bool,i8,i16,i16),(u8,u8,i16),([i8;4],u8,Option<i16>,Option<(u8,i16)>))>>',
   ])
   for (const key of ['WorldSurface.Habitat','WorldSurface.Watershed','WorldSurface.SurfaceAt','Rounds.Evidence'])
     assert.equal(current.has(key),false)
-  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi(current))
+  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi(published))
 })
 
 test('catalog matches every deployed header and only public immutable methods reach snapshots', async () => {

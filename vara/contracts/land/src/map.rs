@@ -1,12 +1,11 @@
 // World chooses initial stocks and priority. Re-delivery never changes title,
 // the remaining deposits or the original priority deadline.
 use crate::*;
-pub type Parcel = (Id, u64, bool, i8, u32, u32, [u32; 2]);
+pub type Parcel = (Id, u64, i8, u32, u32, [u32; 2]);
 #[derive(Default)]
 pub struct Plot {
     pub digest: [u8; 32],
     pub discoverer: u64,
-    pub sale: bool,
     pub elevation: i8,
     pub until: u32,
     pub wood: u32,
@@ -17,7 +16,7 @@ pub struct Plot {
 }
 impl State {
     pub fn receive(&mut self, row: Parcel) -> bool {
-        let (id, discoverer, sale, elevation, until, _, [wood, ore]) = row;
+        let (id, discoverer, elevation, until, _, [wood, ore]) = row;
         let digest: [u8; 32] = Blake2s256::digest(row.encode()).into();
         if let Some(p) = self.plots.get(&id) {
             if p.digest != digest {
@@ -38,7 +37,6 @@ impl State {
             Plot {
                 digest,
                 discoverer,
-                sale,
                 elevation,
                 until,
                 wood,

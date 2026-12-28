@@ -1,5 +1,7 @@
 # Shared contract primitives
 
+[Continent](continent.rs) defines the lifetime reveal cap and wood and ore pools. World debits initial stocks and Land bounds accepted deliveries against the same constants. The coordinate domain stays independent of the cap.
+
 [Program catalog](../README.md)
 
 Source-level modules included by the active foundation programs via `#[path = "../../shared/<file>.rs"]`. None of these files hold global storage; each program compiles and isolates its own state.

@@ -56,8 +56,9 @@ type TripData = ();
 mod limits;
 const MAX_PURCHASE: usize = limits::HARD.3 as usize;
 const MAX_BATCH: usize = 4;
-const WOOD: u64 = 39_765_626_880 * 16;
-const ORE: u64 = 39_765_626_880 * 8;
+#[path = "../../shared/continent.rs"]
+mod continent;
+use continent::{ORE, WOOD};
 fn require_zero_value() {
     assert_eq!(msg::value(), 0)
 }

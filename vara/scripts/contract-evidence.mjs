@@ -5,6 +5,7 @@ import { blake2AsHex } from '@polkadot/util-crypto'
 import { checkOrigin, checkPolicy } from './project-control.mjs'
 import {
   soloPath,
+  verifyOrigins,
   journalPath,
   verifyChange,
   defaults,
@@ -14,7 +15,7 @@ import {
 } from './contract-release.mjs'
 import { beacon as original, verifier37 } from './beacon.mjs'
 import { onDev } from './chain.mjs'
-import current from './foundation-contracts-v37.json' with { type: 'json' }
+import current from './foundation-contracts-v38.json' with { type: 'json' }
 import historical from './foundation-contracts-v32.json' with { type: 'json' }
 
 export async function evidence(ctx, solo = false) {
@@ -189,7 +190,7 @@ export async function evidence(ctx, solo = false) {
     uploads.map((p) => p.role),
     Array.from({ length: count }, (_, i) => i),
   )
-  assert.equal(pin.abi, solo ? 37 : 32)
+  assert.equal(pin.abi, solo ? 38 : 32)
   assert.equal(pin.deployment, pin.abi)
   assert.equal(pin.birth, peers[3])
   assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])
@@ -222,7 +223,7 @@ export async function evidence(ctx, solo = false) {
     clock,
     mandate,
     uploads,
-    ...(solo ? { officers, signer: founder, control: pin.control } : {}),
+    ...(solo ? { officers, signer: founder, control: pin.control, origins: await verifyOrigins({ read, encode }, at) } : {}),
     transitions,
   }
 }

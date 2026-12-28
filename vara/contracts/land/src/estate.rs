@@ -31,10 +31,8 @@ impl Estate<'_> {
             3
         } else if p.owner != 0 {
             2
-        } else if p.sale {
-            1
         } else {
-            0
+            1
         };
         Some((
             p.elevation,

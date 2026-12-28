@@ -113,7 +113,6 @@ fn responses(w: &Geography, key: Id, r: Hash) -> Vec<i64> {
     v.extend(p.initial.map(i64::from));
     v.extend([
         i64::from(s.shore),
-        i64::from(p.sale),
         i64::from(p.flow.1.unwrap_or(0)),
         i64::from(p.flow.2.map_or(0, |x| x.1)),
         i64::from(p.flow.1.is_some()),
@@ -174,7 +173,7 @@ fn crossed_terrain_has_orthogonal_contributions_and_nonzero_interaction() {
         }
     }
     let interactions = check_contributions(&data);
-    assert_eq!(interactions.len(), 50);
+    assert_eq!(interactions.len(), 49);
     assert!(
         interactions.contains(&40),
         "height must retain the time-position interaction"
@@ -252,7 +251,7 @@ fn activity_and_prior_boundary_change_only_their_own_inputs() {
 
 fn check_contributions(data: &[Vec<i64>]) -> Vec<usize> {
     assert_eq!(data.len(), 24);
-    assert!(data.iter().all(|v| v.len() == 95));
+    assert!(data.iter().all(|v| v.len() == 94));
     // Tensor products of the time and space contrasts, including the intercept.
     let mut basis = Vec::<Vec<i64>>::new();
     for i in 0..3 {

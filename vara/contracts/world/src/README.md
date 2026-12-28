@@ -1,5 +1,7 @@
 # World service
 
+[Settlement](exploration.rs) sets priority after the draw for every awarded cell. [Geography](geography.rs) and [tiles](tiles.rs) return key, discoverer, elevation class, deadline, round, initial stocks and border mask. Land receives the first six. Check the 64-award round, tail refunds and origins in the World library tests.
+
 Grid 2 uses signed coordinates throughout genesis and expansion. Use `STDIFF_EXPORT=1 cargo test --locked --lib current_surface_distribution_and_pool_conservation -- --nocapture` from World to emit synthetic seeds and permanent cell rows. The export is test-only.
 
 Reserves a subject and applies only authenticated decisions from the designated issuer. [Shared protocol](../../shared/obligation.rs) contains no global storage. The rehearsal service accepts only the fixed world, sender, recipient and generation. The journal in [delivery.rs](delivery.rs) keeps cancelled keys and dispatches each committed effect once. [rehearsal.rs](rehearsal.rs) exports only the isolated test service. See the [program guide](../README.md) for build and test commands.

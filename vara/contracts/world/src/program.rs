@@ -73,9 +73,9 @@ use manifest::{Binding, Registration, Spec, WORLD};
 pub use spatial::WorldGrid;
 
 const SIDE: u32 = 256;
-const CAP: u64 = 39_765_626_880;
-const WOOD: u64 = CAP * 16;
-const ORE: u64 = CAP * 8;
+#[path = "../../shared/continent.rs"]
+mod continent;
+use continent::{CAP, ORE, WOOD};
 fn is_plain(elevation: i8) -> bool {
     matches!(elevation, 1 | 2)
 }

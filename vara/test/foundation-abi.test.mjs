@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkGrid2, checkTiles, checkCompactWorld, checkMetadata } from '../scripts/foundation-abi.mjs'
+import { checkAllTerrain, checkGrid2, checkTiles, checkCompactWorld, checkMetadata } from '../scripts/foundation-abi.mjs'
 import previous from '../scripts/foundation-contracts-v31.json' with { type: 'json' }
 import reviewed from '../scripts/foundation-contracts-v32.json' with { type: 'json' }
 import numbered from '../scripts/foundation-contracts-v34.json' with { type: 'json' }
@@ -9,6 +9,17 @@ import compact from '../scripts/foundation-contracts-v35.json' with { type: 'jso
 import tiles from '../scripts/foundation-contracts-v36.json' with { type: 'json' }
 
 import grid2 from '../scripts/foundation-contracts-v37.json' with { type: 'json' }
+
+import allTerrain from '../scripts/foundation-contracts-v38.json' with { type: 'json' }
+
+test('ABI 38 changes World and Land together and keeps other routes pinned', () => {
+  checkAllTerrain(grid2, allTerrain)
+  for (const role of [4, 5]) {
+    const mixed = structuredClone(allTerrain)
+    mixed[role].headers = grid2[role].headers
+    assert.throws(() => checkAllTerrain(grid2, mixed))
+  }
+})
 
 test('ABI 37 changes only the grid readers, retired methods and round routes', () => {
   checkGrid2(tiles, grid2)
@@ -117,5 +128,30 @@ test('ABI 32 changes only World survey and surface services', () => {
         name,
       )
     }
+  }
+})
+
+test('solo genesis requires 108 distinct open titles and both conserved pools at one block', async () => {
+  const { verifyOrigins } = await import('../scripts/contract-release.mjs')
+  const page = Array.from({ length: 108 }, (_, id) => [id, 0, 1, 0, 0, [8, 1], 15])
+  const rows = {
+    'GeographyView.Territory': [256, 400000000, 108, 108, Array.from({ length: 12 }, (_, i) => i)],
+    'GeographyView.Page': page,
+    'Estate.Page': page.map(() => [0, 0, 8, 1, false]),
+    'Estate.Totals': [108, 0, 0, [864, 108]],
+    'GeographyView.Unallocated': [6400000000 - 864, 3200000000 - 108],
+  }
+  const read = async (_, key, type, args, at) => {
+    assert.equal(at, 'activation')
+    if (key === 'GeographyView.Page') assert.equal(type, 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>')
+    if (key === 'Estate.Page') assert.deepEqual(args, page.map(([id]) => id))
+    return rows[key]
+  }
+  const check = () => verifyOrigins({ read, encode: (_, arg) => arg }, 'activation')
+  assert.deepEqual((await check()).stock, [864, 108])
+  for (const [row, i] of [[page[107], 3], [rows['Estate.Page'][0], 2], [rows['GeographyView.Unallocated'], 1]]) {
+    row[i]++
+    await assert.rejects(check())
+    row[i]--
   }
 })

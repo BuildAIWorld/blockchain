@@ -6,6 +6,7 @@ import { submit } from './chain.mjs'
 import { VARA_LOCAL } from '@myaiworld/vara'
 import { meter, record } from './measure.mjs'
 import { size, uploadGas } from './budget.mjs'
+import allTerrain from './foundation-contracts-v38.json' with { type: 'json' }
 import { query } from '../dist/registry.js'
 
 const zero = '0x' + '00'.repeat(32)
@@ -220,10 +221,12 @@ export async function deploy(
     const desc = await read(role, 'Registration.Descriptor', '(H256,u8,H256,(u32,u64))')
     assert.deepEqual(desc, [u8aToHex(salt), role, address(0), clock])
   }
+  const compact = head(4, 'GeographyView.Page') === allTerrain[4].headers['GeographyView.Page']
+  assert.equal(compact, head(5, 'Delivery.Accept') === allTerrain[5].headers['Delivery.Accept'])
   const page = await read(
     4,
     'GeographyView.Page',
-    'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>',
+    compact ? 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>' : 'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>',
     encode('u64', 0),
     5,
   )
@@ -260,7 +263,7 @@ export async function deploy(
     colocated ? 13 : 3,
   )
   assert.equal(totals[0], 108)
-  const stock = [0, 1].map((i) => page.reduce((n, p) => n + p[6][i], 0))
+  const stock = [0, 1].map((i) => page.reduce((n, p) => n + p[compact ? 5 : 6][i], 0))
   assert.deepEqual(totals[3], stock)
   record({ kind: 'ready', abi, clock, programs: start[2], stock })
   return { ...session, page, clock, colocated }

@@ -1,4 +1,4 @@
-// Solo uses ABI 37. Each test ABI has its own resumable journal on the same DEV.
+// Solo uses ABI 38. Each test ABI has its own resumable journal on the same DEV.
 import { beacon, verifier, verifier37 } from './beacon.mjs'
 import { onDev } from './chain.mjs'
 import previous from './game-dev-v29.json' with { type: 'json' }
@@ -30,7 +30,7 @@ import {
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy } from './foundation-deploy.mjs'
-import current from './foundation-contracts-v37.json' with { type: 'json' }
+import current from './foundation-contracts-v38.json' with { type: 'json' }
 import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 
 const rule =
@@ -280,7 +280,35 @@ export async function deployCheck(ctx, version = 32) {
 }
 
 export const historicalSoloPath = '.local/solo-32-' + previous.block + '.json'
-export const soloPath = '.local/solo-37-' + previous.block + '.json'
+export const soloPath = '.local/solo-38-' + previous.block + '.json'
+
+export async function verifyOrigins({ read, encode }, at) {
+  const [side, cap, revealed, habitable, centers] = await read(
+    4, 'GeographyView.Territory', '(u32,u64,u64,u64,Vec<u64>)', '', at,
+  )
+  assert.deepEqual([side, cap, revealed, habitable, new Set(centers).size], [256, 400000000, 108, 108, 12])
+  const page = await read(
+    4, 'GeographyView.Page', 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>', encode('u64', 0), at,
+  )
+  const ids = page.map(([id]) => id)
+  assert.equal(page.length, 108)
+  assert.equal(new Set(ids).size, 108)
+  assert(centers.every((id) => ids.includes(id)))
+  const expected = page.map((row) => {
+    const [, discoverer, , until, round, [wood, ore]] = row
+    assert.deepEqual([row.length, discoverer, until, round], [7, 0, 0, 0])
+    return [0, 0, wood, ore, false]
+  })
+  const holdings = await read(
+    5, 'Estate.Page', 'Vec<Option<(u64,u64,u32,u32,bool)>>', encode('Vec<u64>', ids), at,
+  )
+  assert.deepEqual(holdings, expected)
+  const stock = [2, 3].map((i) => expected.reduce((sum, p) => sum + p[i], 0))
+  assert.deepEqual(await read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', at), [108, 0, 0, stock])
+  const remaining = await read(4, 'GeographyView.Unallocated', '[u64;2]', '', at)
+  assert.deepEqual(remaining, [cap * 16 - stock[0], cap * 8 - stock[1]])
+  return { cap, revealed, stock, remaining }
+}
 
 export function checkSolo(journal, first, charter, codes) {
   assert.deepEqual([journal.first, journal.charter, journal.codes], [first, charter, codes])
@@ -334,8 +362,8 @@ async function release(ctx, signer, expected) {
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
-      abi: 37,
-      deployment: 37,
+      abi: 38,
+      deployment: 38,
       root: {
         address: session.address(0),
         code: codes[0],
@@ -366,7 +394,9 @@ async function release(ctx, signer, expected) {
   assert.deepEqual(pin.codes, codes)
   await inspect(deployment, { ...pin, peers }, at, original, null, [5, 120], current)
   const initial = [1, 0, 0, zero, defaults]
-  assert.deepEqual(await reader(deployment, peers, current).usage(at), [hard, initial, null, initial, 0, 0])
+  const snapshot = reader(deployment, peers, current)
+  await verifyOrigins(snapshot, at)
+  assert.deepEqual(await snapshot.usage(at), [hard, initial, null, initial, 0, 0])
   save(soloPath, { ...journal, verified: true })
   console.log('Verified solo DEV deployment', pin.root.origin)
 }

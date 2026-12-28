@@ -6,7 +6,8 @@ import { u8aToHex } from '@polkadot/util'
 import { onDev } from './chain.mjs'
 import { verifier37 as beacon, payload } from './beacon.mjs'
 import { reader, soloPath, diffusionPath } from './contract-release.mjs'
-import reviewed from './foundation-contracts-v37.json' with { type: 'json' }
+import current from './foundation-contracts-v38.json' with { type: 'json' }
+import experiment from './foundation-contracts-v37.json' with { type: 'json' }
 
 const digest = (hex) =>
   '0x' + createHash('blake2s256').update(Buffer.from(hex, 'hex')).digest('hex')
@@ -15,11 +16,12 @@ const sample = '(u32,u32,H256)'
 const event = '(H256,u32,u64,u64,u64,u128)'
 
 export async function audit(ctx, solo) {
+  const reviewed = solo ? current : experiment
   const { api, ws, alice } = ctx
   const { pin, peers, verified } = JSON.parse(readFileSync(solo ? soloPath : diffusionPath, 'utf8'))
   const { at, encode, read } = reader(ctx, peers, reviewed)
   const hash = await at()
-  assert(verified && pin.abi === 37 && !!pin.control === solo)
+  assert(verified && pin.abi === (solo ? 38 : 37) && !!pin.control === solo)
   assert.equal(pin.block, (await api.rpc.chain.getBlockHash(1)).toHex())
   const view = await api.at(hash)
   for (const [actor, code] of [
