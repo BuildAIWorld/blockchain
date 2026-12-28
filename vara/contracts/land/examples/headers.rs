@@ -1,5 +1,5 @@
 use world_land::{
-    Delivery, Estate, Land, Operations, Trade, action::Recovery, funds::Settlement,
+    ActivityLog, Delivery, Estate, Land, Operations, Trade, action::Recovery, funds::Settlement,
     manifest::Registration,
 };
 include!("../../shared/headers.rs");
@@ -11,5 +11,6 @@ headers!(
     Operations,
     Settlement,
     Recovery,
-    Trade
+    Trade,
+    ActivityLog
 );

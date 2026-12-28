@@ -95,7 +95,7 @@ fn weight(s: terrain::Surface) -> u8 {
 
 impl Geography {
     pub fn entry_cost_with(&self, plot: Id, base: u128) -> Option<u128> {
-        let (surface, _) = self.visible_surface(plot)?;
+        let surface = self.plots.get(&plot)?.surface;
         Some((base / 10) * u128::from(weight(surface)))
     }
     #[cfg(test)]
@@ -139,7 +139,7 @@ impl WorldMobility<'_> {
         let now = exec::block_height();
         let s = self.0.state.borrow();
         (
-            4,
+            6,
             FARE_VERSION,
             FOOT,
             s.capacity_at(now).4.4,

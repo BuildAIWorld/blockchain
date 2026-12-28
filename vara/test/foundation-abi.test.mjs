@@ -1,8 +1,71 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkMetadata } from '../scripts/foundation-abi.mjs'
+import { checkGrid2, checkTiles, checkCompactWorld, checkMetadata } from '../scripts/foundation-abi.mjs'
 import previous from '../scripts/foundation-contracts-v31.json' with { type: 'json' }
 import reviewed from '../scripts/foundation-contracts-v32.json' with { type: 'json' }
+import numbered from '../scripts/foundation-contracts-v34.json' with { type: 'json' }
+import compact from '../scripts/foundation-contracts-v35.json' with { type: 'json' }
+
+import tiles from '../scripts/foundation-contracts-v36.json' with { type: 'json' }
+
+import grid2 from '../scripts/foundation-contracts-v37.json' with { type: 'json' }
+
+test('ABI 37 changes only the grid readers, retired methods and round routes', () => {
+  checkGrid2(tiles, grid2)
+  for (const mutate of [
+    rows => rows[4].services.reverse(),
+    rows => rows[4].headers['Rounds.Evidence'] = '0x00',
+    rows => rows[4].headers['Rounds.Submit'] = tiles[4].headers['Rounds.Submit'],
+    rows => rows[4].headers['WorldTiles.Cells'] = '0x00',
+    rows => rows[1].codeId = tiles[1].codeId,
+    rows => rows[3].bytes++,
+  ]) {
+    const rows = structuredClone(grid2)
+    mutate(rows)
+    assert.throws(() => checkGrid2(tiles, rows))
+  }
+})
+
+test('ABI 36 replaces only the last World service with a bounded query', () => {
+  checkTiles(compact, tiles)
+  for (const mutate of [
+    rows => rows[4].services.reverse(),
+    rows => rows[3].bytes++,
+    rows => rows[4].headers['WorldTiles.Cells'] = '0x00',
+    rows => rows[4].headers['WorldPlotNumbers.Number'] = '0x00',
+    rows => rows[4].codeId = compact[4].codeId,
+  ]) {
+    const rows = structuredClone(tiles)
+    mutate(rows)
+    assert.throws(() => checkTiles(compact, rows))
+  }
+})
+
+test('ABI 35 preserves every peer and replaces only the two World query service IDs', () => {
+  checkCompactWorld(numbered, compact)
+  const before = numbered[4].headers
+  const after = compact[4].headers
+  const changed = Object.keys(before).filter((name) => before[name] !== after[name])
+  assert.deepEqual(changed, [
+    'WorldAtlas.Chunk', 'WorldAtlas.ClosedRound', 'WorldAtlas.Origin',
+    'GeographyView.Page', 'GeographyView.Territory', 'GeographyView.Unallocated',
+  ])
+  for (const name of changed) {
+    assert.equal(after[name].slice(26), before[name].slice(26))
+    const reverted = structuredClone(compact)
+    reverted[4].headers[name] = before[name]
+    assert.throws(() => checkCompactWorld(numbered, reverted))
+  }
+  for (const corrupt of [
+    (rows) => (rows[1].codeId = '0x00'),
+    (rows) => rows[4].services.reverse(),
+    (rows) => delete rows[4].headers['WorldPlotNumbers.Position'],
+  ]) {
+    const rows = structuredClone(compact)
+    corrupt(rows)
+    assert.throws(() => checkCompactWorld(numbered, rows))
+  }
+})
 
 test('contract review binds the code, size, service order and both routes', () => {
   const builds = () => new Map(structuredClone(reviewed).entries())

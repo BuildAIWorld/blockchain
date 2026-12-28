@@ -5,8 +5,7 @@ const SIDES: [i64; 4] = [-1, 1, -ROW, ROW];
 type Point = (i32, i32); // decimetres and momentum
 pub type Field = BTreeMap<i64, Point>;
 
-fn keys(cell: Id) -> [i64; 4] {
-    let (x, z) = coords(cell).unwrap();
+fn keys((x, z): (i32, i32)) -> [i64; 4] {
     let k = i64::from(z) * ROW + i64::from(x);
     [k, k + 1, k + ROW, k + ROW + 1]
 }
@@ -17,14 +16,18 @@ impl Geography {
     #[cfg(test)]
     pub(crate) fn copy_anchor(&mut self, from: Id, to: Id) {
         let corners = self.corners(from);
-        self.vertices.extend(keys(to).into_iter().zip(corners));
+        self.vertices
+            .extend(keys(coords(to).unwrap()).into_iter().zip(corners));
         self.plots.insert(to, self.plots[&from].clone());
     }
     pub(crate) fn corners(&self, cell: Id) -> [Point; 4] {
-        keys(cell).map(|k| self.vertices[&k])
+        self.corners_at(coords(cell).unwrap())
+    }
+    pub(crate) fn corners_at(&self, point: (i32, i32)) -> [Point; 4] {
+        keys(point).map(|k| self.vertices[&k])
     }
     pub(crate) fn origin_corners(&mut self, cell: Id, r: &[u8; 32]) {
-        for (i, k) in keys(cell).into_iter().enumerate() {
+        for (i, k) in keys(coords(cell).unwrap()).into_iter().enumerate() {
             self.vertices
                 .entry(k)
                 .or_insert((24 + i32::from(r[7 + i]) / 40, 0));
@@ -37,31 +40,35 @@ impl Geography {
         let mut index = BTreeMap::new();
         let mut pending = Vec::new();
         for (id, r) in cells {
-            for (i, k) in keys(id).into_iter().enumerate() {
-                if !self.vertices.contains_key(&k) && !index.contains_key(&k) {
-                    index.insert(k, pending.len());
+            for (i, k) in keys(coords(id).unwrap()).into_iter().enumerate() {
+                if !self.vertices.contains_key(&k)
+                    && let collections::btree_map::Entry::Vacant(slot) = index.entry(k)
+                {
+                    slot.insert(pending.len());
                     pending.push((k, i32::from(r[4 + i]) - 128, i32::from(r[8 + i]) - 128));
                 }
             }
         }
         let n = pending.len();
-        let mut points = vec![None; n];
+        let mut points = vec![None; n + 1]; // n denotes a missing or already accumulated neighbor.
         let mut adjacent = Vec::with_capacity(n);
         for &(k, _, _) in &pending {
             let mut h = 0;
             let mut drift = 0;
             let mut count = 0;
             let links = SIDES.map(|d| {
-                if let Some(&(a, b)) = self.vertices.get(&(k + d)) {
+                let neighbor = k + d;
+                if let Some(&(a, b)) = self.vertices.get(&neighbor) {
                     h += a;
                     drift += b;
                     count += 1;
+                    n
+                } else {
+                    index.get(&neighbor).copied().unwrap_or(n)
                 }
-                index.get(&(k + d)).copied().unwrap_or(n)
             });
             adjacent.push((links, h, drift, count));
         }
-        points.push(None);
         let mut free: Vec<_> = (0..n).collect();
         let mut work = 0;
         let mut layer = Vec::new();

@@ -2,7 +2,7 @@
 
 [Program catalog](../README.md)
 
-Source-level modules included by the ten active foundation programs via `#[path = "../../shared/<file>.rs"]`. None of these files hold global storage; each program compiles and isolates its own state.
+Source-level modules included by the active foundation programs via `#[path = "../../shared/<file>.rs"]`. None of these files hold global storage; each program compiles and isolates its own state.
 
 | Module | Responsibility |
 | --- | --- |
@@ -16,7 +16,8 @@ Source-level modules included by the ten active foundation programs via `#[path 
 | [rules.rs](rules.rs) | Append-only fee and window schedules. Settlement.RuleStatus reads active terms and the next height. RuleByVersion reads a specific version, including pending terms, or None. Records retain the proposal, digest, prices, burn basis points and block windows. |
 | [lifecycle.rs](lifecycle.rs) | Program pause, drain, and stop-condition checks |
 | [store.rs](store.rs) / [log.rs](log.rs) | Paged key-indexed storage and append-only record logs |
-| [coordinates.rs](coordinates.rs) | Canonical plot numbering and coordinate conversions |
+| [coordinates.rs](coordinates.rs) | Grid 2 uses a 40-bit row-major key shared by World and Environment. Display codes stay off chain. |
 | [solar.rs](solar.rs) / [field.rs](field.rs) | Orbital daylight equations and integer interpolation |
 | [identity_fee.rs](identity_fee.rs) | Shared initial catalog counts and fee constants |
-| [headers.rs](headers.rs) | Build-only Sails header export macro used by `examples/` |
+| [headers.rs](headers.rs) | Build-only Sails request headers and selected service type declarations for ActivityLog, WorldActivity, WorldTiles, GeographyView and WorldAtlas |
+| [activity_log.rs](activity_log.rs) | Resident and Land success journal, original message IDs, one zero-value World notification and read-only pages of up to 32 entries |

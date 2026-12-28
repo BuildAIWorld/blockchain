@@ -23,7 +23,7 @@ impl WorldGrid<'_> {
     pub fn grid_manifest(&self) -> (([u8; 32], ActorId), u16, i32, i32, u16, u16, u32) {
         (
             self.0.binding.manifest.identity(),
-            1,
+            2,
             -OFFSET,
             OFFSET - 1,
             CHUNK as u16,
@@ -75,5 +75,5 @@ fn canonical_address_across_negative_seams_and_edges() {
     assert_eq!(locate(id(-OFFSET, -OFFSET)).unwrap().3, 1);
     assert_eq!(locate(id(OFFSET - 1, OFFSET - 1)).unwrap().3, 1 << 20);
     assert_eq!(locate(u64::MAX), None);
-    assert_eq!(locate(65536 + (1 << 39) + (1 << 19)), None);
+    assert_eq!(locate(1u64 << 40), None);
 }

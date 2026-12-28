@@ -9,7 +9,7 @@ The active Vara implementation consists of **eleven independent foundation progr
 - **Default static game (7 programs)**: `WorldRegistry`, `Environment`, `Catalog`, `Resident`, `World`, `Land`, and `Message`.
 - **Optional governance, treasury, and business extensions (+4 programs)**: `Governance`, `VotingBond`, `Workshop`, and `Treasury`.
 
-Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build all eleven optimized Wasm artifacts, and verify [contract headers and code IDs](../scripts/foundation-contracts.json).
+Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build all eleven optimized Wasm artifacts, and verify [contract headers and code IDs](../scripts/foundation-contracts-v36.json).
 
 ## Active foundation programs (slots 0–10)
 
@@ -53,3 +53,7 @@ Apply the [change policy](../../README.md#rule-change-policy) per on-chain rule:
 ## Historical ABI reference
 
 Historical v13–v26 combined-program ABIs are documented under `docs/development/blockchain/vara/vara-v*-abi.md` and checked by `npm run check:docs`. See [legacy/](legacy/README.md) for the archived sources.
+
+The ABI 33 build changes [Resident](resident/README.md), [Land](land/README.md) and [World](world/README.md) together. They use [shared journal code](shared/README.md) and a new World receiver. [Build and deployment checks](../scripts/README.md#activity-test-world) keep the existing ABI 32 binding separate.
+
+The [ABI 37 build](../scripts/foundation-contracts-v37.json) changes [World](world/README.md) and [Environment](environment/README.md) to Grid 2 and pins the matching [verifier](beacon/README.md). Do not reuse a deployment from another grid.

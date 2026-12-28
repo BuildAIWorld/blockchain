@@ -23,6 +23,9 @@ mod identity_fee;
 pub mod lifecycle;
 #[path = "../../shared/log.rs"]
 mod log;
+#[path = "../../shared/activity_log.rs"]
+mod activity_log;
+pub use activity_log::ActivityLog;
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
 mod payments;
@@ -48,6 +51,7 @@ fn require_zero_value() {
 }
 #[derive(Default)]
 struct State {
+    activity: activity_log::Journal,
     people: profile::Residents,
     security: security::Security,
     pending: Store<ActorId, birth::Application>,
@@ -97,5 +101,8 @@ impl Resident {
     }
     pub fn access(&self) -> Access<'_> {
         Access(self)
+    }
+    pub fn activity_log(&self) -> ActivityLog<'_> {
+        ActivityLog(self)
     }
 }

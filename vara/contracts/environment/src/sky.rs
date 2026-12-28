@@ -215,7 +215,7 @@ mod tests {
             }
         }
         assert_eq!(coordinates::coords(u64::MAX), None);
-        assert_eq!(coordinates::coords(65536 + (1 << 39) + (1 << 19)), None);
+        assert_eq!(coordinates::coords(1u64 << 40), None);
         assert_eq!(position(0, 0), (40_000_000, 90_000_000));
         assert_eq!(hemispheres(-1, -1), SOUTH | WEST);
         assert_eq!(hemispheres(0, 0), 0);

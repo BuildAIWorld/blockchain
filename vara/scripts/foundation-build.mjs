@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { blake2AsHex } from '@polkadot/util-crypto'
-import { beacon } from './beacon.mjs'
+import { checkVerifier, verifier37 as beacon } from './beacon.mjs'
 import { rawSize } from './budget.mjs'
 
 export const programs = [
@@ -125,6 +125,7 @@ export function buildPrograms(target = resolve('contracts/target')) {
     [10, 'Vault.Deposit', 'shared/funds', 'DEPOSIT'],
     [10, 'Vault.ScheduleBurn', 'governance/src/charter', 'SCHEDULE_BURN'],
     [10, 'Vault.CancelBurn', 'governance/src/charter', 'CANCEL_BURN'],
+    [4, 'WorldActivity.Record', 'shared/activity_log', 'RECORD'],
     [4, 'WorldExploration.UpdateLimits', 'governance/src/charter', 'UPDATE_LIMITS'],
     [4, 'Settlement.ScheduleRules', 'governance/src/charter', 'SCHEDULE_RULES'],
     [6, 'Conversation.SetWindows', 'governance/src/charter', 'SET_WINDOWS'],
@@ -147,7 +148,7 @@ export function buildPrograms(target = resolve('contracts/target')) {
   invoke('test', '--locked', '--lib')
   invoke('build', '--locked', '--lib', '--release', '--target', 'wasm32v1-none')
   const verifier = readFileSync(resolve(target, 'wasm32v1-none/release/world_beacon.wasm'))
-  assert.equal(blake2AsHex(verifier), beacon.codeId)
+  checkVerifier(verifier, beacon)
   const callback = readFileSync('contracts/beacon/lib.rs', 'utf8').match(
     /SUBMIT: .*hex!\("([a-f0-9]{32})"/,
   )

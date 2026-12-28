@@ -78,6 +78,22 @@ impl Operations<'_> {
                 r.id,
             ),
         );
+        if ok {
+            let result = if action == 3 {
+                (id, mask, count).encode()
+            } else {
+                id.encode()
+            };
+            s.activity.emit(
+                b.manifest.peers[WORLD],
+                action,
+                req.source,
+                key,
+                token,
+                now,
+                result,
+            );
+        }
         s.finish_action(b, key);
         CommandReply::new(ok)
     }

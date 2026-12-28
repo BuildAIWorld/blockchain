@@ -73,7 +73,10 @@ fn paths_preserve_order_multiplicity_and_unknown_cells() {
     );
     assert_eq!(
         m.validate_route(c, &(4, vec![0b10_00_11_01])),
-        Some((c, price(c + 1) + price(c + 257) + price(c + 256) + price(c)))
+        Some((
+            c,
+            price(c + 1) + price(c + (1 << 20) + 1) + price(c + (1 << 20)) + price(c)
+        ))
     );
     for bad in [
         (0, vec![]),
@@ -89,10 +92,10 @@ fn paths_preserve_order_multiplicity_and_unknown_cells() {
     assert_eq!(m.validate_route(u64::MAX, &(1, vec![0])), None);
     assert_eq!(m.validate_route(c, &(2, vec![1])), Some((c, lap)));
     let p = m.plots[&c].clone();
-    for n in [255, 256, id(524287, 0), id(-524288, 0)] {
+    for n in [id(127, -128), id(-128, -127), id(524287, 0), id(-524288, 0)] {
         m.plots.insert(n, p.clone());
     }
-    assert_eq!(m.validate_route(255, &(1, vec![1])), None);
+    assert_eq!(m.validate_route(id(127, -128), &(1, vec![1])), None);
     assert_eq!(m.validate_route(id(524287, 0), &(1, vec![1])), None);
     assert_eq!(m.validate_route(id(-524288, 0), &(1, vec![0])), None);
     assert!(lap >= 2 * BASE);
@@ -144,9 +147,9 @@ fn invalid_exploration_retains_fare_and_exact_refund() {
         vec![0, 1],
         vec![2, 2],
         vec![2, 4],
-        vec![2, 3, 260],
-        vec![257],
-        vec![512],
+        vec![2, 3, (1 << 20) + 4],
+        vec![(1 << 20) + 1],
+        vec![2 << 20],
     ] {
         let (mut m, c) = base();
         let fare = m.entry_cost(c + 1).unwrap();
@@ -250,10 +253,10 @@ fn timeout_preserves_later_position_and_does_not_refund_the_fare() {
 #[test]
 fn discovery_competes_by_target_across_different_departures_and_orders() {
     let (mut m, c) = base();
-    spawn(&mut m, B, c + 257);
-    let other = c + 258;
+    spawn(&mut m, B, c + (1 << 20) + 1);
+    let other = c + (1 << 20) + 2;
     let shared = c + 2;
-    let new = m.reveal(c + 258, 1, [1; 32], 1);
+    let new = m.reveal(c + (1 << 20) + 2, 1, [1; 32], 1);
     m.plots.insert(other, new);
     assert_eq!(east(&mut m, c, Some((1, vec![shared]))), Some(1));
     let next = other + 1;
@@ -262,7 +265,7 @@ fn discovery_competes_by_target_across_different_departures_and_orders() {
         m.travel_request(
             (B, 2),
             2,
-            (c + 257, 0),
+            (c + (1 << 20) + 1, 0),
             Some((1, vec![1])),
             Some((1, vec![next, shared])),
             QUOTE,
@@ -274,7 +277,7 @@ fn discovery_competes_by_target_across_different_departures_and_orders() {
         ),
         Some(1)
     );
-    let (revenue, _) = m.settle([9; 32], 10, 10);
+    let revenue = m.settle([9; 32], 10, 10);
     assert_eq!(revenue, 2 * FEE);
     finish(&mut m, (A, 2), 10);
     finish(&mut m, (B, 2), 10);
@@ -323,7 +326,7 @@ fn price_activation_cannot_reprice_an_arrival_or_admit_an_old_quote() {
         Some(1)
     );
     assert_eq!(m.deadline, effective);
-    let (paid, _) = m.settle([8; 32], effective, effective);
+    let paid = m.settle([8; 32], effective, effective);
     finish(&mut m, (A, 2), effective);
     assert_eq!(paid, FEE);
     assert_eq!(m.funds.burn_locked, fare + FEE);
@@ -376,7 +379,7 @@ fn eight_distinct_frontiers_reveal_three_new_neighbors_each() {
         let at = center + 2;
         let edge = m.reveal(at, 0, [7; 32], 1);
         m.plots.insert(at, edge);
-        let targets = vec![at + 1, at - 256, at + 256];
+        let targets = vec![at + 1, at - (1 << 20), at + (1 << 20)];
         let fare = m.entry_cost(at).unwrap();
         assert_eq!(
             m.travel_request(
@@ -398,7 +401,7 @@ fn eight_distinct_frontiers_reveal_three_new_neighbors_each() {
     }
     assert_eq!(m.funds.pending, 24 * FEE);
     let before = m.plots.len();
-    let (paid, _) = m.settle([9; 32], 10, 10);
+    let paid = m.settle([9; 32], 10, 10);
     assert_eq!(paid, 24 * FEE);
     assert_eq!(m.plots.len(), before + 24);
     for key in keys {
@@ -456,7 +459,7 @@ fn travel_across_genesis_seam_uses_encoded_coordinates_and_known_land_only() {
     );
     assert_eq!(
         m.validate_route(id(128, -128), &(1, vec![0])),
-        Some((255, m.entry_cost(255).unwrap()))
+        Some((id(127, -128), m.entry_cost(id(127, -128)).unwrap()))
     );
     m.plots.remove(&id(0, -128));
     assert_eq!(m.validate_route(start, &(256, vec![0x55; 64])), None);
@@ -464,15 +467,18 @@ fn travel_across_genesis_seam_uses_encoded_coordinates_and_known_land_only() {
 
 #[test]
 fn connected_surveys_preserve_click_order_and_do_not_teleport() {
-    for offsets in [vec![5, 4, 3, 2, 258], vec![11, 10, 9, 8, 7, 6, 5, 4, 3, 2]] {
+    for offsets in [
+        vec![5, 4, 3, 2, (1 << 20) + 2],
+        vec![11, 10, 9, 8, 7, 6, 5, 4, 3, 2],
+    ] {
         let (mut m, c) = base();
         let ids: Vec<_> = offsets.iter().map(|i| c + i).collect();
         assert_eq!(east(&mut m, c, Some((1, ids.clone()))), Some(1));
         assert_eq!(m.pending[&1], ids);
         assert_eq!(m.funds.orders[&(A, 2)].terms.4, ids);
-        let (paid, refunds) = m.settle([4; 32], 10, 10);
+        let paid = m.settle([4; 32], 10, 10);
         assert_eq!(paid, FEE * ids.len() as u128);
-        assert_eq!(refunds, [(1, 0)]);
+        assert_eq!(m.receipts[&(A, 2)].5, 0);
         assert_eq!(m.receipts[&(A, 2)].3, ids);
         assert_eq!(m.travel.position(1).unwrap().0, c + 1);
         finish(&mut m, (A, 2), 10);
@@ -486,7 +492,7 @@ fn tail_never_strands_a_distant_discovery_or_charges_for_skipped_cells() {
         m.grid.revealed = CAP - slots;
         let ids: Vec<_> = (2..12).rev().map(|i| c + i).collect();
         assert_eq!(east(&mut m, c, Some((1, ids))), Some(1));
-        let (paid, _) = m.settle([slots as u8; 32], 10, 10);
+        let paid = m.settle([slots as u8; 32], 10, 10);
         assert_eq!(m.grid.revealed, CAP);
         assert_eq!(paid, FEE * slots as u128);
         assert_eq!(m.receipts[&(A, 2)].5, FEE * (10 - slots as u128));
@@ -541,9 +547,12 @@ fn overlapping_surveys_across_a_region_share_one_pool_and_one_draw() {
                 Some(1)
             );
         }
-        let (paid, refunds) = m.settle([5; 32], 8, 10);
+        let paid = m.settle([5; 32], 8, 10);
         assert_eq!(paid, slots as u128 * FEE);
-        assert_eq!(paid + refunds.iter().map(|r| r.1).sum::<u128>(), 6 * FEE);
+        assert_eq!(
+            paid + m.receipts[&(A, 2)].5 + m.receipts[&(B, 2)].5,
+            6 * FEE
+        );
         assert_eq!(m.grid.revealed, CAP);
         let won: Vec<_> = targets.iter().filter_map(|t| m.plots.get(t)).collect();
         assert_eq!(won.len(), slots as usize);
@@ -609,7 +618,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
     let deadline = m.deadline;
     let timeout = deadline + WINDOW;
     let at = if let Some(draw) = seed {
-        let (charged, _) = m.settle(draw, 8, deadline);
+        let charged = m.settle(draw, 8, deadline);
         assert_eq!(charged, u128::from(slots) * FEE);
         assert_eq!(m.draw(1), Some((draw, 8)));
         deadline
@@ -753,7 +762,7 @@ fn full_round_has_eight_distinct_residents_and_sixty_four_claims() {
         assert_eq!(status, Some(if i < 8 { 1 } else { 0 }));
     }
     assert_eq!(m.pending.len(), 8);
-    assert_eq!(m.settle([9; 32], 10, 10).0, 64 * FEE);
+    assert_eq!(m.settle([9; 32], 10, 10), 64 * FEE);
     assert_eq!(m.plots.len(), before + 64);
     for n in 10..=18 {
         let key = (ActorId::new([n; 32]), 2);

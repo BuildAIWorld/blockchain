@@ -39,6 +39,7 @@ impl Geography {
             .push((self.deadline, at, self.round_version, keys, draw));
         assert_eq!(n, u64::from(self.round));
     }
+    #[cfg(test)]
     pub(crate) fn draw(&self, round: u32) -> Draw {
         self.atlas.rounds.get(u64::from(round))?.4
     }
@@ -70,8 +71,8 @@ impl WorldAtlas<'_> {
         s.atlas.rounds.get(u64::from(round)).cloned()
     }
     #[export]
-    pub fn origin(&self) -> (u16, u16, u32, [u8; 32], u32, u32) {
-        (5, 3, self.0.origin.0, self.0.origin.1, self.0.origin.2, 0)
+    pub fn origin(&self) -> (u16, u16, u32, [u8; 32], u32) {
+        (6, 4, self.0.origin.0, self.0.origin.1, self.0.origin.2)
     }
 }
 

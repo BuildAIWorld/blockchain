@@ -26,12 +26,6 @@ impl Handovers {
     pub fn deposit(&self, token: TokenId) -> Option<Key> {
         self.deposits.get(&token).copied()
     }
-    pub fn drained(&self) -> bool {
-        self.ready.is_empty()
-            && self.offers.is_empty()
-            && self.deposits.is_empty()
-            && self.incoming.is_empty()
-    }
     fn clear(&mut self, id: TokenId) {
         if let Some(o) = self.offers.remove(&id) {
             self.ready.remove(&id);

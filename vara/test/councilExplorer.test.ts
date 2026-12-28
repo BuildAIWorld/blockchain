@@ -7,7 +7,7 @@ import { explorer } from '../sdk/councilExplorer.js'
 import { deployedCode } from '../sdk/foundationHeaders.js'
 import { VARA_LOCAL } from '../sdk/config.js'
 import type { Foundation } from '../sdk/foundation.js'
-import { renderAbi } from './councilExplorerAbi.js'
+import { rustInventory } from './councilExplorerAbi.js'
 
 const registry = new TypeRegistry()
 const hash = '0x' + 'ab'.repeat(32)
@@ -41,8 +41,20 @@ function fixture(missing = -1) {
   return { ...explorer(client as unknown as Foundation), calls, snapshots: () => snapshots }
 }
 
-test('ABI 32 matches the reviewed Rust inventory', () => {
-  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi())
+test('ABI 37 matches current Rust exports and omits retired queries', () => {
+  const current = rustInventory()
+  const lock = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v37.json', import.meta.url), 'utf8'))
+  for (const program of lock) for (const method of Object.keys(program.headers)) {
+    assert.ok(current.has(method), method)
+  }
+  assert.deepEqual(current.get('WorldAtlas.Origin'), ['', '(u16,u16,u32,H256,u32)'])
+  assert.deepEqual(current.get('GeographyView.Territory'), ['', '(u32,u64,u64,u64,Vec<u64>)'])
+  assert.deepEqual(current.get('WorldTiles.Cells'), [
+    'cx: i32, cz: i32, offsets: Vec<u16>',
+    'Option<Vec<((u64,u64,bool,i8,u32,u32,[u32;2],u8),([i32;4],i32,u16,u8,bool,i8,i16,i16),(u8,u8,i16),([i8;4],u8,Option<i16>,Option<(u8,i16)>))>>',
+  ])
+  for (const key of ['WorldSurface.Habitat','WorldSurface.Watershed','WorldSurface.SurfaceAt','Rounds.Evidence'])
+    assert.equal(current.has(key),false)
 })
 
 test('catalog matches every deployed header and only public immutable methods reach snapshots', async () => {

@@ -12,7 +12,7 @@ const aliases: Record<string, string> = {
 }
 function scale(type: string) {
   return type.replaceAll('capacity::Record', '(u32,u32,u32,H256,(u8,u8,u8,u16,u16))')
-    .replaceAll('limits::Limits', '(u8,u8,u8,u16,u16)').replaceAll('rules::RuleRecord', '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))').replace(/\s/g, '').replaceAll(',)', ')').replaceAll('[u8;32]', 'H256')
+    .replaceAll('limits::Limits', '(u8,u8,u8,u16,u16)').replaceAll('rules::RuleRecord', '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))').replace(/\s/g, '').replaceAll(',)', ')').replaceAll(',>', '>').replaceAll('[u8;32]', 'H256')
     .replace(/\b\w+\b/g, name => aliases[name] ?? name)
 }
 export function rustInventory() {
@@ -38,8 +38,7 @@ export function rustInventory() {
   return rows
 }
 
-export function renderAbi() {
-  const rows = rustInventory()
+export function renderAbi(rows = rustInventory()) {
   const keys = [...new Set(deployedCode.flatMap(code => Object.keys(code.headers)))]
   const lines = keys.map(key => {
     const row = rows.get(key)

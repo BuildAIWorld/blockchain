@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { u8aToHex } from '@polkadot/util'
 import { onDev } from './chain.mjs'
-import { beacon, payload } from './beacon.mjs'
-import { reader, soloPath, journalPath } from './contract-release.mjs'
-import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
+import { verifier37 as beacon, payload } from './beacon.mjs'
+import { reader, soloPath, diffusionPath } from './contract-release.mjs'
+import reviewed from './foundation-contracts-v37.json' with { type: 'json' }
 
 const digest = (hex) =>
   '0x' + createHash('blake2s256').update(Buffer.from(hex, 'hex')).digest('hex')
@@ -16,10 +16,10 @@ const event = '(H256,u32,u64,u64,u64,u128)'
 
 export async function audit(ctx, solo) {
   const { api, ws, alice } = ctx
-  const { pin, peers, verified } = JSON.parse(readFileSync(solo ? soloPath : journalPath, 'utf8'))
-  const { at, encode, read } = reader(ctx, peers)
+  const { pin, peers, verified } = JSON.parse(readFileSync(solo ? soloPath : diffusionPath, 'utf8'))
+  const { at, encode, read } = reader(ctx, peers, reviewed)
   const hash = await at()
-  assert(verified && pin.abi === 32 && !!pin.control === solo)
+  assert(verified && pin.abi === 37 && !!pin.control === solo)
   assert.equal(pin.block, (await api.rpc.chain.getBlockHash(1)).toHex())
   const view = await api.at(hash)
   for (const [actor, code] of [
@@ -83,23 +83,46 @@ export async function audit(ctx, solo) {
       for (const e of rows) {
         assert(!seen.has(e[0]) && e[1] >= end - window && e[1] < end)
         seen.add(e[0])
-        acc = digest(encode('(H256,' + event + ')', [acc, e]))
+        acc = digest(encode('(H256,H256)', [acc, e[0]]))
       }
     }
     assert.equal(acc, activity)
+    const summary = await query(
+      'WorldActivity.Summary',
+      'Option<(u8,u32,u32,u32,u32,H256,u32,u32,Option<H256>)>',
+      key,
+    )
+    assert.deepEqual(summary.slice(0, 4), [2, end - window, end, version])
+    const extra = new Set()
+    let x = zero
+    const domain = (name) => Buffer.from(name).toString('hex')
+    while (extra.size < summary[4]) {
+      const rows = await query(
+        'WorldActivity.Entries',
+        'Vec<(u32,H256,u8,H256,(H256,u128),u64,u32,u32,H256)>',
+        encode('(u32,u32)', [round, extra.size]),
+      )
+      assert(rows.length && extra.size + rows.length <= summary[4])
+      for (const [index, src, kind, id, , , start, finish, result] of rows) {
+        assert.equal(index, extra.size)
+        assert(start >= summary[1] && start <= finish && finish < end)
+        extra.add(src + kind + id)
+        assert.equal(extra.size, index + 1)
+        x = digest(
+          domain('MAW/activity/2') +
+            encode('(H256,H256,u8,H256,H256)', [x, src, kind, id, result]),
+        )
+      }
+    }
+    assert.equal(x, summary[5])
     const seed = digest(
-      Buffer.from('MAW/map/5').toString('hex') +
-        encode('(u32,u32,H256,' + sample + ',' + sample + ',u64,u32,[u8;48])', [
-          round,
-          end,
-          activity,
-          first,
-          last,
-          ms,
-          pulse,
-          sig,
+      domain('MAW/map/37') +
+        encode('(H256,u32,H256,H256,H256,[u8;48])', [
+          pin.root.origin, round, activity, first[2], last[2], sig,
         ]),
     )
+    const terrain = digest(domain('MAW/terrain/37') + encode('(H256,H256)', [seed, x]))
+    assert.equal(terrain, summary[8])
     assert.deepEqual(draw, [seed, last[1]])
     // Verify the archived signature again, with no dependency on current HTTP responses.
     const receipt = await simulate(beacon.address, payload(api, owner, round, pulse, sig))
@@ -124,6 +147,8 @@ export async function audit(ctx, solo) {
       available,
       sig,
       seed,
+      summary,
+      terrain,
     })
   }
   return { hash, height, plots, world: pin.root.origin, rounds }

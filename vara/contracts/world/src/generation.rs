@@ -55,16 +55,15 @@ fn channel(
 impl Geography {
     pub(crate) fn form(
         &mut self,
-        x: i32,
-        z: i32,
+        (x, z): (i32, i32),
         corners: [i32; 4],
         r: &[u8; 32],
         origin: bool,
     ) -> (Surface, (u8, u8, i16), Flow) {
-        let (mut count, mut mineral, mut humid, mut ridges) = (0, 0, 0, 0);
+        let (mut count, mut mineral, mut humid) = (0, 0, 0);
         let (mut ports, mut open) = (0, 0);
         let mut incoming = None;
-        for (d, j) in neighbors(id(x, z)).enumerate() {
+        for (d, j) in adjacent((x, z)).into_iter().enumerate() {
             if j == Id::MAX {
                 continue;
             }
@@ -72,17 +71,16 @@ impl Geography {
                 open |= 1 << d;
                 continue;
             };
-            if let Some((side, level)) = p.flow.2 {
-                if usize::from(side) == d ^ 1 {
-                    ports |= 1 << d;
-                    let v = i32::from(level);
-                    incoming = Some(v.min(incoming.unwrap_or(v)));
-                }
+            if let Some((side, level)) = p.flow.2
+                && usize::from(side) == d ^ 1
+            {
+                ports |= 1 << d;
+                let v = i32::from(level);
+                incoming = Some(v.min(incoming.unwrap_or(v)));
             }
             count += 1;
             mineral += p.surface.vein;
             humid += i32::from(p.habitat.2);
-            ridges += i32::from(p.surface.relief > 28);
         }
         let n = count.max(1);
         let height = corners.iter().sum::<i32>() >> 2;
@@ -91,8 +89,11 @@ impl Geography {
         let mut due = false;
         if !origin {
             for (i, &site) in self.centers.iter().enumerate() {
+                if self.springs[i] == 64 {
+                    continue;
+                }
                 let (a, b) = coords(site).unwrap();
-                if self.springs[i] < 64 && x.abs_diff(a) + z.abs_diff(b) <= 64 {
+                if x.abs_diff(a) + z.abs_diff(b) <= 64 {
                     near |= 1 << i;
                     due |= self.springs[i] == 63;
                 }
@@ -106,14 +107,14 @@ impl Geography {
         if let Some((side, _)) = flow.2 {
             ports |= 1 << side;
         }
-        for i in 0..12 {
-            if near & (1 << i) != 0 {
-                self.springs[i] = if water >= 2 { 64 } else { self.springs[i] + 1 };
-            }
+        while near != 0 {
+            let spring = &mut self.springs[near.trailing_zeros() as usize];
+            *spring = if water >= 2 { 64 } else { *spring + 1 };
+            near &= near - 1;
         }
         let shore = corners.iter().any(|&h| (h > 0) == (water != 0));
         let byte = |i: usize| i32::from(r[i]);
-        // Keep genesis ecology byte-compatible with the previous version.
+        // Genesis rounds the combined value. Expansion truncates inheritance first.
         let moisture = if origin {
             (humid * 3 / n + (byte(16) - 128) * 8) / 4
         } else {
@@ -121,7 +122,9 @@ impl Geography {
         };
         let moisture = moisture.clamp(-1024, 1023);
         let ridge = if origin {
-            byte(4) < 18 + 90 * ridges / n
+            // All genesis corners are 24..=30 dm. No genesis neighbor can exceed
+            // the 28 dm relief threshold, so the neighbor bonus is always zero.
+            byte(4) < 18
         } else {
             relief > 28
         };
@@ -139,7 +142,7 @@ impl Geography {
         let forest = if family == 0 {
             -1024
         } else {
-            (180 + moisture + (byte(19) - 128) * 3 - cold.max(0) / 2).clamp(-1024, 1023)
+            (180 + moisture + (byte(19) - 128) * 3).clamp(-1024, 1023)
         };
         (
             Surface {
@@ -168,7 +171,6 @@ mod tests {
     fn opposing_fronts_hole_and_shared_corners() {
         for seed in 0..64 {
             let mut w = Geography::default();
-            w.grid.revealed = 65536;
             for z in 0..3 {
                 w.origin_corners(id(-2, z), &[1; 32]);
                 w.origin_corners(id(2, z), &[1; 32]);
@@ -198,7 +200,6 @@ mod tests {
         for seed in 0..=255 {
             for (i, z) in [-400000, 81920].into_iter().enumerate() {
                 let mut w = Geography::default();
-                w.grid.revealed = 65536;
                 w.origin_corners(id(-1, z), &[1; 32]);
                 grow(&mut w, 0, z, seed);
                 let p = &w.plots[&id(0, z)];
@@ -292,12 +293,12 @@ fn full_batch_preserves_anchors_and_inherits_direction_and_water_level() {
                 continue;
             };
             assert_eq!((p.habitat.0 >> d) & 1, (q.habitat.0 >> (d ^ 1)) & 1);
-            if let Some((side, level)) = p.flow.2 {
-                if usize::from(side) == d {
-                    assert!(p.flow.1.unwrap() > level && level >= 0);
-                    assert!(q.flow.1.is_none_or(|l| l <= level));
-                    links += 1;
-                }
+            if let Some((side, level)) = p.flow.2
+                && usize::from(side) == d
+            {
+                assert!(p.flow.1.unwrap() > level && level >= 0);
+                assert!(q.flow.1.is_none_or(|l| l <= level));
+                links += 1;
             }
         }
     }

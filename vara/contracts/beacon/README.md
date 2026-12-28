@@ -1,5 +1,7 @@
 # Quicknet verifier
 
+The ABI 37 callback uses the Rounds service header from the [local build](../../scripts/foundation-contracts-v37.json). The offline build checks the Wasm code ID and derived address against the World sender check. Relay scripts for deployed worlds retain their original binding.
+
 Stateless auxiliary program outside the eleven-role [manifest](../README.md).
 Anyone can deliver a public quicknet signature. The only outgoing message is
 the fixed World Rounds.Submit callback. The verifier accepts no attached

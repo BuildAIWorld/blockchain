@@ -6,6 +6,8 @@ use sails_rs::{
 };
 #[path = "../../shared/action.rs"]
 pub mod action;
+mod activity;
+pub use activity::WorldActivity;
 mod atlas;
 mod capacity;
 #[path = "../../shared/limits.rs"]
@@ -38,6 +40,9 @@ mod exploration;
 mod frontier;
 mod rounds;
 mod sampling;
+mod tiles;
+mod stdiff;
+pub use tiles::WorldTiles;
 pub use frontier::WorldExploration;
 pub use mobility::WorldMobility;
 pub use rounds::Rounds;
@@ -52,9 +57,6 @@ fn require_zero_value() {
 }
 pub use placement::Placement;
 pub use social::Neighborhood;
-#[cfg(test)]
-#[path = "../../shared/field.rs"]
-mod field;
 mod generation;
 mod vertices;
 mod geography;
@@ -69,7 +71,6 @@ use geography::{Geography, Plot};
 use grid::*;
 use manifest::{Binding, Registration, Spec, WORLD};
 pub use spatial::WorldGrid;
-pub use terrain::WorldSurface;
 
 const SIDE: u32 = 256;
 const CAP: u64 = 39_765_626_880;
@@ -105,8 +106,8 @@ impl World {
     pub fn world_grid(&self) -> WorldGrid<'_> {
         WorldGrid(self)
     }
-    pub fn world_surface(&self) -> WorldSurface<'_> {
-        WorldSurface(self)
+    pub fn world_tiles(&self) -> WorldTiles<'_> {
+        WorldTiles(&self.state)
     }
     pub fn world_atlas(&self) -> WorldAtlas<'_> {
         WorldAtlas(self)
@@ -137,6 +138,9 @@ impl World {
     }
     pub fn distribution(&self) -> Distribution<'_> {
         Distribution(self)
+    }
+    pub fn world_activity(&self) -> WorldActivity<'_> {
+        WorldActivity(self)
     }
 }
 #[cfg(test)]

@@ -189,3 +189,25 @@ fn full_purchase_and_travel_limits_are_checked_at_the_same_height() {
     assert!(s.visit(order(3, 19, 1024), 90).0);
     assert_eq!(s.travel.fares, fare);
 }
+
+#[test]
+fn zero_step_purchase_does_not_create_a_journey() {
+    let mut s = Geography::create([1; 32]);
+    let start = s.centers[0];
+    s.travel.birth(1, start, 1);
+    assert!(s.open_round(2));
+    let req = (
+        MessageId::new([1; 32]),
+        (ActorId::new([1; 32]), 7),
+        1,
+        (start, 0),
+        (0, vec![]),
+        (1, 1, 1, 1, 50),
+        vec![start],
+        0,
+        2,
+    );
+    assert!(s.visit(req.clone(), 3).0);
+    assert!(s.visit(req, 4).0);
+    assert!(s.samples[&1].activity.is_empty());
+}

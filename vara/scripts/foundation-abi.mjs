@@ -15,14 +15,14 @@ export function metadata(builds) {
   assert.equal(programs.length, 11)
   return programs
 }
-export function checkMetadata(builds) {
+export function checkMetadata(builds, lock = reviewed) {
   const actual = metadata(builds)
-  assert.deepEqual(actual, reviewed, 'Reviewed Wasm, route or ABI changed')
+  assert.deepEqual(actual, lock, 'Reviewed Wasm, route or ABI changed')
   // The world commitment hashes ordered header entries, including method order.
   for (const [role, program] of actual.entries())
     assert.deepEqual(
       Object.keys(program.headers),
-      Object.keys(reviewed[role].headers),
+      Object.keys(lock[role].headers),
       'Reviewed Wasm method order changed',
     )
 }
@@ -31,5 +31,116 @@ if (import.meta.main) {
   assert(args.length === 0 || (args.length === 1 && args[0] === '--candidate'))
   const builds = buildPrograms()
   if (args.length) console.log(JSON.stringify(metadata(builds), null, 2))
-  else checkMetadata(builds)
+  else {
+    const { default: activity } = await import('./foundation-contracts-v33.json', {
+      with: { type: 'json' },
+    })
+    const { default: numbered } = await import('./foundation-contracts-v34.json', {
+      with: { type: 'json' },
+    })
+    const { default: compact } = await import('./foundation-contracts-v35.json', {
+      with: { type: 'json' },
+    })
+    const { default: tiles } = await import('./foundation-contracts-v36.json', {
+      with: { type: 'json' },
+    })
+    const { default: current } = await import('./foundation-contracts-v37.json', {
+      with: { type: 'json' },
+    })
+    checkMetadata(builds, current)
+    checkGrid2(tiles, current)
+    checkTiles(compact, tiles)
+    checkAdditions(activity)
+    checkNumbers(activity, numbered)
+    checkCompactWorld(numbered, compact)
+  }
+}
+
+export function checkTiles(compact, tiles) {
+  const world = compact[4]
+  assert.equal(world.services.at(-1), 'WorldPlotNumbers')
+  assert.deepEqual(Object.keys(world.headers).slice(-2), [
+    'WorldPlotNumbers.Number', 'WorldPlotNumbers.Position',
+  ])
+  checkWorld(compact, tiles, [...world.services.slice(0, -1), 'WorldTiles'], {
+    ...Object.fromEntries(Object.entries(world.headers).slice(0, -2)),
+    'WorldTiles.Cells': '0x474d0110a5206ee9a257887000000000',
+  })
+}
+
+function checkWorld(previous, current, services, headers) {
+  const next = current[4]
+  assert.notEqual(next.codeId, previous[4].codeId)
+  const expected = previous.slice()
+  expected[4] = { ...previous[4], bytes: next.bytes, codeId: next.codeId, services, headers }
+  assert.deepEqual(current, expected)
+  assert.deepEqual(Object.keys(next.headers), Object.keys(headers))
+}
+
+export function checkNumbers(activity, numbered) {
+  checkWorld(activity, numbered, [...activity[4].services, 'WorldPlotNumbers'], {
+    ...activity[4].headers,
+    'WorldPlotNumbers.Number': '0x474d01105a25c7ac947b03dc00000000',
+    'WorldPlotNumbers.Position': '0x474d01105a25c7ac947b03dc01000000',
+  })
+}
+
+// Removing the two unused return fields changes the entire Sails service IDs.
+export function checkCompactWorld(numbered, compact) {
+  checkWorld(numbered, compact, numbered[4].services, {
+    ...numbered[4].headers,
+    'WorldAtlas.Chunk': '0x474d0110903a72bbc18b392000000000',
+    'WorldAtlas.ClosedRound': '0x474d0110903a72bbc18b392001000000',
+    'WorldAtlas.Origin': '0x474d0110903a72bbc18b392002000000',
+    'GeographyView.Page': '0x474d0110da96a14cc90802d000000000',
+    'GeographyView.Territory': '0x474d0110da96a14cc90802d001000000',
+    'GeographyView.Unallocated': '0x474d0110da96a14cc90802d002000000',
+  })
+}
+
+// Existing clients and the verifier pin these exact request headers and reply slots.
+export function checkAdditions(lock) {
+  assert.equal(lock.length, reviewed.length)
+  for (const [role, old] of reviewed.entries()) {
+    const next = lock[role]
+    const added =
+      role === 4
+        ? ['WorldActivity.Entries', 'WorldActivity.Record', 'WorldActivity.Summary']
+        : [3, 5].includes(role)
+          ? ['ActivityLog.Count', 'ActivityLog.Page']
+          : []
+    if (!added.length) assert.deepEqual(next, old)
+    assert.deepEqual(Object.keys(next.headers), [...Object.keys(old.headers), ...added])
+    for (const [name, header] of Object.entries(old.headers))
+      assert.equal(next.headers[name], header, name)
+    assert.deepEqual(next.services, [
+      ...old.services,
+      ...(added.length ? [added[0].split('.')[0]] : []),
+    ])
+  }
+}
+
+export function checkGrid2(previous, current) {
+  const expected = structuredClone(previous)
+  for (const role of [1, 4]) {
+    const { codeId, bytes } = current[role]
+    assert.notEqual(codeId, previous[role].codeId)
+    Object.assign(expected[role], { codeId, bytes })
+  }
+  const w = expected[4]
+  assert.equal(w.services.pop(), 'WorldTiles')
+  assert.equal(w.services[3], 'WorldSurface')
+  w.services[3] = 'WorldTiles'
+  let index = 0
+  const entries = []
+  for (const [name, header] of Object.entries(w.headers)) {
+    if (name === 'WorldSurface.Habitat') entries.push(['WorldTiles.Cells', w.headers['WorldTiles.Cells']])
+    if (name.startsWith('WorldSurface.') || name === 'WorldTiles.Cells' || name === 'Rounds.Evidence') continue
+    entries.push([name, name.startsWith('Rounds.')
+      ? '0x474d01107771021edb4766780' + index++ + '000000' : header])
+  }
+  assert.equal(entries.length, 56)
+  w.headers = Object.fromEntries(entries)
+  assert.deepEqual(current, expected)
+  assert.deepEqual(Object.keys(current[4].headers), Object.keys(w.headers))
 }

@@ -6,8 +6,9 @@ import { u8aToHex } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { onDev, submit } from './chain.mjs'
 import { reader, journalPath, soloPath } from './contract-release.mjs'
-import { payload, beacon } from './beacon.mjs'
-import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
+import { payload, beacon as original, verifier37 } from './beacon.mjs'
+import current from './foundation-contracts-v37.json' with { type: 'json' }
+import historical from './foundation-contracts-v32.json' with { type: 'json' }
 import previous from './game-dev-v31-solo.json' with { type: 'json' }
 
 const hosts = ['api.drand.sh', 'api3.drand.sh']
@@ -32,10 +33,12 @@ export async function signature(pulse) {
 }
 
 async function run(ctx, solo) {
+  const reviewed = solo ? current : historical
+  const beacon = solo ? verifier37 : original
   const { api, ws, keyring } = ctx
   const operator = keyring.addFromUri('//WorldDev//Quicknet//' + (solo ? 'Solo' : 'Check'))
   const { peers, pin, verified } = JSON.parse(readFileSync(solo ? soloPath : journalPath, 'utf8'))
-  assert(verified && pin.abi === 32 && !!pin.control === solo)
+  assert(verified && pin.abi === (solo ? 37 : 32) && !!pin.control === solo)
   assert.equal(pin.network, api.genesisHash.toHex())
   assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), previous.block)
   assert.equal(pin.block, previous.block)
@@ -59,7 +62,7 @@ async function run(ctx, solo) {
     assert.equal(active?.codeId, id)
     assert.equal(active.state.initialized, null)
   }
-  const { read, encode } = reader(ctx, peers)
+  const { read, encode } = reader(ctx, peers, reviewed)
   const owner = u8aToHex(operator.publicKey)
   // Never debit the deployer or players. Funding is a separate DEV-only operation.
   assert(

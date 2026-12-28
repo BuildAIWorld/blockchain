@@ -1,5 +1,5 @@
-// ABI 32 only. One persistent DEV node and one resumable release journal.
-import { beacon, verifier } from './beacon.mjs'
+// Solo uses ABI 37. Each test ABI has its own resumable journal on the same DEV.
+import { beacon, verifier, verifier37 } from './beacon.mjs'
 import { onDev } from './chain.mjs'
 import previous from './game-dev-v29.json' with { type: 'json' }
 import assert from 'node:assert/strict'
@@ -30,6 +30,7 @@ import {
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy } from './foundation-deploy.mjs'
+import current from './foundation-contracts-v37.json' with { type: 'json' }
 import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 
 const rule =
@@ -45,14 +46,14 @@ const original = [
   [200, 8, 600, 5, 120],
 ]
 
-export function artifacts() {
+export function artifacts(lock = reviewed) {
   const builds = new Map()
   for (const [role, [pkg, file, , flags]] of programs.entries()) {
     const name = flags ? file : 'world_' + file
     const suffix = [3, 4, 5, 7, 9].includes(role) ? '.opt.wasm' : '.wasm'
     const code = readFileSync('contracts/target/wasm32v1-none/release/' + name + suffix)
     builds.set(role, {
-      ...reviewed[role],
+      ...lock[role],
       role,
       pkg,
       code,
@@ -60,16 +61,16 @@ export function artifacts() {
       bytes: code.length,
     })
   }
-  checkMetadata(builds)
+  checkMetadata(builds, lock)
   return builds
 }
 
-async function inspect(ctx, pin, at, expected = original, pending = null, windows = [5, 120]) {
+async function inspect(ctx, pin, at, expected = original, pending = null, windows = [5, 120], lock = reviewed) {
   const { api, ws, alice } = ctx
   const view = await api.at(at)
   const owner = u8aToHex(alice.publicKey)
   const read = (i, name, type, params = '') => {
-    const { headers, services } = reviewed[i]
+    const { headers, services } = lock[i]
     const service = services.indexOf(name.split('.')[0])
     assert(service > 0 && headers[name])
     return query(
@@ -82,7 +83,7 @@ async function inspect(ctx, pin, at, expected = original, pending = null, window
     )
   }
   for (const [i, codeId] of pin.codes.entries()) {
-    assert.equal(codeId, reviewed[i].codeId)
+    assert.equal(codeId, lock[i].codeId)
     const active = (await view.query.gearProgram.programStorage(pin.peers[i])).toJSON()?.active
     assert.equal(active?.codeId, codeId)
     assert.equal(active.state.initialized, null)
@@ -112,16 +113,18 @@ export const usageType =
   '(' + limitsType + ',' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
 export const hard = [20, 64, 8, 1024, 4096]
 export const defaults = [20, 64, 8, 12, 256]
+export const diffusionPath = '.local/check-37-' + previous.block + '.json'
+export const activityPath = '.local/check-33-' + previous.block + '.json'
 export const journalPath = '.local/check-32-' + previous.block + '.json'
 
-export function reader({ api, ws, alice }, peers) {
+export function reader({ api, ws, alice }, peers, lock = reviewed) {
   const owner = u8aToHex(alice.publicKey)
   const encode = (type, value) => u8aToHex(api.createType(type, value).toU8a()).slice(2)
   const at = async () => (await api.rpc.chain.getFinalizedHead()).toHex()
   const height = async (hash) =>
     Number((await (await api.at(hash)).query.gear.blockNumber()).toString())
   const read = async (role, key, type, params = '', hash) => {
-    const { headers, services } = reviewed[role]
+    const { headers, services } = lock[role]
     const service = services.indexOf(key.split('.')[0])
     assert(service > 0 && headers[key] && peers[role])
     return query(
@@ -211,28 +214,33 @@ function loadSigner(expected) {
 
 // A disposable DEV deployment uses public accounts and a separate journal.
 // It has no proxy, private signer, production pin or release authority.
-export async function deployCheck(ctx) {
+export async function deployCheck(ctx, version = 32) {
+  assert([32, 33, 37].includes(version))
+  const lock = version === 32 ? reviewed :
+    (await import('./foundation-contracts-v' + version + '.json', { with: { type: 'json' } })).default
+  const path = version === 37 ? diffusionPath : version === 32 ? journalPath : activityPath
+  const expected = version === 37 ? verifier37 : beacon
   const { api, alice, aurora, operator, solara } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
   assert.equal(first, previous.block)
-  verifier()
+  verifier(expected)
   const finalizedView = await ctx.api.at(await ctx.api.rpc.chain.getFinalizedHead())
   const verifierState = (
-    await finalizedView.query.gearProgram.programStorage(beacon.address)
+    await finalizedView.query.gearProgram.programStorage(expected.address)
   ).toJSON()?.active
-  assert.equal(verifierState?.codeId, beacon.codeId)
+  assert.equal(verifierState?.codeId, expected.codeId)
   assert.equal(verifierState.state.initialized, null)
-  const builds = artifacts()
+  const builds = artifacts(lock)
   const codes = [...builds.values()].map((p) => p.codeId)
   const id = (pair) => u8aToHex(pair.publicKey)
   const founder = id(alice)
   const committee = [id(operator), id(solara)]
   const project = id(aurora)
-  if (!existsSync(journalPath)) {
+  if (!existsSync(path)) {
     const nonce = u8aToHex(randomBytes(32))
-    writeFileSync(journalPath, JSON.stringify({ nonce, codes, first }), { flag: 'wx' })
+    writeFileSync(path, JSON.stringify({ nonce, codes, first }), { flag: 'wx' })
   }
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8'))
+  const journal = JSON.parse(readFileSync(path, 'utf8'))
   assert.deepEqual([journal.first, journal.codes], [first, codes])
   assert.match(journal.nonce, /^0x[0-9a-f]{64}$/)
   if (journal.verified) return
@@ -245,8 +253,8 @@ export async function deployCheck(ctx) {
   const pin = {
     network: api.genesisHash.toHex(),
     block: first,
-    abi: 32,
-    deployment: 32,
+    abi: version,
+    deployment: version,
     codes,
     birth: peers[3],
     root: {
@@ -256,10 +264,10 @@ export async function deployCheck(ctx) {
       charter: { founder, committee, bond: [peers[8], codes[8]] },
     },
   }
-  await inspect(ctx, { ...pin, peers }, at)
+  await inspect(ctx, { ...pin, peers }, at, original, null, [5, 120], lock)
   const initial = [1, 0, 0, zero, defaults]
-  assert.deepEqual(await reader(ctx, peers).usage(at), [hard, initial, null, initial, 0, 0])
-  save(journalPath, {
+  assert.deepEqual(await reader(ctx, peers, lock).usage(at), [hard, initial, null, initial, 0, 0])
+  save(path, {
     ...journal,
     at,
     pin,
@@ -268,10 +276,11 @@ export async function deployCheck(ctx) {
     transitions: [],
     verified: true,
   })
-  console.log('Verified ABI 32 test world', pin.root.origin)
+  console.log('Verified test world', version, pin.root.origin)
 }
 
-export const soloPath = '.local/solo-32-' + previous.block + '.json'
+export const historicalSoloPath = '.local/solo-32-' + previous.block + '.json'
+export const soloPath = '.local/solo-37-' + previous.block + '.json'
 
 export function checkSolo(journal, first, charter, codes) {
   assert.deepEqual([journal.first, journal.charter, journal.codes], [first, charter, codes])
@@ -282,14 +291,14 @@ export function checkSolo(journal, first, charter, codes) {
 }
 
 async function release(ctx, signer, expected) {
-  verifier()
+  verifier(verifier37)
   const finalizedView = await ctx.api.at(await ctx.api.rpc.chain.getFinalizedHead())
   const verifierState = (
-    await finalizedView.query.gearProgram.programStorage(beacon.address)
+    await finalizedView.query.gearProgram.programStorage(verifier37.address)
   ).toJSON()?.active
-  assert.equal(verifierState?.codeId, beacon.codeId)
+  assert.equal(verifierState?.codeId, verifier37.codeId)
   assert.equal(verifierState.state.initialized, null)
-  const builds = artifacts()
+  const builds = artifacts(current)
   const { api } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
   assert.equal(first, previous.block)
@@ -325,8 +334,8 @@ async function release(ctx, signer, expected) {
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
-      abi: 32,
-      deployment: 32,
+      abi: 37,
+      deployment: 37,
       root: {
         address: session.address(0),
         code: codes[0],
@@ -355,9 +364,9 @@ async function release(ctx, signer, expected) {
   }
   const { pin, peers, at } = journal
   assert.deepEqual(pin.codes, codes)
-  await inspect(deployment, { ...pin, peers }, at)
+  await inspect(deployment, { ...pin, peers }, at, original, null, [5, 120], current)
   const initial = [1, 0, 0, zero, defaults]
-  assert.deepEqual(await reader(deployment, peers).usage(at), [hard, initial, null, initial, 0, 0])
+  assert.deepEqual(await reader(deployment, peers, current).usage(at), [hard, initial, null, initial, 0, 0])
   save(soloPath, { ...journal, verified: true })
   console.log('Verified solo DEV deployment', pin.root.origin)
 }

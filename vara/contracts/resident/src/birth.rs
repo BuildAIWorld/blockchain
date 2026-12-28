@@ -151,6 +151,19 @@ impl Birth<'_> {
             return false;
         }
         let accepted = s.complete(key);
+        if accepted {
+            let order = &s.funds.orders[&key];
+            let (source, token) = (order.source, order.terms.2);
+            s.activity.emit(
+                peers[WORLD],
+                1,
+                source,
+                key,
+                token,
+                exec::block_height(),
+                app.tile.encode(),
+            );
+        }
         s.disburse_to(key, self.0.binding.manifest.peers[manifest::TREASURY]);
         accepted
     }

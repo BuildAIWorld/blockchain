@@ -12,11 +12,14 @@ import {
   limitsType,
   reader,
 } from './contract-release.mjs'
-import { beacon } from './beacon.mjs'
+import { beacon as original, verifier37 } from './beacon.mjs'
 import { onDev } from './chain.mjs'
-import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
+import current from './foundation-contracts-v37.json' with { type: 'json' }
+import historical from './foundation-contracts-v32.json' with { type: 'json' }
 
 export async function evidence(ctx, solo = false) {
+  const reviewed = solo ? current : historical
+  const beacon = solo ? verifier37 : original
   const { api } = ctx
   const count = 11
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
@@ -43,7 +46,7 @@ export async function evidence(ctx, solo = false) {
   assert.equal(verifier?.codeId, beacon.codeId)
   assert.equal(verifier.state.initialized, null)
   const limit = api.consts.gear.schedule.toJSON().limits.codeLen
-  const { read, encode } = reader(ctx, peers)
+  const { read, encode } = reader(ctx, peers, reviewed)
   const specType =
     '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32))'
   const descriptor = await read(
@@ -103,7 +106,7 @@ export async function evidence(ctx, solo = false) {
   const founder = mandate[0]
   const officers = []
   const initial = [1, 0, 0, '0x' + '00'.repeat(32), defaults]
-  assert.deepEqual(await reader(ctx, peers).usage(at), [hard, initial, null, initial, 0, 0])
+  assert.deepEqual(await reader(ctx, peers, reviewed).usage(at), [hard, initial, null, initial, 0, 0])
   if (solo) {
     assert.deepEqual(mandate[1], Array(2).fill('0x' + '00'.repeat(32)))
     assert.equal(pin.control.creator, founder)
@@ -186,8 +189,8 @@ export async function evidence(ctx, solo = false) {
     uploads.map((p) => p.role),
     Array.from({ length: count }, (_, i) => i),
   )
-  assert.equal(pin.abi, 32)
-  assert.equal(pin.deployment, 32)
+  assert.equal(pin.abi, solo ? 37 : 32)
+  assert.equal(pin.deployment, pin.abi)
   assert.equal(pin.birth, peers[3])
   assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])
   if (solo) assert.equal(pin.control.pure, pin.root.project)

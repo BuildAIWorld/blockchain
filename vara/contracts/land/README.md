@@ -7,3 +7,5 @@ Run `cargo test --locked --lib` and `cargo run --locked --example headers`. For 
 [Services](src/README.md) · [Header generation](examples/README.md) · [Program index](../README.md)
 
 For ABI 31 purchases use Operations.Buy with the signed route and distinct targets within the current World limit (initially 12, at most 1024). Read Operations.PurchaseResult with Settlement.Receipt. The [service guide](src/README.md) describes interrupted orders and refunds.
+
+ABI 33. Land journals successful primary purchases, harvests and clearing. A partial award contributes one record with only the awarded IDs. Travel and payment alone cannot create that record. See the [service guide](src/README.md) and [type export](examples/README.md).

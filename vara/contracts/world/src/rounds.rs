@@ -30,6 +30,7 @@ impl Geography {
         }
         self.deadline = end;
         self.round_version = r.id;
+        self.samples.entry(self.round).or_default().extra.terms = (now, end, r.id);
         self.round_capacity = self.capacity_at(now).0;
         true
     }
@@ -80,10 +81,6 @@ impl Rounds<'_> {
             s.pending.get(&token).cloned().unwrap_or_default(),
             s.last.get(&token).cloned(),
         )
-    }
-    #[export]
-    pub fn evidence(&self, round: u32) -> Option<([u8; 32], u32)> {
-        self.0.state.borrow().draw(round)
     }
     #[export]
     pub fn round_terms(&self) -> (u32, u32, Option<u32>) {
@@ -138,7 +135,7 @@ impl Rounds<'_> {
         assert!(msg::source() == exec::program_id());
         require_zero_value();
         let mut s = self.0.state.borrow_mut();
-        let Some(row) = take_sample(&s, &self.0.binding, round, 0) else {
+        let Some(row) = take_sample(&s, round, 0) else {
             return;
         };
         let r = s.samples.entry(round).or_default();
@@ -153,7 +150,7 @@ impl Rounds<'_> {
         assert!(msg::source() == exec::program_id());
         require_zero_value();
         let mut s = self.0.state.borrow_mut();
-        let Some(row) = take_sample(&s, &self.0.binding, round, 2) else {
+        let Some(row) = take_sample(&s, round, 2) else {
             return;
         };
         if let Some(record) = s.samples.get_mut(&round) {
@@ -164,8 +161,8 @@ impl Rounds<'_> {
     pub fn submit(&mut self, round: u32, pulse: u32, signature: [[u8; 16]; 3]) {
         // Deterministic address of the stateless quicknet verifier.
         const BEACON: [u8; 32] = [
-            225, 50, 144, 49, 41, 29, 238, 228, 15, 148, 190, 19, 60, 51, 94, 11, 102, 254, 46,
-            237, 11, 68, 36, 139, 85, 49, 204, 78, 69, 227, 110, 232,
+            126, 253, 215, 164, 118, 191, 22, 137, 203, 87, 97, 156, 63, 142, 122, 105, 229, 178,
+            221, 80, 78, 164, 34, 184, 141, 59, 116, 117, 200, 132, 131, 243,
         ];
         assert!(msg::source() == ActorId::new(BEACON));
         require_zero_value();
@@ -176,8 +173,9 @@ impl Rounds<'_> {
         let now = exec::block_height();
         let end = s.deadline;
         let window = s.round_rules().window;
-        let Some(seed) = s.samples.get_mut(&round).and_then(|r| {
+        let Some((seed, terrain, h)) = s.samples.get_mut(&round).and_then(|r| {
             r.finish(
+                self.0.binding.manifest.salt,
                 round,
                 end,
                 pulse,
@@ -189,9 +187,8 @@ impl Rounds<'_> {
         }) else {
             return;
         };
-        let h = s.samples[&round].last.unwrap().1;
         let keys: Vec<_> = s.registrations.values().copied().collect();
-        s.settle(seed, h, now);
+        s.settle_with_terrain(seed, terrain, h, now);
         let won: Vec<_> = keys
             .iter()
             .flat_map(|k| s.receipts[k].3.iter().copied())
@@ -237,22 +234,16 @@ impl Rounds<'_> {
     }
 }
 
-fn take_sample(s: &Geography, b: &Binding, round: u32, offset: u32) -> Option<sampling::Sample> {
+fn take_sample(s: &Geography, round: u32, offset: u32) -> Option<sampling::Sample> {
     let now = exec::block_height();
     if s.round != round || s.deadline == 0 || now != s.deadline + offset {
         return None;
     }
-    let subject = Blake2s256::digest(
-        (
-            b"MAW/survey/v2",
-            b.manifest.identity(),
-            round,
-            s.deadline,
-            s.round_version,
-            offset,
-        )
-            .encode(),
-    );
-    let (seed, height) = exec::random(subject.into()).ok()?;
+    let subject = match offset {
+        0 => *b"MAW/survey/37/first.............",
+        2 => *b"MAW/survey/37/last..............",
+        _ => return None,
+    };
+    let (seed, height) = exec::random(subject).ok()?;
     (seed != [0; 32]).then_some((now, height, seed))
 }

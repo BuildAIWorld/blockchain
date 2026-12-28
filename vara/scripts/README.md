@@ -135,7 +135,7 @@ The foundation build also compiles Resident, World movement and Message, validat
 
 [foundation-deploy.mjs](foundation-deploy.mjs) preflights all selected constructors, checks the network, validates acknowledgments and reconciles 108 starting parcels. [foundation-game.mjs](foundation-game.mjs) exercises the seven game programs on a temporary Development node. Run from vara after the SDK build. The pre-split ABI tests use the local Git object 6852d7b as an immutable comparison input. Only that historical checkout supports the five-program and social reference build commands.
 
-[foundation-abi.mjs](foundation-abi.mjs) checks eleven optimized binaries, service order and Sails headers against [the ABI 32 contract manifest](foundation-contracts-v32.json). The [ABI 30 release manifest](foundation-contracts.json) stays pinned to SDK 3.0.1. Run `npm run check:foundations` to compare. To review a change, run `node scripts/foundation-abi.mjs --candidate` and inspect stdout separately. Neither command rewrites the baseline or SDK. The earlier five-program reference requires the archived revision.
+[foundation-abi.mjs](foundation-abi.mjs) checks eleven optimized binaries, service order and Sails headers against [the ABI 37 local manifest](foundation-contracts-v37.json). It verifies the two grid readers, service moves, round headers and verifier sender. For the historical manifests it checks the replacement of the last World service against [ABI 35](foundation-contracts-v35.json), the six earlier World header changes against [ABI 34](foundation-contracts-v34.json) and verifies prior append-only additions relative to [ABI 33](foundation-contracts-v33.json) and [ABI 32](foundation-contracts-v32.json). The [ABI 30 release manifest](foundation-contracts.json) stays pinned to SDK 3.0.1. Run `npm run check:foundations` to compare. To review a change, run `node scripts/foundation-abi.mjs --candidate` and inspect stdout separately. Neither command rewrites the baseline or SDK. The earlier five-program reference requires the archived revision.
 
 Run `node scripts/foundation-council.mjs` after the SDK build for a disposable ten-program charter, notice, decision delivery, duplicate manufacturing and revocation. [Succession checks](foundation-succession.mjs) exercise resident voting, the finite production book and withdrawal after maturity. The test waits for actual Gear blocks. It never writes a default deployment.
 
@@ -264,7 +264,7 @@ The standalone launcher and application pin generator have been retired. Use the
 
 ## Contract release
 
-For ABI 32 install the [verifier](#quicknet) and use the existing shared 9944 DEV only. Run `npm run check:foundations` after comparing candidate bytecode, routes and service order. With explicit authorization use `node scripts/contract-release.mjs --deploy-solo PUBLIC_VARA_ADDRESS` from vara. The [deployment CLI](contract-release.mjs) verifies the existing first block, reviewed programs and the owner's mode-600 local .local/mnemonic-seed.txt. The same signer creates a 30-block delayed Pure, deploys, and holds technical and G1 authority. Committee seats are vacant. No automatic funding or governance transitions. The separate solo journal pins the nonce and control proof. Investigate pending creation on chain before resuming. Use `node scripts/contract-evidence.mjs --solo` to reconcile finalized deployment signers, roles and code. Leave the journals in .local. Never start or reset a node for a release.
+For ABI 37 solo verify the [verifier](#quicknet) and use the existing shared 9944 DEV only. Run `npm run check:foundations` after comparing candidate bytecode, routes and service order. With explicit authorization use `node scripts/contract-release.mjs --deploy-solo PUBLIC_VARA_ADDRESS` from vara. The [deployment CLI](contract-release.mjs) verifies the existing first block, reviewed programs and the owner's mode-600 local .local/mnemonic-seed.txt. The same signer creates a 30-block delayed Pure, deploys, and holds technical and G1 authority. Committee seats are vacant. No automatic funding or governance transitions. The separate solo journal pins the nonce and control proof. Investigate pending creation on chain before resuming. Use `node scripts/contract-evidence.mjs --solo` to reconcile finalized deployment signers, roles and code. Leave the journals in .local. Never start or reset a node for a release.
 
 [Contract evidence](contract-evidence.mjs) reads finalized uploads and limit transitions without signing. Use a separate test journal on that same chain. With deployment and workload authorization run `node scripts/capacity-check.mjs STEP` for `deploy`, `birth`, `survey`, `conflict`, `purchase`, `report`, `govern` and `audit` in order. The last step reads the four receipts, titles and Land balances at one finalized block after the defaults return. The [ABI 32 workload](capacity-check.mjs) uses public development accounts only. It verifies twelve-target settlement, the priority mask and a thirteen-target order on either side of a G1 change, then restores the defaults. The test journal cannot select the solo release. Verify finalized uploads and both transitions with `node scripts/contract-evidence.mjs` while the blocks are available. A missing historical block requires investigation. Do not replay transactions to recover evidence.
 
@@ -300,12 +300,12 @@ The local public test URIs are `//WorldDev//Quicknet//Check` and
 before startup. The relay refuses to start below 100 TVARA and never
 replenishes the balance automatically. It submits expiry only after the
 locked window. To audit a finalized world run
-`node scripts/round-audit.mjs --check` or `--solo`. The audit rechecks
+`node scripts/round-audit.mjs --check` or `--solo`. The ABI 37 audit uses check-37 or solo-37, reconstructs journey and accepted activity digests and both seeds, and rechecks
 stored signatures through read-only Gear simulations, round digests,
 unique activity and time bounds. It also tests a mismatched signature round
 and a direct unauthorized callback on the first successful round.
 
-For a new, idle ABI 32 solo DEV world with its relay running, the authorized
+Historical ABI 32 checkout only. For a new, idle ABI 32 solo DEV world with its relay running, the authorized
 workload `node scripts/terrain-walk.mjs --solo WORLD_ORIGIN` creates five
 public test residents, funds their DEV accounts from Alice and explores
 out to radius eight at the first origin. This changes the actual DEV

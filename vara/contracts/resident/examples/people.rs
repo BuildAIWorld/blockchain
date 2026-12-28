@@ -1,5 +1,6 @@
 use world_resident::{
-    Access, Birth, Resident, ResidentIdentity, Residents, funds::Settlement, manifest::Registration,
+    Access, ActivityLog, Birth, Resident, ResidentIdentity, Residents, funds::Settlement,
+    manifest::Registration,
 };
 include!("../../shared/headers.rs");
 headers!(
@@ -9,5 +10,6 @@ headers!(
     ResidentIdentity,
     Birth,
     Settlement,
-    Access
+    Access,
+    ActivityLog
 );

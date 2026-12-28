@@ -5,7 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { encodeRoute, worldId, worldPoint } from '@myaiworld/protocol'
 import { u8aToHex } from '@polkadot/util'
 import { onDev, submit } from './chain.mjs'
-import { soloPath, reader } from './contract-release.mjs'
+import { historicalSoloPath as soloPath, reader } from './contract-release.mjs'
 import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 import previous from './game-dev-v31-solo.json' with { type: 'json' }
 

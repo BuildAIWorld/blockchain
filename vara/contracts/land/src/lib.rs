@@ -21,6 +21,9 @@ mod inventory;
 pub mod lifecycle;
 #[path = "../../shared/log.rs"]
 mod log;
+#[path = "../../shared/activity_log.rs"]
+mod activity_log;
+pub use activity_log::ActivityLog;
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
 mod map;
@@ -60,6 +63,7 @@ fn require_zero_value() {
 }
 #[derive(Default)]
 struct State {
+    activity: activity_log::Journal,
     purchases: Store<Key, purchase::Purchase>,
     plots: Store<Id, Plot>,
     conflicts: Store<Id, [u8; 32]>,
@@ -121,5 +125,8 @@ impl Land {
     }
     pub fn trade(&self) -> Trade<'_> {
         Trade(self)
+    }
+    pub fn activity_log(&self) -> ActivityLog<'_> {
+        ActivityLog(self)
     }
 }

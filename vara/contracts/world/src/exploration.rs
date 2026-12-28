@@ -1,4 +1,25 @@
 use crate::*;
+use stdiff::{Domain, Draw};
+
+fn discoverer(draw: &mut Draw, key: Id, players: &[TokenId]) -> TokenId {
+    if let [only] = players {
+        return *only;
+    }
+    // Reject the uneven tail for competing claims.
+    let n = players.len();
+    let mut bytes = draw.at(key);
+    loop {
+        if let Some(v) = bytes
+            .iter()
+            .map(|&v| usize::from(v))
+            .find(|&v| v < 256 / n * n)
+        {
+            return players[v % n];
+        }
+        bytes = Blake2s256::digest(bytes).into();
+    }
+}
+
 impl Geography {
     pub fn eligible(&self, id: Id) -> bool {
         self.grid.active(id)
@@ -18,7 +39,7 @@ impl Geography {
         let mut keys = Vec::with_capacity(self.pending.len());
         for (who, ids) in mem::take(&mut self.pending) {
             keys.push(self.registrations[&who]);
-            self.resolve(who, &ids, 0, true);
+            self.resolve(who, ids.len(), Vec::new(), 0, true);
             self.last.insert(who, (round, ids, 0));
         }
         self.round += 1;
@@ -26,12 +47,18 @@ impl Geography {
         Some(keys)
     }
 
-    pub fn settle(
+    #[cfg(test)]
+    pub fn settle(&mut self, seed: [u8; 32], source_height: u32, now: u32) -> u128 {
+        self.settle_with_terrain(seed, seed, source_height, now)
+    }
+
+    pub fn settle_with_terrain(
         &mut self,
         seed: [u8; 32],
+        terrain_seed: [u8; 32],
         source_height: u32,
         now: u32,
-    ) -> (u128, Vec<(TokenId, u128)>) {
+    ) -> u128 {
         let terms = self.round_rules();
         // Bounded by the locked round capacity. Keep the canonical order without
         // allocating a tree for each draw.
@@ -47,15 +74,15 @@ impl Geography {
                 entrants[i].1.push(owner);
             }
         }
-        let mut winners = Vec::new();
         // A lottery over all cells could strand a distant cell in the last
         // round. Draw only from the connected frontier, growing it after
-        // each award. Issuance still consumes stocks in canonical ID order.
+        // each award. Issuance still consumes stocks in canonical coordinate order.
         let remaining = CAP - self.grid.revealed;
         if remaining < entrants.len() as u64 {
-            let mut ranked = Vec::new();
+            let mut ranked = Vec::with_capacity(entrants.len());
+            let mut capacity = Draw::new(Domain::Capacity, seed);
             for &(id, _) in &entrants {
-                let rank = (Blake2s256::digest((2u8, seed, self.round, id).encode()), id);
+                let rank = (capacity.at(id), id);
                 let index = ranked.partition_point(|(other, _)| other < &rank);
                 ranked.insert(index, (rank, self.eligible(id)));
             }
@@ -74,77 +101,56 @@ impl Geography {
                 entrants.retain(|p| p.0 != id);
             }
         }
-        let round = self.round;
-        let terrain =
-            |id: Id| -> [u8; 32] { Blake2s256::digest((1u8, seed, round, id).encode()).into() };
-        self.extend(entrants.iter().map(|&(id, _)| (id, terrain(id))));
-        for (id, players) in entrants {
-            let digest = |domain: u8| -> [u8; 32] {
-                Blake2s256::digest((domain, seed, self.round, id).encode()).into()
-            };
-            // At most eight candidates. Reject the uneven tail rather than biasing a slot.
-            let n = players.len();
-            let mut draw = digest(0);
-            let winner = loop {
-                if let Some(v) = draw.iter().map(|v| *v as usize).find(|v| *v < 256 / n * n) {
-                    break players[v % n];
-                }
-                draw = Blake2s256::digest(draw).into();
-            };
-            let mut plot = self.issue(id, winner, terrain(id), self.round);
+        let terrain = Draw::new(Domain::Terrain, terrain_seed)
+            .field(entrants.iter().map(|p| p.0));
+        self.extend(entrants.iter().map(|p| p.0).zip(terrain.iter().copied()));
+        let mut draw = Draw::new(Domain::Discoverer, seed);
+        for ((id, players), noise) in entrants.iter().zip(terrain) {
+            let id = *id;
+            let winner = discoverer(&mut draw, id, players);
+            let mut plot = self.issue(id, winner, noise, self.round);
             if plot.sale {
                 plot.until = now.saturating_add(terms.priority);
             }
-            winners.push(winner);
             assert!(self.plots.insert(id, plot).is_none());
         }
         self.seal_round(now, Some((seed, source_height)));
-        let mut refunds = Vec::new();
         let mut revenue = 0;
         for (owner, ids) in mem::take(&mut self.pending) {
-            let paid = winners.iter().filter(|&&w| w == owner).count() as u128 * terms.explore;
-            revenue += paid;
-            refunds.push((owner, terms.explore * ids.len() as u128 - paid));
-            self.resolve(owner, &ids, paid, false);
-            self.last.insert(owner, (self.round, ids, paid));
-        }
-        self.burn += rules::split(revenue, terms.explore_burn_bps).0;
-        self.round += 1;
-        self.deadline = 0;
-        (revenue, refunds)
-    }
-}
-impl Geography {
-    pub fn resolve(&mut self, who: TokenId, ids: &[Id], paid: u128, expired: bool) {
-        if let Some(key) = self.registrations.remove(&who) {
-            let won = ids
+            // Count only this order's awards, preserving its original click order.
+            let won: Vec<_> = ids
                 .iter()
                 .copied()
                 .filter(|id| {
                     self.plots
                         .get(id)
-                        .is_some_and(|p| p.discoverer == who && p.round == self.round)
+                        .is_some_and(|p| p.discoverer == owner && p.round == self.round)
                 })
                 .collect();
+            let paid = won.len() as u128 * terms.explore;
+            revenue += paid;
+            self.resolve(owner, ids.len(), won, paid, false);
+            self.last.insert(owner, (self.round, ids, paid));
+        }
+        self.burn += rules::split(revenue, terms.explore_burn_bps).0;
+        self.round += 1;
+        self.deadline = 0;
+        revenue
+    }
 
-            let previous = &self.receipts[&key];
-            let rules = previous.6;
-            let action = previous.0;
-            let fare = previous.4;
-            self.receipts.insert(
-                key,
-                (
-                    action,
-                    if expired { 3 } else { 2 },
-                    self.round,
-                    won,
-                    fare + paid,
-                    self.rules.get(rules).expect("registration version").explore
-                        * ids.len() as u128
-                        - paid,
-                    rules,
-                ),
-            );
+    fn resolve(&mut self, who: TokenId, count: usize, won: Vec<Id>, paid: u128, expired: bool) {
+        if let Some(key) = self.registrations.remove(&who) {
+            let receipt = self.receipts.get_mut(&key).expect("registration receipt");
+            let unit = self
+                .rules
+                .get(receipt.6)
+                .expect("registration version")
+                .explore;
+            receipt.1 = if expired { 3 } else { 2 };
+            receipt.2 = self.round;
+            receipt.3 = won;
+            receipt.4 += paid;
+            receipt.5 = unit * count as u128 - paid;
         }
     }
 }

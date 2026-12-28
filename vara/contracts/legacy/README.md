@@ -2,7 +2,7 @@
 
 [Program catalog](../README.md)
 
-Archived pre-split contracts and isolated protocol exercises kept for historical reference and legacy ABI regression checks. None of these programs are part of the active ten-program foundation build (`npm run check:foundations`).
+Archived pre-split contracts and isolated protocol exercises kept for historical reference and legacy ABI regression checks. None of these programs are part of the active eleven-program foundation build (`npm run check:foundations`).
 
 | Directory / File | Historical Role | Status |
 | --- | --- | --- |

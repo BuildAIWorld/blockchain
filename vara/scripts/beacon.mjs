@@ -6,13 +6,20 @@ import { blake2AsHex } from '@polkadot/util-crypto'
 import { onDev, submit } from './chain.mjs'
 import original from './game-dev-v31-solo.json' with { type: 'json' }
 
+// Unbound ABI 37 verifier. Historical relay targets retain their original address.
+export const verifier37 = Object.freeze({
+  codeId: '0x69ed54368a865c519b11040f66d48a81570850bd5d5459b7d93b33e967f6a480',
+  address: '0x7efdd7a476bf1689cb57619c3f8e7a69e5b2dd504ea422b88d3b7475c88483f3',
+})
 export const beacon = Object.freeze({
   codeId: '0xa3fe77a4d54bf819335092822df3b8cd2b46725b8cfeff78e5752250d2b21be0',
   address: '0xe1329031291deee40f94be133c335e0b66fe2eed0b44248b5531cc4e45e36ee8',
 })
 const salt = blake2AsHex('MAW/quicknet/1')
-export function verifier() {
-  const bytes = readFileSync('contracts/target/wasm32v1-none/release/world_beacon.wasm')
+export function verifier(expected = beacon) {
+  return checkVerifier(readFileSync('contracts/target/wasm32v1-none/release/world_beacon.wasm'), expected)
+}
+export function checkVerifier(bytes, expected) {
   const codeId = blake2AsHex(bytes)
   const address = blake2AsHex(
     Buffer.concat([
@@ -20,7 +27,7 @@ export function verifier() {
       Buffer.from(codeId.slice(2) + salt.slice(2), 'hex'),
     ]),
   )
-  assert.deepEqual({ codeId, address }, beacon)
+  assert.deepEqual({ codeId, address }, expected)
   return { bytes, codeId, address }
 }
 
@@ -30,9 +37,9 @@ export function payload(api, world, round, pulse, signature) {
   )
 }
 
-async function verify({ api, ws, alice }) {
+export async function verify({ api, ws, alice }, expected = beacon) {
   assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), original.block)
-  const { bytes, codeId, address } = verifier()
+  const { bytes, codeId, address } = verifier(expected)
   const owner = u8aToHex(alice.publicKey)
   const limit = api.consts.gearGas.blockGasLimit.toNumber()
   console.log({ codeId, address, size: bytes.length, limit })

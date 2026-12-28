@@ -44,6 +44,17 @@ impl Land {
         if !s.complete_purchase(key, out, exec::block_height()) {
             return false;
         }
+        if let Some((source, token, result)) = s.sale_activity(key) {
+            s.activity.emit(
+                b.manifest.peers[WORLD],
+                2,
+                source,
+                key,
+                token,
+                exec::block_height(),
+                result,
+            );
+        }
         let treasury = b.manifest.peers[manifest::TREASURY];
         s.disburse_to(key, treasury);
         s.finish_action(b, key);
@@ -52,6 +63,16 @@ impl Land {
 }
 
 impl State {
+    fn sale_activity(&self, key: Key) -> Option<(MessageId, u64, Vec<u8>)> {
+        let receipt = self.receipts.get(&key)?;
+        if receipt.0 != 2 || receipt.1 != 2 || receipt.3.is_empty() {
+            return None;
+        }
+        let o = &self.funds.orders[&key];
+        let mut won = receipt.3.clone();
+        won.sort_unstable();
+        Some((o.source, o.terms.2, won.encode()))
+    }
     pub fn open_purchase(
         &mut self,
         req: action::Request,
@@ -174,6 +195,10 @@ mod tests {
             assert!(!s.complete_purchase(key, out, now));
             let receipt = &s.receipts[&key];
             assert_eq!(receipt.3.len(), expected);
+            assert_eq!(
+                s.sale_activity(key).map(|r| r.2),
+                (expected > 0).then(|| vec![1u64, 3].encode())
+            );
             let fare = if arrived { 17 } else { 0 };
             assert_eq!(receipt.4, unit * expected as u128 + fare);
             let burns = s.rules.get(receipt.6).unwrap().burns();
