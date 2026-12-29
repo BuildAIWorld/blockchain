@@ -1,5 +1,13 @@
 # Vara program tooling
 
+## ABI 38 parallel worlds
+
+For the existing 9944 Development chain, [activity-deploy.mjs](activity-deploy.mjs) accepts `--inspect-38` to inspect the isolated check-38 deployment and verify its role lock. An explicitly authorized `--deploy-38` uses public test accounts, an independent journal and the verified beacon checker. It leaves the solo journal and address book untouched. The other ABI modes keep their original locks and runners.
+
+From vara with its matching built SDK, `node scripts/diffusion-run.mjs --inspect-38 <world-root> <unique-run-id>` reads finalized snapshots. The separately authorized `--walk-38` mode of the [driver](diffusion-run.mjs) funds public development accounts and signs a ten-round run with births, a journey, deliberate expiry and recovery. [Capture](activity-evidence.mjs) requires a new alphanumeric run label and writes to the exclusive terrain-38 log under .local. Stop at a non-idle boundary and examine signed evidence before any continuation. Never resubmit a completed round to recreate a log.
+
+Run [diffusion-audit.mjs](diffusion-audit.mjs) in isolation with foundation-contracts-v38.json, Game Core 0.8.0, Protocol 0.3.0 and @noble/curves 1.9.7. Use `node diffusion-audit.mjs <unused-result.json> <walk.jsonl> <later-inspection.jsonl>` for a full replay or `--partial` as the output name for interim checks. The audit compares each permanent record, receipt and pool, checks the chronology and signatures, and assumes authentic RPC responses. Fee inference assumes no other signed transactions in the measured blocks. A withheld signature has no recorded arrival time. ABI 37 archives still require their original candidate packages, including the former sale field.
+
 ## ABI 37 local multiplayer experiment
 
 On the existing 9944 Development chain, [deployment](activity-deploy.mjs) accepts `--inspect-37` for read-only checks. Its separately authorized `--deploy-37` installs the matching verifier and uses an independent check-37 journal. The ABI 33 flags and solo journals retain their original meaning. The binding is private to the [DEV adapter](../sdk/diffusionDev.ts).

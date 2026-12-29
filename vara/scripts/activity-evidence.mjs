@@ -2,6 +2,7 @@
 import { openSync, writeSync, closeSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { u8aToHex } from '@polkadot/util'
+import latest from './foundation-contracts-v38.json' with { type: 'json' }
 import current from './foundation-contracts-v37.json' with { type: 'json' }
 import legacy from './foundation-contracts-v33.json' with { type: 'json' }
 import { reader } from './contract-release.mjs'
@@ -28,8 +29,8 @@ export function capture(ctx, checked, run) {
   const { peers, pin } = journal
   const world = pin.root.origin
   assert.match(run, /^[A-Za-z0-9]+$/)
-  assert(pin.abi === 33 || pin.abi === 37)
-  const lock = pin.abi === 37 ? current : legacy
+  assert([33, 37, 38].includes(pin.abi))
+  const lock = pin.abi === 38 ? latest : pin.abi === 37 ? current : legacy
   const path = '.local/terrain-' + pin.abi + '-' + world + '-' + run + '-chain.jsonl'
   const fd = openSync(path, 'wx', 0o600)
   const emit = (kind, data) =>
@@ -158,7 +159,7 @@ export function capture(ctx, checked, run) {
     const h = await height(hash)
     const q = (name, type, args = '', role = 4) => read(role, name, type, args, hash)
     const plots = []
-    for (let start = 0; ;) {
+    for (let start = 0; ; ) {
       const page = await q('GeographyView.Page', types.plot, encode('u64', start))
       plots.push(...page)
       if (page.length < 256) break

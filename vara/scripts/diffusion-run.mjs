@@ -1,4 +1,4 @@
-// EXP-0008. Never bind the public address book or operate a solo deployment.
+// EXP-0008 and EXP-0009. Never bind the public address book or operate a solo deployment.
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { encodeRoute, plotLocation, worldId, worldNeighbors, worldPoint } from '@myaiworld/protocol'
@@ -21,14 +21,18 @@ const directions = [
   [0, -1],
   [1, 1],
 ]
-const schedule = [0, 3, 4, 5, 6, 7, 8]
-const count = [108, 109, 148, 180, 220, 268, 324, 388]
+const originalSchedule = [0, 3, 4, 5, 6, 7, 8]
+const originalCount = [108, 109, 148, 180, 220, 268, 324, 388]
 
 async function run(ctx) {
   const { api, ws, alice, keyring } = ctx
-  const [mode, root, label] = process.argv.slice(2)
+  const [operation, root, label] = process.argv.slice(2)
+  const latest = operation?.endsWith('-38')
+  const mode = latest ? operation.slice(0, -3) : operation
+  const schedule = latest ? [...originalSchedule, 9, 10, 10] : originalSchedule
+  const count = latest ? [...originalCount, 389, 389, 390] : originalCount
   assert(process.argv.length === 5 && ['--inspect', '--walk'].includes(mode))
-  const checked = await inspectActivity(ctx, 37)
+  const checked = await inspectActivity(ctx, latest ? 38 : 37)
   const { peers, pin } = checked.journal
   assert.equal(root, pin.root.origin)
   const ev = capture(ctx, checked, label)
@@ -40,12 +44,19 @@ async function run(ctx) {
     emit('view', { hash: s.at, role, name, type, args, value })
     return value
   }
+  const account = latest ? '//WorldDev//Parallel38//' + root + '//' : '//WorldDev//Terrain37//'
   const team = directions.map(([dx, dz], i) => ({
     dx,
     dz,
-    pair: keyring.addFromUri('//WorldDev//Terrain37//' + i),
+    pair: keyring.addFromUri(account + i),
   }))
-  const courier = keyring.addFromUri('//WorldDev//Terrain37//Courier')
+  const courier = keyring.addFromUri(account + 'Courier')
+  const guests = latest
+    ? [2, 4, 6, 8].map((round) => ({
+        round,
+        pair: keyring.addFromUri(account + 'Birth' + round),
+      }))
+    : []
   const limit = api.consts.gearGas.blockGasLimit.toNumber()
   let t = 0
   const watch = await api.rpc.chain.subscribeFinalizedHeads((h) => {
@@ -56,7 +67,7 @@ async function run(ctx) {
     ev.check()
     const owner = id(pair)
     let hash
-    emit('intent', { t, name, owner, ...info })
+    emit('intent', { t, name, owner, before: await at(), observedMs: Date.now(), ...info })
     const events = await submit(
       call,
       pair,
@@ -101,7 +112,12 @@ async function run(ctx) {
       tiles = [],
       stock = []
     for (let start = 0; ; ) {
-      const page = await s.read(4, 'GeographyView.Page', types.plot, encode('u64', start))
+      const page = await s.read(
+        4,
+        'GeographyView.Page',
+        latest ? 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>' : types.plot,
+        encode('u64', start),
+      )
       plots.push(...page)
       if (page.length < 256) break
       start = page.at(-1)[0] + 1
@@ -158,7 +174,12 @@ async function run(ctx) {
       last = head
       const [h, round, end] = await status(head)
       if (!end) continue
-      assert(round === t && h < end + 8)
+      assert(round === t && (h < end + 8 || (latest && t === 9)))
+      if (latest && t === 9) {
+        if (h >= end + 8)
+          return send({ pair: courier }, 4, 'Rounds.Expire', '(u128,u32)', [1000 + t, t], 0)
+        continue
+      }
       if (h < end + 2) continue
       const [ms, pulse, prior] = await ev.read(
         4,
@@ -201,7 +222,8 @@ async function run(ctx) {
     for (let i = 0; i < summary[4]; i += 32)
       extra.push(...(await q('WorldActivity.Entries', types.entries, encode('(u32,u32)', [t, i]))))
     emit('round', { t, hash, closed, witness, inputs, summary, moves, extra })
-    assert(closed[4] && witness[2] && summary[8])
+    if (latest && t === 9) assert(!closed[4] && !witness[2] && !summary[8])
+    else assert(closed[4] && witness[2] && summary[8])
   }
 
   async function order(a, end, targets, h, round) {
@@ -265,12 +287,12 @@ async function run(ctx) {
     console.log('World', root, x, z, 'next', next, 'deadline', end0)
     if (mode === '--inspect') return
     assert.equal(end0, 0)
-    assert(next >= 1 && next <= 7 && size === count[next - 1])
+    assert(next >= 1 && next <= schedule.length && size === count[next - 1])
     team.forEach((a) => {
       a.start = cell(a.dx, a.dz)
     })
     const transfers = []
-    for (const pair of [...team.map((a) => a.pair), courier]) {
+    for (const pair of [...[...team, ...guests].map((a) => a.pair), courier]) {
       const free = (await api.query.system.account(pair.publicKey)).data.free.toBigInt()
       if (free === 0n)
         transfers.push(api.tx.balances.transferKeepAlive(pair.publicKey, 2000 * unit))
@@ -327,19 +349,21 @@ async function run(ctx) {
       const [h, round, end, n] = await status()
       assert.deepEqual([round, end, n], [t, 0, count[t - 1]])
       const plans =
-        radius === 0
-          ? [[scout, scout.start, [first]]]
-          : team.slice(0, 4).map((a) => {
-              const cells = []
-              for (const r of radius === 3 ? [2, 3] : [radius]) {
-                for (let i = 1 - r; i <= r; i++) {
-                  const k = cell(r * a.dx - i * a.dz, r * a.dz + i * a.dx)
-                  if (k !== first) cells.push(k)
+        radius > 8
+          ? [[team[0], cell(radius - 1, 0), [cell(radius, 0)]]]
+          : radius === 0
+            ? [[scout, scout.start, [first]]]
+            : team.slice(0, 4).map((a) => {
+                const cells = []
+                for (const r of radius === 3 ? [2, 3] : [radius]) {
+                  for (let i = 1 - r; i <= r; i++) {
+                    const k = cell(r * a.dx - i * a.dz, r * a.dz + i * a.dx)
+                    if (k !== first) cells.push(k)
+                  }
                 }
-              }
-              const step = radius === 3 ? 1 : radius - 1
-              return [a, cell(step * a.dx, step * a.dz), cells]
-            })
+                const step = radius === 3 ? 1 : radius - 1
+                return [a, cell(step * a.dx, step * a.dz), cells]
+              })
       const known = new Set(plots.map((p) => p[0]))
       const requested = new Set()
       for (const [, start, ids] of plans) {
@@ -353,14 +377,50 @@ async function run(ctx) {
           requested.add(k)
         }
       }
-      assert(requested.size <= 64 && n + requested.size === count[t])
+      assert(requested.size <= 64 && n + (t === 9 ? 0 : requested.size) === count[t])
       emit('plans', { t, radius, orders: plans.map(([a, k, ids]) => [a.token, k, ids]) })
       console.log('Register', t, requested.size)
       const jobs = plans.map((args) => order(...args, h, round))
       if (radius === 4) jobs.push(wait(5500).then(() => order(scout, center, [], h, round)))
+      const guest = guests.find((g) => g.round === t)
+      if (guest)
+        jobs.push(
+          (async () => {
+            for (let j = 0; j < 80; j++) {
+              const head = (await api.rpc.chain.getBlockHash()).toHex()
+              const [now, current, end] = await status(head)
+              if (current !== t || (end && now >= end - 1)) throw Error('missed registration')
+              if (end && now >= end - 7)
+                return send(
+                  guest,
+                  3,
+                  'Birth.Apply',
+                  '(u128,u64,Text,u32,u8,u32,u32,(u32,u32),Option<(u32,H256)>)',
+                  [
+                    1,
+                    territory.centers[t / 2],
+                    ['', '松岚', '青野', '临海', '秋池'][t / 2],
+                    24,
+                    0,
+                    1,
+                    h + 100,
+                    [0, 1],
+                    null,
+                  ],
+                  unit,
+                )
+              await wait(400)
+            }
+            throw Error('round did not open')
+          })(),
+        )
       const result = await Promise.allSettled([...jobs, relay()])
       for (const item of result) if (item.status === 'rejected') throw item.reason
-      const hash = await at()
+      let hash = await at()
+      for (let i = 0; i < 50 && (await status(hash))[1] === t; i++) {
+        await wait(500)
+        hash = await at()
+      }
       const [, after, deadline, revealed] = await status(hash)
       assert.deepEqual([after, deadline, revealed], [t + 1, 0, count[t]])
       await evidence(hash)
@@ -372,6 +432,12 @@ async function run(ctx) {
           encode('(H256,u128)', [id(a.pair), t + 1]),
           hash,
         )
+        if (latest && t === 9) {
+          assert.equal(row[1], 3)
+          assert.deepEqual(row[3], [])
+          assert.equal(row[5], fee * targets.length)
+          continue
+        }
         assert.equal(row[1], 2)
         assert.deepEqual(new Set(row[3]), new Set(targets))
         assert.deepEqual(row.slice(4, 6), [result[i].value, 0])

@@ -5,16 +5,26 @@ import { blake2AsHex } from '@polkadot/util-crypto'
 import { onDev } from './chain.mjs'
 import { beacon as originalBeacon, verifier37, verify } from './beacon.mjs'
 import { checkAdditions } from './foundation-abi.mjs'
-import { activityPath, diffusionPath, deployCheck, artifacts, reader } from './contract-release.mjs'
+import {
+  activityPath,
+  diffusionPath,
+  parallelPath,
+  deployCheck,
+  artifacts,
+  reader,
+} from './contract-release.mjs'
+import latest from './foundation-contracts-v38.json' with { type: 'json' }
 import current from './foundation-contracts-v37.json' with { type: 'json' }
 import legacy from './foundation-contracts-v33.json' with { type: 'json' }
 import previous from './game-dev-v32-solo.json' with { type: 'json' }
 
 export async function inspectActivity(ctx, version = 33) {
-  assert([33, 37].includes(version))
-  const lock = version === 37 ? current : legacy
-  const beacon = version === 37 ? verifier37 : originalBeacon
-  const journal = JSON.parse(readFileSync(version === 37 ? diffusionPath : activityPath))
+  assert([33, 37, 38].includes(version))
+  const lock = version === 38 ? latest : version === 37 ? current : legacy
+  const beacon = version >= 37 ? verifier37 : originalBeacon
+  const journal = JSON.parse(
+    readFileSync(version === 38 ? parallelPath : version === 37 ? diffusionPath : activityPath),
+  )
   const { pin, peers, first, verified, abiHash } = journal
   const { api } = ctx
   if (version === 33) checkAdditions(lock)
@@ -66,8 +76,8 @@ export async function inspectActivity(ctx, version = 33) {
 }
 
 if (import.meta.main) {
-  const version = process.argv[2]?.endsWith('-37') ? 37 : 33
-  const mode = version === 37 ? process.argv[2].slice(0, -3) : process.argv[2]
+  const version = Number(process.argv[2]?.match(/-(37|38)$/)?.[1] ?? 33)
+  const mode = version >= 37 ? process.argv[2].slice(0, -3) : process.argv[2]
   assert(process.argv.length === 3 && ['--deploy', '--inspect'].includes(mode))
   await onDev(async (ctx) => {
     if (version === 33) checkAdditions(legacy)
@@ -75,8 +85,8 @@ if (import.meta.main) {
       const balance = (await ctx.api.query.system.account(ctx.alice.publicKey)).data.free.toBigInt()
       assert(balance > 0n)
       console.log('DEV balance before upload', balance.toString())
-      if (version === 37) {
-        artifacts(current)
+      if (version >= 37) {
+        artifacts(version === 38 ? latest : current)
         await verify(ctx, verifier37)
       }
       await deployCheck(ctx, version)

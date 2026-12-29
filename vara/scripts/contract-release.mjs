@@ -113,6 +113,7 @@ export const usageType =
   '(' + limitsType + ',' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
 export const hard = [20, 64, 8, 1024, 4096]
 export const defaults = [20, 64, 8, 12, 256]
+export const parallelPath = '.local/check-38-' + previous.block + '.json'
 export const diffusionPath = '.local/check-37-' + previous.block + '.json'
 export const activityPath = '.local/check-33-' + previous.block + '.json'
 export const journalPath = '.local/check-32-' + previous.block + '.json'
@@ -215,11 +216,21 @@ function loadSigner(expected) {
 // A disposable DEV deployment uses public accounts and a separate journal.
 // It has no proxy, private signer, production pin or release authority.
 export async function deployCheck(ctx, version = 32) {
-  assert([32, 33, 37].includes(version))
-  const lock = version === 32 ? reviewed :
-    (await import('./foundation-contracts-v' + version + '.json', { with: { type: 'json' } })).default
-  const path = version === 37 ? diffusionPath : version === 32 ? journalPath : activityPath
-  const expected = version === 37 ? verifier37 : beacon
+  assert([32, 33, 37, 38].includes(version))
+  const lock =
+    version === 32
+      ? reviewed
+      : (await import('./foundation-contracts-v' + version + '.json', { with: { type: 'json' } }))
+          .default
+  const path =
+    version === 38
+      ? parallelPath
+      : version === 37
+        ? diffusionPath
+        : version === 32
+          ? journalPath
+          : activityPath
+  const expected = version >= 37 ? verifier37 : beacon
   const { api, alice, aurora, operator, solara } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
   assert.equal(first, previous.block)
