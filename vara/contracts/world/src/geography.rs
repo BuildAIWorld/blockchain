@@ -12,6 +12,7 @@ pub struct Plot {
     pub round: u32,
 }
 pub struct Geography {
+    pub(crate) regions: partitions::Directory,
     pub inflight: Store<Key, action::Request>,
     pub funds: funds::Funds,
     pub receipts: Store<Key, Receipt>,
@@ -23,9 +24,9 @@ pub struct Geography {
     pub deadline: u32,
     pub round_version: u32,
     pub samples: BTreeMap<u32, sampling::Record>,
-    pub pending: BTreeMap<u64, Vec<Id>>,
+    pub pending: BTreeMap<u64, Vec<CoordinateKey>>,
     pub registrations: BTreeMap<u64, Key>,
-    pub last: Store<u64, (u32, Vec<Id>, u128)>,
+    pub last: Store<u64, (u32, Vec<CoordinateKey>, u128)>,
     pub burn: u128,
     pub placements: Store<Key, placement::Stage>,
     pub visits: visit::Visits,
@@ -34,9 +35,9 @@ pub struct Geography {
     pub springs: [u8; 12],
     pub grid: Grid,
     pub habitable: u64,
-    pub centers: Vec<Id>,
+    pub centers: Vec<CoordinateKey>,
     pub vertices: vertices::Field,
-    pub plots: BTreeMap<Id, Plot>,
+    pub plots: BTreeMap<CoordinateKey, Plot>,
     pub wood: u64,
     pub ore: u64,
 }
@@ -44,6 +45,7 @@ impl Default for Geography {
     fn default() -> Self {
         Self {
             inflight: Default::default(),
+            regions: Default::default(),
             funds: Default::default(),
             receipts: Default::default(),
             rules: Default::default(),
@@ -76,7 +78,7 @@ impl Default for Geography {
 impl Geography {
     pub(crate) fn cell_row(
         &self,
-        id: Id,
+        id: CoordinateKey,
         p: &Plot,
     ) -> (u64, u64, i8, u32, u32, [u32; 2], u8) {
         (
@@ -119,23 +121,26 @@ pub struct GeographyView<'a>(pub(crate) &'a World);
 #[service]
 impl GeographyView<'_> {
     #[export]
-    pub fn territory(&self) -> (u32, u64, u64, u64, Vec<u64>) {
+    pub fn territory(&self) -> (u32, u64, u64, u64, Vec<Point>) {
         let s = self.0.state.borrow();
         (
             s.grid.side,
             CAP,
             s.grid.revealed,
             s.habitable,
-            s.centers.clone(),
+            to_points(&s.centers),
         )
     }
     #[export]
-    pub fn page(&self, start: u64) -> Vec<(u64, u64, i8, u32, u32, [u32; 2], u8)> {
+    pub fn page(&self, start: Point) -> Vec<(Point, u64, i8, u32, u32, [u32; 2], u8)> {
         let s = self.0.state.borrow();
         s.plots
-            .range(start..)
+            .range(to_key(start)..)
             .take(256)
-            .map(|(&id, p)| s.cell_row(id, p))
+            .map(|(&id, p)| {
+                let (_, a, b, c, d, e, f) = s.cell_row(id, p);
+                (to_point(id), a, b, c, d, e, f)
+            })
             .collect()
     }
     #[export]

@@ -11,7 +11,8 @@ pub fn target(ms: u64) -> Option<u32> {
     (elapsed.div_ceil(3000) + 3).try_into().ok()
 }
 
-#[derive(Default)]
+#[derive(Default, Encode)]
+#[codec(crate = scale_codec)]
 pub struct Record {
     pub(crate) extra: activity::Activity,
     pub sealed_ms: u64,

@@ -124,7 +124,7 @@ test('high bits and the outermost cells never wrap, malformed and oversized view
   }
 })
 
-test('newly compiled World selectors and Council read routes agree with the isolated ABI 38 lock', async () => {
+test('ABI 38 SDK and ABI 40 coordinate pages have distinct selectors and equal-width fields', async () => {
   const { default: lock } = await import('../scripts/foundation-contracts-v38.json', { with: { type: 'json' } })
   const { mapAbi } = await import('../sdk/foundationTiles.js')
   const { explorer } = await import('../sdk/councilExplorer.js')
@@ -141,12 +141,21 @@ test('newly compiled World selectors and Council read routes agree with the isol
   const page = method('GeographyView.Page')
   assert.equal(page.columns, 'plot discoverer elevation until round initial mask')
   assert.equal(page.output, 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>')
-  assert.equal(page.output, rustInventory().get('GeographyView.Page')![1])
+  const { default: xy } = await import('../scripts/foundation-contracts-v40.json', { with: { type: 'json' } })
+  const [input, output] = rustInventory().get('GeographyView.Page')!
+  assert.notEqual(xy[4].headers['GeographyView.Page'], lock[4].headers['GeographyView.Page'])
+  assert.equal(input, 'start: Point')
+  assert.equal(output, 'Vec<((i32,i32),u64,i8,u32,u32,[u32;2],u8)>')
   const rows = Array.from({ length: 108 }, (_, i) => [
     worldId(i - 54, 0), 0, 1, 0, 0, [4 + i, 1], 15,
   ])
   const encoded = registry.createType(page.output, rows).toU8a()
   assert.deepEqual(registry.createType(page.output, encoded).toJSON(), rows)
+  const points = rows.map(([, ...data], i) => [[i - 54, 0], ...data])
+  const pairs = registry.createType(output, points).toU8a()
+  assert.equal(pairs.length, encoded.length)
+  assert.notDeepEqual(pairs, encoded)
+  assert.deepEqual(registry.createType(output, pairs).toJSON(), points)
 
   assert.equal(method('WorldActivity.Record').kind, 'callback')
   assert.equal(method('WorldAtlas.Origin').output, '(u16,u16,u32,H256,u32)')

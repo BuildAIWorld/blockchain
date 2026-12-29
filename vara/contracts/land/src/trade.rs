@@ -3,7 +3,7 @@
 use crate::*;
 use inventory::{Stock, move_stock};
 use log::Log;
-const CONTROL: [u8; 16] = 0x474d01109a9ad12568ddb59a04000000u128.to_be_bytes();
+const CONTROL: [u8; 16] = 0x474d011010206865add2c68804000000u128.to_be_bytes();
 const EDITION: [u8; 16] = 0x474d0110eef819ddda13110d01000000u128.to_be_bytes();
 const MAX_HOLD: u32 = 120;
 const HELD: u8 = 1;

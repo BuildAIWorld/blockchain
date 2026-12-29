@@ -21,9 +21,10 @@ impl Estate<'_> {
         ]
     }
     #[export]
-    pub fn title(&self, id: Id) -> Option<(i8, u8, u64, u64, u64, u8, u64, u64, u64)> {
+    pub fn title(&self, plot: Point) -> Option<(i8, u8, u64, u64, u64, u8, u64, u64, u64)> {
         let s = self.0.state.borrow();
-        let p = s.plots.get(&id)?;
+        let id = to_key(plot);
+        let p = s.plot(id)?;
         let r = &p.rights;
         let usage = if r.fixture != 0 {
             4
@@ -35,7 +36,7 @@ impl Estate<'_> {
             1
         };
         Some((
-            p.elevation,
+            s.originals.get(&id)?.1,
             usage,
             p.owner,
             r.jurisdiction,
@@ -49,18 +50,18 @@ impl Estate<'_> {
     #[export]
     pub fn totals(&self) -> (u64, u64, u64, [u64; 2]) {
         let s = self.0.state.borrow();
-        (s.plots.len() as u64, s.sales, s.prepared, s.delivered)
+        (s.originals.len() as u64, s.sales, s.prepared, s.delivered)
     }
     #[export]
-    pub fn page(&self, ids: Vec<Id>) -> Vec<Option<(u64, u64, u32, u32, bool)>> {
-        if ids.len() > 256 {
+    pub fn page(&self, plots: Vec<Point>) -> Vec<Option<(u64, u64, u32, u32, bool)>> {
+        if plots.len() > 256 {
             return vec![];
         }
         let s = self.0.state.borrow();
-        ids.iter()
-            .map(|id| {
-                s.plots
-                    .get(id)
+        plots
+            .into_iter()
+            .map(|p| {
+                s.plot(to_key(p))
                     .map(|p| (p.owner, p.rights.revision, p.wood, p.ore, p.prepared))
             })
             .collect()

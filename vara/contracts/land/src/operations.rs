@@ -31,14 +31,19 @@ impl Operations<'_> {
         expected: (u64, u32),
         end: u32,
         scope: (u32, u32),
-        ids: Vec<Id>,
+        ids: Vec<CoordinateKey>,
         op: (u8, u8, u32, u32, u64),
     ) -> CommandReply<bool> {
         let (action, mask, remaining, count, revision) = op;
         let value = msg::value();
         let key = (msg::source(), nonce);
         let b = &self.0.binding;
-        if scope != (0, 1) || ids.is_empty() || ids.len() > MAX_BATCH || value != 0 {
+        if scope != (0, 1)
+            || ids.is_empty()
+            || ids.contains(&CoordinateKey::MAX)
+            || ids.len() > MAX_BATCH
+            || value != 0
+        {
             return CommandReply::new(false).with_value(value);
         }
         let terms = (action, token, expected.0, expected.1, end, value);
@@ -58,9 +63,7 @@ impl Operations<'_> {
             && expected.1 == r.id
             && s.lifecycle.permits(action, now)
             && !ids.iter().any(|n| s.conflicts.contains_key(n))
-            && s.plots
-                .get(&id)
-                .is_some_and(|p| p.rights.revision == revision)
+            && s.plot(id).is_some_and(|p| p.rights.revision == revision)
             && match action {
                 3 => s.harvest(token, id, mask, remaining, count, now),
                 4 => s.prepare(token, id),
@@ -105,24 +108,31 @@ impl Operations<'_> {
         &mut self,
         nonce: u128,
         token: u64,
-        ids: Vec<Id>,
+        plots: Vec<Point>,
         expected: (u64, u32),
         end: u32,
         mask: Vec<u8>,
         scope: (u32, u32),
-        ride: ((u64, u64), (u16, Vec<u8>), u128),
+        ride: ((Point, u64), (u16, Vec<u8>), u128),
     ) -> CommandReply<bool> {
         let value = msg::value();
         let key = (msg::source(), nonce);
         let terms = (2, token, expected.0, expected.1, end, value);
         if scope != (0, 1)
             || value == 0
-            || ids.is_empty()
-            || !valid_purchase(ids.len(), &mask)
-            || ids.iter().enumerate().any(|(i, v)| ids[..i].contains(v))
+            || !valid_purchase(plots.len(), &mask)
+            || plots
+                .iter()
+                .enumerate()
+                .any(|(i, v)| plots[..i].contains(v))
             || ride.1.0 > limits::HARD.4
             || ride.1.1.len() > usize::from(limits::HARD.4).div_ceil(4)
         {
+            return CommandReply::new(false).with_value(value);
+        }
+        let ids: Vec<_> = plots.into_iter().map(to_key).collect();
+        let ride = ((to_key(ride.0.0), ride.0.1), ride.1, ride.2);
+        if ids.contains(&CoordinateKey::MAX) || ride.0.0 == CoordinateKey::MAX {
             return CommandReply::new(false).with_value(value);
         }
         let Some(req) = action::Request::begin(self.0, key, terms, (&ids, &mask, &ride)) else {
@@ -165,15 +175,24 @@ impl Operations<'_> {
     pub fn purchase_result(
         &self,
         key: (ActorId, u128),
-    ) -> Option<((bool, u64, u64, u32), Vec<u8>)> {
-        self.0.state.borrow().purchases.get(&key)?.result.clone()
+    ) -> Option<((bool, Option<Point>, u64, u32), Vec<u8>)> {
+        self.0
+            .state
+            .borrow()
+            .purchases
+            .get(&key)?
+            .result
+            .as_ref()
+            .map(|&((ok, k, rev, block), ref mask)| {
+                ((ok, ok.then(|| to_point(k)), rev, block), mask.clone())
+            })
     }
     #[export]
     pub async fn harvest(
         &mut self,
         nonce: u128,
         token: u64,
-        id: Id,
+        plot: Point,
         kind: u8,
         remaining: u32,
         n: u32,
@@ -188,7 +207,7 @@ impl Operations<'_> {
             expected,
             end,
             scope,
-            vec![id],
+            vec![to_key(plot)],
             (3, kind, remaining, n, revision),
         )
         .await
@@ -198,7 +217,7 @@ impl Operations<'_> {
         &mut self,
         nonce: u128,
         token: u64,
-        id: Id,
+        plot: Point,
         revision: u64,
         expected: (u64, u32),
         end: u32,
@@ -210,7 +229,7 @@ impl Operations<'_> {
             expected,
             end,
             scope,
-            vec![id],
+            vec![to_key(plot)],
             (4, 0, 0, 0, revision),
         )
         .await

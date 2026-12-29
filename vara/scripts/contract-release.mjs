@@ -1,5 +1,5 @@
 // Solo uses ABI 38. Each test ABI has its own resumable journal on the same DEV.
-import { beacon, verifier, verifier37 } from './beacon.mjs'
+import { beacon, verifier, verifier37, verifier40 } from './beacon.mjs'
 import { onDev } from './chain.mjs'
 import previous from './game-dev-v29.json' with { type: 'json' }
 import assert from 'node:assert/strict'
@@ -113,6 +113,9 @@ export const usageType =
   '(' + limitsType + ',' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
 export const hard = [20, 64, 8, 1024, 4096]
 export const defaults = [20, 64, 8, 12, 256]
+export const initialCoordinatePath = '.local/check-40-' + previous.block + '.json'
+export const coordinatePath = '.local/check-40b-' + previous.block + '.json'
+export const partitionPath = '.local/check-39-' + previous.block + '.json'
 export const parallelPath = '.local/check-38-' + previous.block + '.json'
 export const diffusionPath = '.local/check-37-' + previous.block + '.json'
 export const activityPath = '.local/check-33-' + previous.block + '.json'
@@ -216,21 +219,21 @@ function loadSigner(expected) {
 // A disposable DEV deployment uses public accounts and a separate journal.
 // It has no proxy, private signer, production pin or release authority.
 export async function deployCheck(ctx, version = 32) {
-  assert([32, 33, 37, 38].includes(version))
+  assert([32, 33, 37, 38, 39, 40].includes(version))
   const lock =
     version === 32
       ? reviewed
       : (await import('./foundation-contracts-v' + version + '.json', { with: { type: 'json' } }))
           .default
-  const path =
-    version === 38
-      ? parallelPath
-      : version === 37
-        ? diffusionPath
-        : version === 32
-          ? journalPath
-          : activityPath
-  const expected = version >= 37 ? verifier37 : beacon
+  const path = {
+    32: journalPath,
+    33: activityPath,
+    37: diffusionPath,
+    38: parallelPath,
+    39: partitionPath,
+    40: coordinatePath,
+  }[version]
+  const expected = version === 40 ? verifier40 : version >= 37 ? verifier37 : beacon
   const { api, alice, aurora, operator, solara } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
   assert.equal(first, previous.block)
@@ -293,25 +296,27 @@ export async function deployCheck(ctx, version = 32) {
 export const historicalSoloPath = '.local/solo-32-' + previous.block + '.json'
 export const soloPath = '.local/solo-38-' + previous.block + '.json'
 
-export async function verifyOrigins({ read, encode }, at) {
+export async function verifyOrigins({ read, encode }, at, xy = false) {
+  const plot = xy ? '(i32,i32)' : 'u64'
   const [side, cap, revealed, habitable, centers] = await read(
-    4, 'GeographyView.Territory', '(u32,u64,u64,u64,Vec<u64>)', '', at,
+    4, 'GeographyView.Territory', '(u32,u64,u64,u64,Vec<' + plot + '>)', '', at,
   )
-  assert.deepEqual([side, cap, revealed, habitable, new Set(centers).size], [256, 400000000, 108, 108, 12])
+  assert.deepEqual([side, cap, revealed, habitable, new Set(centers.map(String)).size], [256, 400000000, 108, 108, 12])
   const page = await read(
-    4, 'GeographyView.Page', 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>', encode('u64', 0), at,
+    4, 'GeographyView.Page', 'Vec<(' + plot + ',u64,i8,u32,u32,[u32;2],u8)>', encode(plot, xy ? [-524288, -524288] : 0), at,
   )
   const ids = page.map(([id]) => id)
   assert.equal(page.length, 108)
-  assert.equal(new Set(ids).size, 108)
-  assert(centers.every((id) => ids.includes(id)))
+  const keys = new Set(ids.map(String))
+  assert.equal(keys.size, 108)
+  assert(centers.every((id) => keys.has(String(id))))
   const expected = page.map((row) => {
     const [, discoverer, , until, round, [wood, ore]] = row
     assert.deepEqual([row.length, discoverer, until, round], [7, 0, 0, 0])
     return [0, 0, wood, ore, false]
   })
   const holdings = await read(
-    5, 'Estate.Page', 'Vec<Option<(u64,u64,u32,u32,bool)>>', encode('Vec<u64>', ids), at,
+    5, 'Estate.Page', 'Vec<Option<(u64,u64,u32,u32,bool)>>', encode('Vec<' + plot + '>', ids), at,
   )
   assert.deepEqual(holdings, expected)
   const stock = [2, 3].map((i) => expected.reduce((sum, p) => sum + p[i], 0))

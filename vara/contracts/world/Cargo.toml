@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 blake2 = {version="=0.10.6",default-features=false}
 sails-rs = "=2.0.2"
+gstd = "=2.2.1"
 
 [profile.release]
 opt-level = "z"

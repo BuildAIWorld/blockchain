@@ -169,7 +169,7 @@ impl ResidentIdentity<'_> {
         ActorId,
         ActorId,
         ActorId,
-        (u64, u64, u32, u64, MessageId, String, u32, u8),
+        (u64, Point, u32, u64, MessageId, String, u32, u8),
         u32,
         [u8; 32],
     )> {
@@ -178,7 +178,14 @@ impl ResidentIdentity<'_> {
         let (signer, record, revision) = s.people.records.get(&id)?;
         let (source, birth) = (self.0.binding.manifest.identity().1, exec::program_id());
         let digest = *s.people.digests.get(&id)?;
-        Some((*signer, source, birth, record.clone(), *revision, digest))
+        Some((
+            *signer,
+            source,
+            birth,
+            profile::view(record),
+            *revision,
+            digest,
+        ))
     }
 
     #[export]

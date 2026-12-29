@@ -64,7 +64,7 @@ impl Geography {
         let (mut ports, mut open) = (0, 0);
         let mut incoming = None;
         for (d, j) in adjacent((x, z)).into_iter().enumerate() {
-            if j == Id::MAX {
+            if j == CoordinateKey::MAX {
                 continue;
             }
             let Some(p) = self.plots.get(&j) else {

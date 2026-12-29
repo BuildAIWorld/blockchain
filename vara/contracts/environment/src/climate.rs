@@ -261,19 +261,19 @@ impl WorldClimate<'_> {
     #[export]
     pub fn regional_weather(
         &self,
-        plot: u64,
+        plot: coordinates::Point,
         height: Option<u32>,
     ) -> Option<(u32, u32, (i16, u8, u16, u16, u16, i16, u8))> {
         let now = exec::block_height();
         let h = height.unwrap_or(now);
         let slot = period(self.0.binding.clock().0, h, now)?;
-        let (x, z) = coords(plot)?;
+        let (x, z) = coords(coordinates::to_key(plot))?;
         Some((h, slot, air(self.seed(), Site::at(x, z), slot).values()))
     }
     #[export]
     pub fn project_cover(
         &self,
-        plot: u64,
+        plot: coordinates::Point,
         observation: ([i32; 4], i32, i32, u8, bool),
         wood: u32,
     ) -> Option<(
@@ -288,7 +288,7 @@ impl WorldClimate<'_> {
         // with today's revealed plots or tree counts would leak or falsify history.
         let h = exec::block_height();
         let slot = period(self.0.binding.clock().0, h, h)?;
-        let (x, z) = coords(plot)?;
+        let (x, z) = coords(coordinates::to_key(plot))?;
         // Pure projection. The SDK obtains only revealed samples at this same
         // finalized block. An arbitrary input grants no rights and reads no geology.
         let (corners, height, relief, water, _) = observation;

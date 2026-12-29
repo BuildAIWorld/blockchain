@@ -2,7 +2,10 @@ use crate::*;
 
 // Serial, birthplace, block, UTC milliseconds, original signed message,
 // birth name, immutable appearance, gender. No city or country exists in v1.
-pub type Record = (u64, Id, u32, u64, MessageId, String, u32, u8);
+pub type Record = (u64, CoordinateKey, u32, u64, MessageId, String, u32, u8);
+pub fn view(r: &Record) -> (u64, Point, u32, u64, MessageId, String, u32, u8) {
+    (r.0, to_point(r.1), r.2, r.3, r.4, r.5.clone(), r.6, r.7)
+}
 #[derive(Default, Encode)]
 #[codec(crate = scale_codec)]
 pub struct Residents {

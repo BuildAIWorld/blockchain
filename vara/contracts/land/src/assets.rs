@@ -5,7 +5,7 @@ pub const CLEAR: Stock = [2, 1];
 pub const NO_WORK: u8 = 1;
 pub const NO_TRANSFER: u8 = 2;
 pub const NO_HARVEST: u8 = 4;
-#[derive(Default, Clone, Debug, PartialEq, Encode)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Encode)]
 #[codec(crate=scale_codec)]
 pub struct Rights {
     pub revision: u64,

@@ -12,7 +12,7 @@ const ARRIVED_ONLY: u8 = 3;
 impl Geography {
     // Validate the signed set, regardless of click order. Visiting vertices
     // never selects a route, changes location or grants title.
-    fn connected_survey(&self, at: Id, ids: &[Id]) -> bool {
+    fn connected_survey(&self, at: CoordinateKey, ids: &[CoordinateKey]) -> bool {
         if ids.is_empty() || ids.len() > MAX_SURVEY || !self.plots.contains_key(&at) {
             return false;
         }
@@ -38,13 +38,15 @@ impl Geography {
         &mut self,
         token: u64,
         key: Key,
-        at: Id,
+        at: CoordinateKey,
         round: u32,
-        ids: &[Id],
+        ids: &[CoordinateKey],
         now: u32,
     ) -> bool {
         let (personal, entries, players, ..) = self.survey_capacity(now).4;
-        if round == u32::MAX
+        if self.atlas.rounds.len() >= 4
+            || !self.regions.pending.is_empty()
+            || round == u32::MAX
             || !self.lifecycle.permits(EXPLORE, now)
             || round != self.round
             || (self.deadline != 0 && now >= self.deadline)
@@ -75,7 +77,7 @@ impl Geography {
         token: u64,
         origin: Origin,
         route: Option<Route>,
-        request: Option<(u32, Vec<Id>)>,
+        request: Option<(u32, Vec<CoordinateKey>)>,
         quote: Quote,
         value: u128,
         now: u32,
@@ -199,9 +201,9 @@ impl World {
         &self,
         nonce: u128,
         token: u64,
-        origin: Origin,
+        origin: (Point, u64),
         route: Option<Route>,
-        request: Option<(u32, Vec<Id>)>,
+        request: Option<(u32, Vec<Point>)>,
         quote: Quote,
         scope: (u32, u32),
     ) -> CommandReply<u8> {
@@ -221,20 +223,37 @@ impl World {
         {
             return CommandReply::new(0).with_value(value);
         }
+        let origin = (to_key(origin.0), origin.1);
+        let request = request
+            .map(|(round, plots)| (round, plots.into_iter().map(to_key).collect::<Vec<_>>()));
+        if origin.0 == CoordinateKey::MAX
+            || request
+                .as_ref()
+                .is_some_and(|r| r.1.contains(&CoordinateKey::MAX))
+        {
+            return CommandReply::new(0).with_value(value);
+        }
         let terms = (action, token, quote.0, quote.1, quote.4, value);
         let Some(req) = action::Request::begin(self, key, terms, (origin, &route, &request, quote))
         else {
             return CommandReply::new(0).with_value(value);
         };
         let allowed = req.check().await;
+        let mut keys = partitions::path(origin.0, route.as_ref());
+        if let Some((_, ids)) = &request {
+            partitions::halo(&mut keys, ids);
+        }
+        let rows = if allowed { self.load(keys).await } else { None };
         let mut s = self.state.borrow_mut();
         if !req.take(&mut s) {
             return CommandReply::new(0);
         }
         let first = s.pending.is_empty();
         let project = self.binding.manifest.treasury();
-        let status = allowed
+        let status = rows
+            .is_some()
             .then(|| {
+                s.restore(rows.unwrap());
                 s.travel_request(
                     key,
                     token,
@@ -250,6 +269,7 @@ impl World {
                 )
             })
             .flatten();
+        s.release_read();
         let Some(status) = status else {
             req.reject(&mut s, project);
             s.finish_action(&self.binding, key);
@@ -339,8 +359,8 @@ impl WorldExploration<'_> {
         &mut self,
         nonce: u128,
         token: u64,
-        origin: (u64, u64),
-        request: (u32, Vec<u64>),
+        origin: (Point, u64),
+        request: (u32, Vec<Point>),
         quote: (u64, u32, u16, u8, u32),
         scope: (u32, u32),
     ) -> CommandReply<u8> {
@@ -353,9 +373,9 @@ impl WorldExploration<'_> {
         &mut self,
         nonce: u128,
         token: u64,
-        origin: (u64, u64),
+        origin: (Point, u64),
         route: (u16, Vec<u8>),
-        request: (u32, Vec<u64>),
+        request: (u32, Vec<Point>),
         quote: (u64, u32, u16, u8, u32),
         scope: (u32, u32),
     ) -> CommandReply<u8> {
@@ -379,14 +399,14 @@ impl WorldExploration<'_> {
     ) -> Option<(
         u64,
         u64,
-        u64,
+        Point,
         u64,
         Option<u64>,
         u32,
         u8,
         u128,
         u128,
-        Vec<(u64, u8, u128)>,
+        Vec<(Point, u8, u128)>,
     )> {
         let s = self.0.state.borrow();
         let key = (who, nonce);
@@ -407,13 +427,17 @@ impl WorldExploration<'_> {
                 } else {
                     r.1
                 };
-                (plot, result, if result == 2 { order.terms.3 } else { 0 })
+                (
+                    to_point(plot),
+                    result,
+                    if result == 2 { order.terms.3 } else { 0 },
+                )
             })
             .collect();
         Some((
             order.terms.2,
             t.epoch,
-            t.end,
+            to_point(t.end),
             t.arrival_revision,
             (r.0 == COMBINED).then_some(t.arrival_revision),
             t.round,

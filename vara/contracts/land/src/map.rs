@@ -1,13 +1,12 @@
 // World chooses initial stocks and priority. Re-delivery never changes title,
 // the remaining deposits or the original priority deadline.
 use crate::*;
-pub type Parcel = (Id, u64, i8, u32, u32, [u32; 2]);
-#[derive(Default)]
+pub type Parcel = (CoordinateKey, u64, i8, u32, u32, [u32; 2]);
+// No owner, rights or mutable balances are allocated by delivery.
+pub type Original = (u64, i8, u32, u32, [u32; 2]);
+
+#[derive(Default, Clone, Copy)]
 pub struct Plot {
-    pub digest: [u8; 32],
-    pub discoverer: u64,
-    pub elevation: i8,
-    pub until: u32,
     pub wood: u32,
     pub ore: u32,
     pub owner: u64,
@@ -15,35 +14,37 @@ pub struct Plot {
     pub prepared: bool,
 }
 impl State {
+    pub(crate) fn plot(&self, id: CoordinateKey) -> Option<Plot> {
+        let [wood, ore] = self.originals.get(&id)?.4;
+        Some(self.plots.get(&id).copied().unwrap_or_else(|| Plot {
+            wood,
+            ore,
+            ..Default::default()
+        }))
+    }
+
     pub fn receive(&mut self, row: Parcel) -> bool {
-        let (id, discoverer, elevation, until, _, [wood, ore]) = row;
-        let digest: [u8; 32] = Blake2s256::digest(row.encode()).into();
-        if let Some(p) = self.plots.get(&id) {
-            if p.digest != digest {
-                self.conflicts.insert(id, digest);
+        let (id, discoverer, elevation, until, round, initial) = row;
+        let original = (discoverer, elevation, until, round, initial);
+        if let Some(old) = self.originals.get(&id) {
+            if old != &original {
+                self.conflicts
+                    .insert(id, Blake2s256::digest(row.encode()).into());
             }
             return !self.conflicts.contains_key(&id);
         }
+        if id >= 1 << 40 || self.originals.len() as u64 >= continent::CAP {
+            return false;
+        }
         let next = [
-            self.delivered[0] + u64::from(wood),
-            self.delivered[1] + u64::from(ore),
+            self.delivered[0] + u64::from(initial[0]),
+            self.delivered[1] + u64::from(initial[1]),
         ];
         if next[0] > WOOD || next[1] > ORE {
             return false;
         }
         self.delivered = next;
-        self.plots.insert(
-            id,
-            Plot {
-                digest,
-                discoverer,
-                elevation,
-                until,
-                wood,
-                ore,
-                ..Default::default()
-            },
-        );
+        self.originals.insert(id, original);
         true
     }
 }
@@ -69,8 +70,15 @@ impl Delivery<'_> {
         ok
     }
     #[export]
-    pub fn receipt(&self, id: Id) -> Option<([u8; 32], Option<[u8; 32]>)> {
+    pub fn allocation(&self) -> (u64, u64) {
         let s = self.0.state.borrow();
-        Some((s.plots.get(&id)?.digest, s.conflicts.get(&id).copied()))
+        (s.originals.len() as u64, s.plots.len() as u64)
+    }
+    #[export]
+    pub fn receipt(&self, plot: Point) -> Option<([u8; 32], Option<[u8; 32]>)> {
+        let s = self.0.state.borrow();
+        let id = to_key(plot);
+        let digest = Blake2s256::digest((id, s.originals.get(&id)?).encode()).into();
+        Some((digest, s.conflicts.get(&id).copied()))
     }
 }

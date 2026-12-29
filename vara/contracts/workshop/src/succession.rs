@@ -13,7 +13,7 @@ const STAGE: [u8; 16] = [
     0x47, 0x4d, 0x01, 0x10, 0xe1, 0xb5, 0x64, 0x28, 0x67, 0x6d, 0x4d, 0x25, 0x05, 0x00, 0x00, 0x00,
 ];
 const ISSUER: [u8; 16] = 0x474d01100a992c2f43b25e6c01000000u128.to_be_bytes();
-const CONTROLLER: [u8; 16] = 0x474d011098e5bb3aefa9846b04000000u128.to_be_bytes();
+const CONTROLLER: [u8; 16] = 0x474d0110c0868d4d2ecb573c04000000u128.to_be_bytes();
 
 #[derive(Encode, Decode, Clone)]
 #[codec(crate=scale_codec)]

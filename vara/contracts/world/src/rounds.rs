@@ -68,8 +68,8 @@ impl Rounds<'_> {
         u32,
         u64,
         u128,
-        Vec<Id>,
-        Option<(u32, Vec<Id>, u128)>,
+        Vec<Point>,
+        Option<(u32, Vec<Point>, u128)>,
     ) {
         let s = self.0.state.borrow();
         (
@@ -78,8 +78,13 @@ impl Rounds<'_> {
             s.deadline,
             s.grid.revealed,
             s.burn,
-            s.pending.get(&token).cloned().unwrap_or_default(),
-            s.last.get(&token).cloned(),
+            s.pending
+                .get(&token)
+                .map(|v| to_points(v))
+                .unwrap_or_default(),
+            s.last
+                .get(&token)
+                .map(|(round, v, fee)| (*round, to_points(v), *fee)),
         )
     }
     #[export]
@@ -110,7 +115,7 @@ impl Rounds<'_> {
             .unwrap_or_default()
     }
     #[export]
-    pub fn activity(&self, round: u32, start: u32) -> Vec<(MessageId, u32, u64, u64, u64, u128)> {
+    pub fn activity(&self, round: u32, start: u32) -> Vec<(MessageId, u32, u64, u64, Point, u128)> {
         let s = self.0.state.borrow();
         s.samples
             .get(&round)
@@ -119,7 +124,7 @@ impl Rounds<'_> {
                     .iter()
                     .skip(start as usize)
                     .take(32)
-                    .copied()
+                    .map(|&(a, b, c, d, k, f)| (a, b, c, d, to_point(k), f))
                     .collect()
             })
             .unwrap_or_default()
@@ -161,8 +166,8 @@ impl Rounds<'_> {
     pub fn submit(&mut self, round: u32, pulse: u32, signature: [[u8; 16]; 3]) {
         // Deterministic address of the stateless quicknet verifier.
         const BEACON: [u8; 32] = [
-            126, 253, 215, 164, 118, 191, 22, 137, 203, 87, 97, 156, 63, 142, 122, 105, 229, 178,
-            221, 80, 78, 164, 34, 184, 141, 59, 116, 117, 200, 132, 131, 243,
+            13, 112, 3, 23, 75, 119, 119, 242, 218, 42, 216, 5, 138, 69, 212, 160, 99, 218, 111,
+            177, 129, 0, 223, 245, 202, 52, 246, 241, 31, 84, 118, 57,
         ];
         assert!(msg::source() == ActorId::new(BEACON));
         require_zero_value();
@@ -197,10 +202,12 @@ impl Rounds<'_> {
         for batch in won.chunks(DELIVERY_ROWS) {
             s.forward(&self.0.binding, batch);
         }
+        s.stage(round);
         for key in keys {
             s.disburse_to(key, self.0.binding.manifest.peers[manifest::TREASURY]);
             s.finish_action(&self.0.binding, key);
         }
+        s.dispatch_regions();
     }
     #[export]
     pub fn expire(&mut self, nonce: u128, round: u32) -> bool {
@@ -218,10 +225,12 @@ impl Rounds<'_> {
         }
         let version = s.rules.at(now).id;
         let ok = if let Some(keys) = s.expire_round(round, now) {
+            s.release_read();
             for k in keys {
                 s.disburse_to(k, self.0.binding.manifest.peers[manifest::TREASURY]);
                 s.finish_action(&self.0.binding, k);
             }
+            s.dispatch_regions();
             true
         } else {
             false

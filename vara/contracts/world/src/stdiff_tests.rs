@@ -102,7 +102,7 @@ fn dot(a: &[i64], b: &[i64]) -> i64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-fn responses(w: &Geography, key: Id, r: Hash) -> Vec<i64> {
+fn responses(w: &Geography, key: CoordinateKey, r: Hash) -> Vec<i64> {
     let p = &w.plots[&key];
     let s = p.surface;
     let mut v: Vec<_> = r.into_iter().map(i64::from).collect();

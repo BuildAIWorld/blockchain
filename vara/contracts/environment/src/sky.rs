@@ -118,13 +118,13 @@ impl WorldSky<'_> {
     #[export]
     pub fn sky_at(
         &self,
-        plot: u64,
+        plot: coordinates::Point,
         height: Option<u32>,
     ) -> Option<(u32, u64, (i32, i32, u8), u64, u8, u32, u32, bool)> {
         let now = exec::block_height();
         let h = height.unwrap_or(now);
         let ms = elapsed_ms(self.0.binding.clock().0, h, now)?;
-        let (x, z) = coordinates::coords(plot)?;
+        let (x, z) = coordinates::coords(coordinates::to_key(plot))?;
         let (pos, phase, season, local, light, day) = sky(ms, x, z);
         Some((h, ms, pos, phase, season, local, light, day))
     }

@@ -6,7 +6,7 @@ const B: ActorId = ActorId::new([2; 32]);
 const GOV: ActorId = ActorId::new([3; 32]);
 const WORLD: ([u8; 32], ActorId) = ([8; 32], ActorId::new([9; 32]));
 const QUOTE: mobility::Quote = (1, 1, FARE_VERSION, FOOT, 100);
-fn spawn(m: &mut Geography, _who: ActorId, tile: Id) {
+fn spawn(m: &mut Geography, _who: ActorId, tile: CoordinateKey) {
     let token = m.travel.appearance.len() as u64 + 1;
     m.travel.birth(token, tile, 1);
     m.travel.appearance.insert(token, ("旅人".into(), 1, 0));
@@ -21,7 +21,7 @@ fn snapshot(m: &Geography) -> Vec<u8> {
     )
         .encode()
 }
-fn base() -> (Geography, Id) {
+fn base() -> (Geography, CoordinateKey) {
     let mut m = Geography::create([7; 32]);
     let c = m.centers[0];
     spawn(&mut m, A, c);
@@ -45,7 +45,11 @@ fn finish(m: &mut Geography, key: Key, at: u32) {
     );
     assert!(m.funds.balanced());
 }
-fn east(m: &mut Geography, c: Id, targets: Option<(u32, Vec<Id>)>) -> Option<u8> {
+fn east(
+    m: &mut Geography,
+    c: CoordinateKey,
+    targets: Option<(u32, Vec<CoordinateKey>)>,
+) -> Option<u8> {
     let value =
         m.entry_cost(c + 1).unwrap() + targets.as_ref().map_or(0, |r| r.1.len() as u128 * FEE);
     m.travel_request(

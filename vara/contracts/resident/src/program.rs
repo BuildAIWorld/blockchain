@@ -9,6 +9,8 @@ use sails_rs::{
 use store::Store;
 mod access;
 pub use access::Access;
+#[path = "../../shared/activity_log.rs"]
+mod activity_log;
 mod birth;
 #[path = "../../shared/calls.rs"]
 mod calls;
@@ -23,8 +25,6 @@ mod identity_fee;
 pub mod lifecycle;
 #[path = "../../shared/log.rs"]
 mod log;
-#[path = "../../shared/activity_log.rs"]
-mod activity_log;
 pub use activity_log::ActivityLog;
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
@@ -44,7 +44,9 @@ use manifest::{Binding, RESIDENT, Registration, Spec};
 use payments::schedule;
 type Owner = Resident;
 type TokenId = u64;
-type Id = u64;
+#[path = "../../shared/coordinates.rs"]
+mod coordinates;
+use coordinates::{CoordinateKey, Point, to_key, to_point};
 type TripData = ();
 fn require_zero_value() {
     assert_eq!(msg::value(), 0)

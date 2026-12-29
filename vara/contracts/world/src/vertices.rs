@@ -5,7 +5,7 @@ const SIDES: [i64; 4] = [-1, 1, -ROW, ROW];
 type Point = (i32, i32); // decimetres and momentum
 pub type Field = BTreeMap<i64, Point>;
 
-fn keys((x, z): (i32, i32)) -> [i64; 4] {
+pub(crate) fn keys((x, z): (i32, i32)) -> [i64; 4] {
     let k = i64::from(z) * ROW + i64::from(x);
     [k, k + 1, k + ROW, k + ROW + 1]
 }
@@ -14,19 +14,19 @@ fn round(x: i32, n: i32) -> i32 {
 }
 impl Geography {
     #[cfg(test)]
-    pub(crate) fn copy_anchor(&mut self, from: Id, to: Id) {
+    pub(crate) fn copy_anchor(&mut self, from: CoordinateKey, to: CoordinateKey) {
         let corners = self.corners(from);
         self.vertices
             .extend(keys(coords(to).unwrap()).into_iter().zip(corners));
         self.plots.insert(to, self.plots[&from].clone());
     }
-    pub(crate) fn corners(&self, cell: Id) -> [Point; 4] {
+    pub(crate) fn corners(&self, cell: CoordinateKey) -> [Point; 4] {
         self.corners_at(coords(cell).unwrap())
     }
     pub(crate) fn corners_at(&self, point: (i32, i32)) -> [Point; 4] {
         keys(point).map(|k| self.vertices[&k])
     }
-    pub(crate) fn origin_corners(&mut self, cell: Id, r: &[u8; 32]) {
+    pub(crate) fn origin_corners(&mut self, cell: CoordinateKey, r: &[u8; 32]) {
         for (i, k) in keys(coords(cell).unwrap()).into_iter().enumerate() {
             self.vertices
                 .entry(k)
@@ -36,7 +36,7 @@ impl Geography {
 
     // Read old anchors once. New points see their peers only after an entire
     // layer/pass has finished. No coordinate outside the awards is materialized.
-    pub(crate) fn extend(&mut self, cells: impl Iterator<Item = (Id, [u8; 32])>) {
+    pub(crate) fn extend(&mut self, cells: impl Iterator<Item = (CoordinateKey, [u8; 32])>) {
         let mut index = BTreeMap::new();
         let mut pending = Vec::new();
         for (id, r) in cells {

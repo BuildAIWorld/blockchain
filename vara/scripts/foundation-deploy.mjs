@@ -6,6 +6,7 @@ import { submit } from './chain.mjs'
 import { VARA_LOCAL } from '@myaiworld/vara'
 import { meter, record } from './measure.mjs'
 import { size, uploadGas } from './budget.mjs'
+import coordinates from './foundation-contracts-v40.json' with { type: 'json' }
 import allTerrain from './foundation-contracts-v38.json' with { type: 'json' }
 import { query } from '../dist/registry.js'
 
@@ -221,13 +222,20 @@ export async function deploy(
     const desc = await read(role, 'Registration.Descriptor', '(H256,u8,H256,(u32,u64))')
     assert.deepEqual(desc, [u8aToHex(salt), role, address(0), clock])
   }
-  const compact = head(4, 'GeographyView.Page') === allTerrain[4].headers['GeographyView.Page']
-  assert.equal(compact, head(5, 'Delivery.Accept') === allTerrain[5].headers['Delivery.Accept'])
+  const xy = head(4, 'GeographyView.Page') === coordinates[4].headers['GeographyView.Page']
+  const compact = xy || head(4, 'GeographyView.Page') === allTerrain[4].headers['GeographyView.Page']
+  if (head(4, 'Partitions.Manifest')) {
+    assert(compact && head(5, 'Delivery.Allocation'))
+  } else assert.equal(compact, head(5, 'Delivery.Accept') === allTerrain[5].headers['Delivery.Accept'])
   const page = await read(
     4,
     'GeographyView.Page',
-    compact ? 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>' : 'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>',
-    encode('u64', 0),
+    xy
+      ? 'Vec<((i32,i32),u64,i8,u32,u32,[u32;2],u8)>'
+      : compact
+        ? 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>'
+        : 'Vec<(u64,u64,bool,i8,u32,u32,[u32;2],u8)>',
+    xy ? encode('(i32,i32)', [-524288, -524288]) : encode('u64', 0),
     5,
   )
   assert.equal(page.length, 108)
@@ -239,11 +247,11 @@ export async function deploy(
           4,
           'Distribution.Deliver',
           encode(
-            'Vec<u64>',
+            xy ? 'Vec<(i32,i32)>' : 'Vec<u64>',
             page.slice(i, i + 27).map((p) => p[0]),
           ),
           0,
-          30000000000,
+          head(4, 'Partitions.Manifest') ? 60000000000 : 30000000000,
         ),
       )
     await batch('initial-stock', ...chunks)

@@ -7,11 +7,18 @@ type Journal = (u32, u32, u32, Vec<WalletOrder>, Draw);
 #[derive(Default, Encode)]
 #[codec(crate = scale_codec)]
 pub struct Atlas {
-    chunks: BTreeMap<(i32, i32), [u64; 64]>,
-    rounds: log::Log<Journal>,
+    #[cfg(test)]
+    pub(crate) chunks: BTreeMap<(i32, i32), [u64; 64]>,
+    pub(crate) rounds: Vec<Journal>,
+    pub(crate) sealed: u32,
 }
 
 impl Atlas {
+    pub(crate) fn journal(&self, round: u32) -> Option<&Journal> {
+        self.rounds
+            .get(round.checked_sub(self.sealed)?.checked_sub(1)? as usize)
+    }
+    #[cfg(test)]
     pub fn mark(&mut self, x: i32, z: i32) {
         let rows = self
             .chunks
@@ -33,29 +40,23 @@ impl Geography {
             .iter()
             .map(|(&t, &(payer, n))| (t, payer, n))
             .collect();
-        let n = self
-            .atlas
+        assert_eq!(
+            self.atlas.sealed + self.atlas.rounds.len() as u32 + 1,
+            self.round
+        );
+        self.atlas
             .rounds
             .push((self.deadline, at, self.round_version, keys, draw));
-        assert_eq!(n, u64::from(self.round));
     }
     #[cfg(test)]
     pub(crate) fn draw(&self, round: u32) -> Draw {
-        self.atlas.rounds.get(u64::from(round))?.4
+        self.atlas.journal(round)?.4
     }
 }
 
 pub struct WorldAtlas<'a>(pub(crate) &'a World);
 #[service]
 impl WorldAtlas<'_> {
-    #[export]
-    pub fn chunk(&self, x: i32, z: i32) -> Option<Vec<u64>> {
-        if !(-8192..8192).contains(&x) || !(-8192..8192).contains(&z) {
-            return None;
-        }
-        let state = self.0.state.borrow();
-        Some(state.atlas.chunks.get(&(x, z)).unwrap_or(&[0; 64]).to_vec())
-    }
     #[export]
     pub fn closed_round(
         &self,
@@ -68,7 +69,7 @@ impl WorldAtlas<'_> {
         Option<([u8; 32], u32)>,
     )> {
         let s = self.0.state.borrow();
-        s.atlas.rounds.get(u64::from(round)).cloned()
+        s.atlas.journal(round).cloned()
     }
     #[export]
     pub fn origin(&self) -> (u16, u16, u32, [u8; 32], u32) {
@@ -132,7 +133,7 @@ fn atlas_scale_growth_per_chunk_and_closed_round() {
             .map(|id| (id, ActorId::new([id as u8; 32]), 2))
             .collect();
         sample.rounds.push((8, 9, 1, orders, Some(([7; 32], 9))));
-        // First page count, three heights/version, vector count, draw, order references.
-        assert_eq!(sample.encode().len() - base, 51 + 56 * count as usize);
+        // Three heights/version, vector count, draw and order references.
+        assert_eq!(sample.encode().len() - base, 50 + 56 * count as usize);
     }
 }

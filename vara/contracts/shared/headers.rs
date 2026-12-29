@@ -8,7 +8,7 @@ fn print_header(service: &str, name: &str, id: InterfaceId, entry: u16) {
 // generated argument record by its registered name, preserving declaration order.
 fn print_service<S: ServiceMeta>(name: &str) {
     use sails_rs::prelude::type_info::{Registry, ast::TypeDef};
-    assert!(matches!(name, "WorldActivity" | "ActivityLog" | "WorldTiles" | "GeographyView" | "WorldAtlas"));
+    assert!(matches!(name, "WorldActivity" | "ActivityLog" | "WorldTiles" | "GeographyView" | "WorldAtlas" | "Partitions" | "Storage"));
     let mut types = Registry::new();
     println!("service {name} {{");
     for (kind, meta) in [

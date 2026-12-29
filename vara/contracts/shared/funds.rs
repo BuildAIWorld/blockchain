@@ -14,7 +14,17 @@ pub struct Funds {
     pub received: u128,
 }
 
-pub(crate) type Terms = (u32, u32, TokenId, u128, Vec<Id>, u32, u32, ActorId, Vec<u8>);
+pub(crate) type Terms = (
+    u32,
+    u32,
+    TokenId,
+    u128,
+    Vec<CoordinateKey>,
+    u32,
+    u32,
+    ActorId,
+    Vec<u8>,
+);
 
 #[derive(Encode)]
 #[codec(crate = scale_codec)]
@@ -201,14 +211,27 @@ impl Settlement<'_> {
         &self,
         who: ActorId,
         nonce: u128,
-    ) -> Option<(u32, u32, u64, u128, Vec<u64>, u32, u32, ActorId, Vec<u8>)> {
+    ) -> Option<(u32, u32, u64, u128, Vec<Point>, u32, u32, ActorId, Vec<u8>)> {
         self.0
             .state
             .borrow()
             .funds
             .orders
             .get(&(who, nonce))
-            .map(|o| o.terms.clone())
+            .map(|o| {
+                let (a, b, c, d, plots, e, f, g, h) = &o.terms;
+                (
+                    *a,
+                    *b,
+                    *c,
+                    *d,
+                    plots.iter().copied().map(to_point).collect(),
+                    *e,
+                    *f,
+                    *g,
+                    h.clone(),
+                )
+            })
     }
     #[export]
     pub fn money(&self) -> (u128, u128, u128, u128, u128, u128, u128) {
@@ -309,7 +332,18 @@ impl Settlement<'_> {
         )
     }
     #[export]
-    pub fn receipt(&self, who: ActorId, nonce: u128) -> Option<Receipt> {
-        self.0.state.borrow().receipts.get(&(who, nonce)).cloned()
+    pub fn receipt(
+        &self,
+        who: ActorId,
+        nonce: u128,
+    ) -> Option<(u8, u8, u32, (Vec<Point>, Vec<u64>), u128, u128, u32)> {
+        let s = self.0.state.borrow();
+        let (action, status, at, refs, paid, refund, version) = s.receipts.get(&(who, nonce))?;
+        let targets = if matches!(*action, 1..=4 | 6 | 24) {
+            (refs.iter().copied().map(to_point).collect(), vec![])
+        } else {
+            (vec![], refs.clone())
+        };
+        Some((*action, *status, *at, targets, *paid, *refund, *version))
     }
 }

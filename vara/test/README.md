@@ -2,7 +2,7 @@
 
 Run `npm test` from blockchain for [territory, purchase and harvest quotes](foundation.test.ts) and the [ABI 38 tile layout](foundationTiles.test.ts). These tests use local snapshots without a signer.
 
-[Contract review](foundation-abi.test.mjs) checks the ABI 32–38 manifests. [Explorer tests](councilExplorer.test.ts) compare the ABI 38 signatures to Rust. [Viewport tests](foundationTiles.test.ts) verify the ABI 37 routes and exercise SCALE decoding, bitmap precision, invalidation and batching. [Frame tests](foundation.test.ts) include same-head titles, stock and surface reuse.
+[Contract review](foundation-abi.test.mjs) checks the ABI 32–38 manifests. [Explorer tests](councilExplorer.test.ts) compare the ABI 40 contract inventory to Rust and check the historical ABI 38 SDK separately. [Viewport tests](foundationTiles.test.ts) verify the ABI 37 routes and exercise SCALE decoding, bitmap precision, invalidation and batching. [Frame tests](foundation.test.ts) include same-head titles, stock and surface reuse.
 
 [Council rule comparison tests](councilRules.test.ts) exercise three-ledger history, active and waiting states, conflicting or missing replies, independent speech settings and exact zero prices and burns.
 

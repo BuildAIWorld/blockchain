@@ -22,12 +22,12 @@ impl Draw {
         Self(bytes)
     }
 
-    pub(crate) fn at(&mut self, key: Id) -> Hash {
+    pub(crate) fn at(&mut self, key: CoordinateKey) -> Hash {
         self.0[33..].copy_from_slice(&key.to_le_bytes());
         Blake2s256::digest(self.0.as_slice()).into()
     }
 
-    pub(crate) fn field(mut self, keys: impl ExactSizeIterator<Item = Id>) -> Vec<Hash> {
+    pub(crate) fn field(mut self, keys: impl ExactSizeIterator<Item = CoordinateKey>) -> Vec<Hash> {
         keys.map(|key| self.at(key)).collect()
     }
 }

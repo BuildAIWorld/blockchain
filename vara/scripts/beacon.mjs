@@ -11,6 +11,10 @@ export const verifier37 = Object.freeze({
   codeId: '0x69ed54368a865c519b11040f66d48a81570850bd5d5459b7d93b33e967f6a480',
   address: '0x7efdd7a476bf1689cb57619c3f8e7a69e5b2dd504ea422b88d3b7475c88483f3',
 })
+export const verifier40 = Object.freeze({
+  codeId: '0xd59ce88d5a91933190229b0ae90fa52e5f78b873cb98000c12b173cd1dfd59bc',
+  address: '0x0d7003174b7777f2da2ad8058a45d4a063da6fb18100dff5ca34f6f11f547639',
+})
 export const beacon = Object.freeze({
   codeId: '0xa3fe77a4d54bf819335092822df3b8cd2b46725b8cfeff78e5752250d2b21be0',
   address: '0xe1329031291deee40f94be133c335e0b66fe2eed0b44248b5531cc4e45e36ee8',

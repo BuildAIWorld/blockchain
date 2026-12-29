@@ -1,7 +1,7 @@
 use crate::*;
 use stdiff::{Domain, Draw};
 
-fn discoverer(draw: &mut Draw, key: Id, players: &[TokenId]) -> TokenId {
+fn discoverer(draw: &mut Draw, key: CoordinateKey, players: &[TokenId]) -> TokenId {
     if let [only] = players {
         return *only;
     }
@@ -21,7 +21,7 @@ fn discoverer(draw: &mut Draw, key: Id, players: &[TokenId]) -> TokenId {
 }
 
 impl Geography {
-    pub fn eligible(&self, id: Id) -> bool {
+    pub fn eligible(&self, id: CoordinateKey) -> bool {
         self.grid.active(id)
             && !self.plots.contains_key(&id)
             && neighbors(id).any(|n| self.plots.contains_key(&n))
@@ -62,7 +62,7 @@ impl Geography {
         let terms = self.round_rules();
         // Bounded by the locked round capacity. Keep the canonical order without
         // allocating a tree for each draw.
-        let mut entrants = Vec::<(Id, Vec<TokenId>)>::new();
+        let mut entrants = Vec::<(CoordinateKey, Vec<TokenId>)>::new();
         for (&owner, ids) in &self.pending {
             for id in ids {
                 let i = entrants
@@ -101,8 +101,7 @@ impl Geography {
                 entrants.retain(|p| p.0 != id);
             }
         }
-        let terrain = Draw::new(Domain::Terrain, terrain_seed)
-            .field(entrants.iter().map(|p| p.0));
+        let terrain = Draw::new(Domain::Terrain, terrain_seed).field(entrants.iter().map(|p| p.0));
         self.extend(entrants.iter().map(|p| p.0).zip(terrain.iter().copied()));
         let mut draw = Draw::new(Domain::Discoverer, seed);
         for ((id, players), noise) in entrants.iter().zip(terrain) {
@@ -136,7 +135,14 @@ impl Geography {
         revenue
     }
 
-    fn resolve(&mut self, who: TokenId, count: usize, won: Vec<Id>, paid: u128, expired: bool) {
+    fn resolve(
+        &mut self,
+        who: TokenId,
+        count: usize,
+        won: Vec<CoordinateKey>,
+        paid: u128,
+        expired: bool,
+    ) {
         if let Some(key) = self.registrations.remove(&who) {
             let receipt = self.receipts.get_mut(&key).expect("registration receipt");
             let unit = self

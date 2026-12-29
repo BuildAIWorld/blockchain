@@ -7,6 +7,8 @@ use sails_rs::{
 };
 #[path = "../../shared/action.rs"]
 pub mod action;
+#[path = "../../shared/activity_log.rs"]
+mod activity_log;
 mod assets;
 #[path = "../../shared/calls.rs"]
 mod calls;
@@ -21,8 +23,6 @@ mod inventory;
 pub mod lifecycle;
 #[path = "../../shared/log.rs"]
 mod log;
-#[path = "../../shared/activity_log.rs"]
-mod activity_log;
 pub use activity_log::ActivityLog;
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
@@ -49,7 +49,9 @@ pub use operations::Operations;
 use store::Store;
 pub use trade::Trade;
 type Owner = Land;
-type Id = u64;
+#[path = "../../shared/coordinates.rs"]
+mod coordinates;
+use coordinates::{CoordinateKey, Point, to_key, to_point};
 type TokenId = u64;
 type TripData = ();
 #[path = "../../shared/limits.rs"]
@@ -66,8 +68,9 @@ fn require_zero_value() {
 struct State {
     activity: activity_log::Journal,
     purchases: Store<Key, purchase::Purchase>,
-    plots: Store<Id, Plot>,
-    conflicts: Store<Id, [u8; 32]>,
+    originals: BTreeMap<CoordinateKey, map::Original>,
+    plots: Store<CoordinateKey, Plot>,
+    conflicts: Store<CoordinateKey, [u8; 32]>,
     sales: u64,
     burn: u128,
     prepared: u64,

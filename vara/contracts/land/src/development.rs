@@ -1,6 +1,6 @@
 use crate::*;
 impl State {
-    pub fn prepare(&mut self, who: TokenId, id: Id) -> bool {
+    pub fn prepare(&mut self, who: TokenId, id: CoordinateKey) -> bool {
         let Some(p) = self.plots.get_mut(&id) else {
             return false;
         };
@@ -9,7 +9,7 @@ impl State {
             || who == 0
             || p.owner != who
             || p.prepared
-            || !(1..=3).contains(&p.elevation)
+            || !(1..=3).contains(&self.originals[&id].1)
         {
             return false;
         }

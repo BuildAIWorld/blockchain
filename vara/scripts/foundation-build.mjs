@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { blake2AsHex } from '@polkadot/util-crypto'
-import { checkVerifier, verifier37 as beacon } from './beacon.mjs'
+import { checkVerifier, verifier40 as beacon } from './beacon.mjs'
 import { rawSize } from './budget.mjs'
 
 export const programs = [
@@ -31,6 +31,21 @@ export function buildPrograms(target = resolve('contracts/target')) {
     RUSTUP_HOME: resolve('.local/rustup'),
     PATH: resolve('.local/cargo/bin') + ':' + process.env.PATH,
     CARGO_NET_OFFLINE: 'true',
+  }
+  // The child has its own ABI and code lock. It is never a twelfth static peer.
+  const partition = (...args) => execFileSync('cargo', args, {
+    cwd: 'contracts/partition', env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  partition('test', '--locked', '--lib')
+  partition('build', '--locked', '--release', '--target', 'wasm32v1-none')
+  const child = readFileSync(resolve(target, 'wasm32v1-none/release/world_partition.wasm'))
+  const source = readFileSync('contracts/world/src/partitions.rs', 'utf8')
+  const pinned = source.split('const CODE: Digest32 = [')[1].split(']')[0].match(/\d+/g)
+  assert.equal(blake2AsHex(child), '0x' + Buffer.from(pinned.map(Number)).toString('hex'))
+  const headers = Object.fromEntries(partition('run', '--locked', '--example', 'headers')
+    .trim().split(/\r?\n/).map((line) => line.split(' ')))
+  for (const name of ['Storage.Put', 'Storage.Cells', 'Storage.Archive', 'Program.New']) {
+    assert(source.includes(headers[name]), name)
   }
   const builds = new Map()
   const wasmOpt = fileURLToPath(import.meta.resolve('binaryen/bin/wasm-opt'))
@@ -115,6 +130,8 @@ export function buildPrograms(target = resolve('contracts/target')) {
     [3, 'ResidentIdentity.ControlOf', 'land/src/trade', 'CONTROL'],
     [5, 'Delivery.Accept', 'world/src/delivery_stock', 'ACCEPT'],
     [2, 'WorldCatalog.TypeAt', 'resident/src/birth', 'TYPE_AT'],
+    [4, 'Partitions.Flush', 'world/src/partitions', 'FLUSH_REGION'],
+    [4, 'Partitions.Archive', 'world/src/partitions', 'SEAL_ROUND'],
     [4, 'WorldMobility.Visit', 'land/src/purchase', 'VISIT'],
     [4, 'Placement.Prepare', 'resident/src/birth', 'PREPARE'],
     [4, 'Placement.Decide', 'resident/src/birth', 'DECIDE'],

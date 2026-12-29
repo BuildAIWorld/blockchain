@@ -9,13 +9,13 @@ pub const FOOT: u8 = 1;
 pub const BASE: u128 = 100_000_000;
 pub const WEIGHTS: [u8; 9] = [10, 15, 30, 50, 30, 50, 80, 5, 15];
 pub type Route = (u16, Vec<u8>);
-pub type Origin = (u64, u64); // plot and position revision
+pub type Origin = (CoordinateKey, u64); // plot and position revision
 pub type Quote = (u64, u32, u16, u8, u32); // controller epoch, rules, fare, mode, expiry
 #[derive(Encode)]
 #[codec(crate = scale_codec)]
 pub struct Trip {
     pub origin: Origin,
-    pub end: Id,
+    pub end: CoordinateKey,
     pub route: Route,
     pub epoch: u64,
     pub fare: u128,
@@ -27,7 +27,7 @@ pub struct Trip {
 #[derive(Encode)]
 #[codec(crate = scale_codec)]
 struct Location {
-    plot: Id,
+    plot: CoordinateKey,
     updated: u32,
     journeys: Log<Key>,
 }
@@ -41,7 +41,7 @@ pub struct Travel {
 }
 
 impl Travel {
-    pub fn birth(&mut self, token: u64, plot: Id, now: u32) {
+    pub fn birth(&mut self, token: u64, plot: CoordinateKey, now: u32) {
         let old = self.residents.insert(
             token,
             Location {
@@ -58,7 +58,7 @@ impl Travel {
         let seq = loc.journeys.len();
         Some((loc.plot, seq, loc.updated, loc.journeys.get(seq).copied()))
     }
-    pub fn arrive(&mut self, token: u64, key: Key, end: Id, fare: u128, now: u32) {
+    pub fn arrive(&mut self, token: u64, key: Key, end: CoordinateKey, fare: u128, now: u32) {
         let loc = self.residents.get_mut(&token).expect("resident");
         loc.plot = end;
         loc.updated = now;
@@ -94,21 +94,21 @@ fn weight(s: terrain::Surface) -> u8 {
 }
 
 impl Geography {
-    pub fn entry_cost_with(&self, plot: Id, base: u128) -> Option<u128> {
+    pub fn entry_cost_with(&self, plot: CoordinateKey, base: u128) -> Option<u128> {
         let surface = self.plots.get(&plot)?.surface;
         Some((base / 10) * u128::from(weight(surface)))
     }
     #[cfg(test)]
-    pub fn entry_cost(&self, plot: Id) -> Option<u128> {
+    pub fn entry_cost(&self, plot: CoordinateKey) -> Option<u128> {
         self.entry_cost_with(plot, self.rules.at(0).travel)
     }
     pub fn validate_route_with(
         &self,
-        start: Id,
+        start: CoordinateKey,
         (steps, packed): &Route,
         base: u128,
         opened: u32,
-    ) -> Option<(Id, u128)> {
+    ) -> Option<(CoordinateKey, u128)> {
         let n = usize::from(*steps);
         if !(1..=self.capacity_at(opened).4.4).contains(steps)
             || packed.len() != n.div_ceil(4)
@@ -127,7 +127,11 @@ impl Geography {
         Some((plot, fare))
     }
     #[cfg(test)]
-    pub fn validate_route(&self, start: Id, route: &Route) -> Option<(Id, u128)> {
+    pub fn validate_route(
+        &self,
+        start: CoordinateKey,
+        route: &Route,
+    ) -> Option<(CoordinateKey, u128)> {
         self.validate_route_with(start, route, self.rules.at(0).travel, 0)
     }
 }
@@ -152,14 +156,31 @@ impl WorldMobility<'_> {
         (self.0.state.borrow().travel.fares, 0)
     }
     #[export]
-    pub fn position(&self, token: u64) -> Option<(u64, u64, u32, Option<(ActorId, u128)>)> {
-        self.0.state.borrow().travel.position(token)
+    pub fn position(&self, token: u64) -> Option<(Point, u64, u32, Option<(ActorId, u128)>)> {
+        self.0
+            .state
+            .borrow()
+            .travel
+            .position(token)
+            .map(|(k, a, b, c)| (to_point(k), a, b, c))
     }
     #[export]
-    pub fn quote_route(&self, start: u64, route: (u16, Vec<u8>)) -> Option<(u64, u128)> {
-        let s = self.0.state.borrow();
+    pub async fn quote_route(
+        &mut self,
+        start: Point,
+        route: (u16, Vec<u8>),
+    ) -> Option<(Point, u128)> {
+        let start = to_key(start);
+        if start == CoordinateKey::MAX || route.0 > limits::HARD.4 {
+            return None;
+        }
+        let rows = self.0.load(partitions::path(start, Some(&route))).await?;
+        let mut s = self.0.state.borrow_mut();
+        s.restore(rows);
         let now = exec::block_height();
-        s.validate_route_with(start, &route, s.rules.at(now).travel, now)
+        let result = s.validate_route_with(start, &route, s.rules.at(now).travel, now);
+        s.release_read();
+        result.map(|(k, fare)| (to_point(k), fare))
     }
     #[export]
     pub fn journey(
@@ -170,8 +191,8 @@ impl WorldMobility<'_> {
         (ActorId, u128),
         MessageId,
         u32,
-        (u64, u64),
-        u64,
+        (Point, u64),
+        Point,
         (u16, Vec<u8>),
         (u64, u32, u16, u8, u32),
         u128,
@@ -180,7 +201,17 @@ impl WorldMobility<'_> {
         let s = self.0.state.borrow();
         let key = *s.travel.residents.get(&token)?.journeys.get(seq)?;
         if let Some(j) = s.visits.journeys.get(&(token, seq)) {
-            return Some(j.clone());
+            return Some((
+                j.0,
+                j.1,
+                j.2,
+                (to_point(j.3.0), j.3.1),
+                to_point(j.4),
+                j.5.clone(),
+                j.6,
+                j.7,
+                j.8,
+            ));
         }
         let order = s.funds.orders.get(&key)?;
         let t = order.trip.as_ref()?;
@@ -188,8 +219,8 @@ impl WorldMobility<'_> {
             key,
             order.source,
             order.opened,
-            t.origin,
-            t.end,
+            (to_point(t.origin.0), t.origin.1),
+            to_point(t.end),
             t.route.clone(),
             (t.epoch, order.terms.0, t.tariff, t.mode, order.terms.1),
             t.fare,
@@ -197,7 +228,7 @@ impl WorldMobility<'_> {
         ))
     }
     #[export]
-    pub fn visit(
+    pub async fn visit(
         &mut self,
         source: MessageId,
         key: (ActorId, u128),
@@ -212,17 +243,26 @@ impl WorldMobility<'_> {
         require_zero_value();
         let b = &self.0.binding;
         assert!(b.active() && b.manifest.matches(manifest::LAND, msg::source()));
-        self.0.state.borrow_mut().visit(
+        let rows = self
+            .0
+            .load(partitions::path(origin.0, Some(&route)))
+            .await
+            .expect("region unavailable");
+        let mut s = self.0.state.borrow_mut();
+        s.restore(rows);
+        let result = s.visit(
             (source, key, token, origin, route, quote, ids, fare, opened),
             exec::block_height(),
-        )
+        );
+        s.release_read();
+        result
     }
     #[export(route = "Move")]
     pub async fn move_resident(
         &mut self,
         nonce: u128,
         token: u64,
-        origin: (u64, u64),
+        origin: (Point, u64),
         route: (u16, Vec<u8>),
         quote: (u64, u32, u16, u8, u32),
         scope: (u32, u32),

@@ -33,8 +33,8 @@ impl WorldGrid<'_> {
     }
 
     #[export]
-    pub fn locate(&self, plot: u64) -> Option<((i32, i32), (i32, i32), (u8, u8), u32)> {
-        locate(plot)
+    pub fn locate(&self, plot: Point) -> Option<((i32, i32), (i32, i32), (u8, u8), u32)> {
+        locate(to_key(plot))
     }
 }
 

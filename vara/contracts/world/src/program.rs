@@ -9,17 +9,21 @@ pub mod action;
 mod activity;
 pub use activity::WorldActivity;
 mod atlas;
-mod capacity;
-#[path = "../../shared/limits.rs"]
-mod limits;
+mod partitions;
+#[path = "../../shared/region.rs"]
+mod region;
+pub use partitions::Partitions;
 #[path = "../../shared/calls.rs"]
 mod calls;
+mod capacity;
 #[path = "../../shared/funds.rs"]
 pub mod funds;
 #[path = "../../shared/identity_fee.rs"]
 pub mod identity_fee;
 #[path = "../../shared/lifecycle.rs"]
 pub mod lifecycle;
+#[path = "../../shared/limits.rs"]
+mod limits;
 #[path = "../../shared/log.rs"]
 mod log;
 mod mobility;
@@ -40,12 +44,14 @@ mod exploration;
 mod frontier;
 mod rounds;
 mod sampling;
-mod tiles;
 mod stdiff;
-pub use tiles::WorldTiles;
+#[cfg(test)]
+mod tiles;
 pub use frontier::WorldExploration;
 pub use mobility::WorldMobility;
 pub use rounds::Rounds;
+#[cfg(test)]
+pub use tiles::WorldTiles;
 type Owner = World;
 type State = Geography;
 type TripData = mobility::Trip;
@@ -58,13 +64,13 @@ fn require_zero_value() {
 pub use placement::Placement;
 pub use social::Neighborhood;
 mod generation;
-mod vertices;
 mod geography;
 mod grid;
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
 mod spatial;
 mod terrain;
+mod vertices;
 pub use atlas::WorldAtlas;
 pub use geography::GeographyView;
 use geography::{Geography, Plot};
@@ -90,6 +96,7 @@ impl World {
         let binding = Binding::new(spec, WORLD);
         let (seed, source) = exec::random(exec::program_id().into()).expect("genesis seed");
         let mut state = Geography::create(seed);
+        state.stage(0);
         state.lifecycle.configure(
             binding.manifest.peers[manifest::GOVERNANCE],
             binding.manifest.lifecycle_timing(),
@@ -106,8 +113,8 @@ impl World {
     pub fn world_grid(&self) -> WorldGrid<'_> {
         WorldGrid(self)
     }
-    pub fn world_tiles(&self) -> WorldTiles<'_> {
-        WorldTiles(&self.state)
+    pub fn partitions(&self) -> Partitions<'_> {
+        Partitions(self)
     }
     pub fn world_atlas(&self) -> WorldAtlas<'_> {
         WorldAtlas(self)

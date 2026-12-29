@@ -118,12 +118,12 @@ impl Residents<'_> {
     pub fn resident(
         &self,
         who: ActorId,
-    ) -> Option<(u64, Id, u32, u64, MessageId, String, u32, u8)> {
+    ) -> Option<(u64, Point, u32, u64, MessageId, String, u32, u8)> {
         let s = self.0.state.borrow();
         s.people
             .records
             .get(&s.people.token(who))
-            .map(|(_, r, _)| r.clone())
+            .map(|(_, r, _)| profile::view(r))
     }
     #[export]
     pub fn account(&self, serial: u64) -> Option<ActorId> {
@@ -149,12 +149,12 @@ impl Residents<'_> {
         ActorId,
         ActorId,
         ActorId,
-        (u64, Id, u32, u64, MessageId, String, u32, u8),
+        (u64, Point, u32, u64, MessageId, String, u32, u8),
     )> {
         let s = self.0.state.borrow();
         let (signer, record, _) = s.people.records.get(&token)?;
         let (source, birth) = (self.0.binding.manifest.identity().1, exec::program_id());
-        Some((*signer, source, birth, record.clone()))
+        Some((*signer, source, birth, profile::view(record)))
     }
     #[export]
     pub fn handovers(

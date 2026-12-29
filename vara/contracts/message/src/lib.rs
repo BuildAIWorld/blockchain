@@ -7,7 +7,10 @@ use sails_rs::{
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
 use manifest::{Binding, GOVERNANCE, MESSAGE, ROOT, Registration, Spec, WORLD};
-pub const PRESENCE: [u8; 16] = 0x474d0110ade70ea30b8d04ac02000000u128.to_be_bytes();
+#[path = "../../shared/coordinates.rs"]
+mod coordinates;
+use coordinates::{Point, to_key, to_point};
+pub const PRESENCE: [u8; 16] = 0x474d0110d93d1f96a2f0cc4402000000u128.to_be_bytes();
 type Speech = (u64, u64, u64, u64, u64, u32, String);
 type Line = (u64, u64, u64, u64, u64, u32, u64, String);
 const LIMIT: u64 = 256;
@@ -146,14 +149,27 @@ impl Conversation<'_> {
     #[export]
     pub fn messages(
         &self,
-        plot: u64,
+        plot: Point,
         before: u64,
-    ) -> Vec<(u64, u64, u64, u64, u64, u32, u64, String)> {
-        self.0.history.borrow().page(plot, before)
+    ) -> Vec<(u64, Point, u64, u64, u64, u32, u64, String)> {
+        self.0
+            .history
+            .borrow()
+            .page(to_key(plot), before)
+            .into_iter()
+            .map(|(a, k, b, c, d, e, f, g)| (a, to_point(k), b, c, d, e, f, g))
+            .collect()
     }
     #[export]
-    pub async fn say(&mut self, speech: (u64, u64, u64, u64, u64, u32, String)) -> bool {
+    pub async fn say(&mut self, speech: (u64, u64, Point, u64, u64, u32, String)) -> bool {
         assert_eq!(msg::value(), 0);
+        let plot = to_key(speech.2);
+        if plot == u64::MAX {
+            return false;
+        }
+        let speech = (
+            speech.0, speech.1, plot, speech.3, speech.4, speech.5, speech.6,
+        );
         let start = exec::block_height();
         if !self.0.binding.active() || !self.0.history.borrow().allows(start, &speech) {
             return false;

@@ -2,12 +2,12 @@ use crate::*;
 use manifest::RESIDENT;
 pub type Appearance = (String, u32, u8);
 pub enum Stage {
-    Reserved(Id, u8, Appearance),
+    Reserved(CoordinateKey, u8, Appearance),
     Cancelled,
     Delivered(u64, u32),
 }
 impl Geography {
-    fn reserve(&mut self, key: Key, plot: Id, appearance: Appearance) -> Option<u8> {
+    fn reserve(&mut self, key: Key, plot: CoordinateKey, appearance: Appearance) -> Option<u8> {
         if let Some(old) = self.placements.get(&key) {
             return match old {
                 Stage::Reserved(id, region, a) if *id == plot && *a == appearance => Some(*region),
@@ -61,11 +61,21 @@ impl Placement<'_> {
 #[service]
 impl Placement<'_> {
     #[export]
-    pub fn prepare(&mut self, key: Key, plot: Id, appearance: Appearance) -> Option<u8> {
+    pub async fn prepare(
+        &mut self,
+        key: Key,
+        plot: CoordinateKey,
+        appearance: Appearance,
+    ) -> Option<u8> {
         if !self.resident() {
             return None;
         }
-        self.0.state.borrow_mut().reserve(key, plot, appearance)
+        let rows = self.0.load(vec![plot]).await?;
+        let mut s = self.0.state.borrow_mut();
+        s.restore(rows);
+        let result = s.reserve(key, plot, appearance);
+        s.release_read();
+        result
     }
     #[export]
     pub fn decide(&mut self, key: Key, decision: Option<(u64, u32)>) -> bool {

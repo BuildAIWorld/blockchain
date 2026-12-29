@@ -2,7 +2,7 @@
 use crate::*;
 
 type Region = (i32, i32);
-type Person = (u64, Id, u64, u32, String, u32, u8);
+type Person = (u64, Point, u64, u32, String, u32, u8);
 
 #[derive(Default, Encode)]
 #[codec(crate = scale_codec)]
@@ -10,12 +10,12 @@ pub struct Districts {
     version: u64,
     zones: Vec<(Region, u64, Vec<u64>)>,
 }
-fn zone(plot: Id) -> Region {
+fn zone(plot: CoordinateKey) -> Region {
     let (x, z) = coords(plot).expect("revealed");
     (x.div_euclid(64), z.div_euclid(64))
 }
 impl Districts {
-    pub fn place(&mut self, token: u64, from: Option<Id>, to: Id) {
+    pub fn place(&mut self, token: u64, from: Option<CoordinateKey>, to: CoordinateKey) {
         self.version = self.version.checked_add(1).expect("version");
         if let Some(plot) = from {
             let i = self
@@ -55,12 +55,12 @@ impl Neighborhood<'_> {
     pub fn district(
         &self,
         x: i32,
-        z: i32,
+        y: i32,
         after: u64,
-    ) -> (u64, u64, Vec<(u64, u64, u64, u32, String, u32, u8)>) {
+    ) -> (u64, u64, Vec<(u64, Point, u64, u32, String, u32, u8)>) {
         let s = self.0.state.borrow();
         let zones = &s.travel.neighborhood.zones;
-        let Ok(i) = zones.binary_search_by_key(&(x, z), |a| a.0) else {
+        let Ok(i) = zones.binary_search_by_key(&(x, y), |a| a.0) else {
             return (0, 0, Vec::new());
         };
         let (_, v, members) = &zones[i];
@@ -70,7 +70,7 @@ impl Neighborhood<'_> {
             .map(|&id| {
                 let (plot, rev, at, _) = s.travel.position(id).expect("position");
                 let r = s.travel.appearance.get(&id).expect("appearance");
-                (id, plot, rev, at, r.0.clone(), r.1, r.2)
+                (id, to_point(plot), rev, at, r.0.clone(), r.1, r.2)
             })
             .collect();
         (*v, members.len() as u64, people)
@@ -84,7 +84,7 @@ impl Neighborhood<'_> {
         who: ActorId,
         token: u64,
         epoch: u64,
-        plot: Id,
+        plot: CoordinateKey,
         revision: u64,
     ) -> Option<(u32, u64)> {
         require_zero_value();

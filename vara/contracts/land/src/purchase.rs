@@ -1,7 +1,7 @@
 // The original payment stays with Land through both authorization and travel.
 // A missing reply is never interpreted as a failed journey.
 use crate::*;
-const VISIT: [u8; 16] = 0x474d0110799c19dd6ae9346b06000000u128.to_be_bytes();
+const VISIT: [u8; 16] = 0x474d0110629757adfa7ae16206000000u128.to_be_bytes();
 type Ride = ((u64, u64), (u16, Vec<u8>), u128);
 type Decision = (bool, u64, u64, u32);
 pub struct Purchase {
@@ -76,7 +76,7 @@ impl State {
     pub fn open_purchase(
         &mut self,
         req: action::Request,
-        ids: Vec<Id>,
+        ids: Vec<CoordinateKey>,
         mask: Vec<u8>,
         ride: Ride,
         unit: u128,
@@ -119,12 +119,13 @@ impl State {
                 6
             } else if self.conflicts.contains_key(&id) || !self.lifecycle.permits(2, now) {
                 7
-            } else if let Some(plot) = self.plots.get(&id) {
+            } else if let Some(plot) = self.plot(id) {
+                let (discoverer, _, until, ..) = self.originals[&id];
                 if plot.owner != 0 {
                     3
-                } else if (now < plot.until) != ((mask[i / 8] >> (i % 8)) & 1 == 1) {
+                } else if (now < until) != ((mask[i / 8] >> (i % 8)) & 1 == 1) {
                     4
-                } else if now < plot.until && plot.discoverer != token {
+                } else if now < until && discoverer != token {
                     5
                 } else if self.buy(token, &[id], now) {
                     won.push(id);
@@ -260,7 +261,8 @@ mod tests {
         for id in [8, 9, 1024] {
             assert_eq!(s.plots[&id].owner, 1);
         }
-        assert_eq!(s.plots[&10].owner, 0);
+        assert_eq!(s.plot(10).unwrap().owner, 0);
+        assert!(!s.plots.contains_key(&10));
         assert_eq!(s.receipts[&key].3.len(), 1023);
         assert_eq!(s.receipts[&key].4, unit * 1023 + 17);
         assert_eq!(s.receipts[&key].5, unit);

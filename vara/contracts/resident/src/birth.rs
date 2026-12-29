@@ -15,7 +15,7 @@ enum Decision {
 #[derive(Clone)]
 pub(crate) struct Application {
     nonce: u128,
-    tile: Id,
+    tile: CoordinateKey,
     appearance: (String, u32, u8),
     edition: Option<Edition>,
     decision: Decision,
@@ -174,7 +174,7 @@ impl Birth<'_> {
     pub async fn apply(
         &mut self,
         nonce: u128,
-        tile: Id,
+        tile: Point,
         name: String,
         model: u32,
         gender: u8,
@@ -186,6 +186,7 @@ impl Birth<'_> {
         let key = (msg::source(), nonce);
         let value = msg::value();
         let now = exec::block_height();
+        let tile = to_key(tile);
         let valid = match edition {
             None => validation::valid(&name, model, gender),
             Some((revision, digest)) => {
@@ -198,6 +199,7 @@ impl Birth<'_> {
                 || scope != (0, 1)
                 || nonce == 0
                 || rules == 0
+                || tile == CoordinateKey::MAX
                 || !valid
                 || key.0 == ActorId::zero()
                 || value > rules::MAX_PRICE

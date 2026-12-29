@@ -6,6 +6,8 @@ My AI World models each blockchain network as a continent. This repository imple
 
 > **Development networks only.** The [local foundation clients](vara/README.md#local-foundation-clients) share eleven programs on the existing DEV node on 9944. Council reads the verified charter and checks current roles before signing. The [v23 and v26 snapshots](vara/scripts/foundations.json) are historical references.
 
+The ABI 40 [partitioned deployment](vara/scripts/README.md#abi-40-partitioned-world) uses an independent DEV manifest. The published SDK keeps its ABI 38 binding.
+
 ## Quick start
 
 Use Node.js 24, npm, Git, and SSH access to this repository. These checks need no wallet, running node, or other checkout.

@@ -50,7 +50,38 @@ if (import.meta.main) {
     const { default: allTerrain } = await import('./foundation-contracts-v38.json', {
       with: { type: 'json' },
     })
-    checkMetadata(builds, allTerrain)
+    const { default: partitioned } = await import('./foundation-contracts-v39.json', {
+      with: { type: 'json' },
+    })
+    const { default: coordinates } = await import('./foundation-contracts-v40.json', {
+      with: { type: 'json' },
+    })
+    checkMetadata(builds, coordinates)
+    // Service order and entry numbers survive. Only coordinate-bearing services
+    // have a new interface id. Governance and Workshop embed changed peer headers.
+    const changes = [
+      [], ['WorldSky', 'WorldClimate'], [],
+      ['Residents', 'ResidentIdentity', 'Birth', 'Settlement'],
+      ['WorldGrid', 'Partitions', 'GeographyView', 'Neighborhood', 'WorldMobility',
+        'WorldExploration', 'Rounds', 'Settlement', 'Distribution'],
+      ['Delivery', 'Estate', 'Operations', 'Settlement'], ['Conversation'], [], [], [], [],
+    ]
+    for (const [i, old] of partitioned.entries()) {
+      const next = coordinates[i]
+      assert.equal(next.pkg, old.pkg)
+      assert.deepEqual(next.services, old.services)
+      assert.deepEqual(Object.keys(next.headers), Object.keys(old.headers))
+      assert.equal(next.codeId !== old.codeId, changes[i].length > 0 || [7, 9].includes(i))
+      for (const [name, header] of Object.entries(old.headers)) {
+        assert.equal(next.headers[name].slice(-8), header.slice(-8), name)
+        assert.equal(next.headers[name] !== header, changes[i].includes(name.split('.')[0]), name)
+      }
+    }
+    for (const [role, program] of allTerrain.entries()) {
+      if (role !== 4 && role !== 5) assert.deepEqual(partitioned[role], program)
+    }
+    assert.equal(partitioned[4].services[3], 'Partitions')
+    assert(partitioned[5].headers['Delivery.Allocation'])
     checkAllTerrain(current, allTerrain)
     checkGrid2(tiles, current)
     checkTiles(compact, tiles)

@@ -13,7 +13,7 @@ const PK: [u8; 96] = hex!(
      0d1fec758c921cc22b0e17e63aaf4bcb5ed66304de9cf809bd274ca73bab4af5a6e9c76a4bc09e76eae8991ef5ece45a"
 );
 const DST: &[u8] = b"BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_";
-const SUBMIT: [u8; 16] = hex!("474d01107771021edb47667807000000");
+const SUBMIT: [u8; 16] = hex!("474d0110f053e9283e06efa607000000");
 
 pub fn valid(pulse: u32, signature: &[u8; 48]) -> bool {
     let Some(sig) = Option::<G1Affine>::from(G1Affine::from_compressed(signature)) else {

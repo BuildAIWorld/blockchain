@@ -1,6 +1,6 @@
 # World
 
-ABI 38 removes the sale flag from stored plots, both map queries and the delivery to Land. All 108 origins start with a zero priority deadline. Every successful discovery receives the priority window locked by its round. Capacity is 400,000,000 revealed cells.
+ABI 40 commits geography to [regional programs](../partition/README.md) and keeps the original stock delivery to Land. All 108 genesis cells around the 12 centers start with a zero priority deadline. Every successful discovery receives the priority window locked by its round. Capacity is 400,000,000 revealed cells.
 
 World uses a [stateless verifier](../beacon/README.md) for the final survey input. Surface 6 extends shared vertices and records water levels. The settlement window requires a live relay.
 
@@ -14,6 +14,6 @@ World records survey inputs and closed rounds for replay. Its ABI 31 `WorldMobil
 
 World accepts bound activity notifications while registration is open. Only the terrain draw includes these new inputs. The explorer and capacity draws keep their sealed seed. See the [service guide](src/README.md) and [type export](examples/README.md).
 
-WorldTiles.Cells reads 1–64 revealed cells from a single 64 × 64 chunk. Use WorldAtlas.Chunk to select offsets. The canonical coordinate is the only plot key. See [generation and tile reads](src/README.md) and [offline replay](../../scripts/README.md#coordinate-queries-and-stdiff).
+Use Partitions.Manifest and Route, then Storage.Chunk and Storage.Cells at the same finalized block. GeographyView.Page only covers resident rows including pending delivery. The canonical coordinate is the only plot key. See [generation and tile reads](src/README.md) and [offline replay](../../scripts/README.md#coordinate-queries-and-stdiff).
 
-ABI 37 uses Grid 2. GeographyView.Territory returns side, capacity, revealed, habitable and centers. WorldAtlas.Origin returns surface version 6, sampling version 4, creation height, full seed and source height. Read draw evidence from WorldAtlas.ClosedRound and terrain evidence from WorldActivity.Summary and Entries.
+The program uses Grid 2. GeographyView.Territory returns side, capacity, revealed, habitable and centers. WorldAtlas.Origin returns surface version 6, sampling version 4, creation height, full seed and source height. Read recent evidence from WorldAtlas.ClosedRound and WorldActivity.Summary and Entries until archived. Storage.Record returns the original encoded evidence and resulting digest for a sealed round. Orders and journeys still reside in World.

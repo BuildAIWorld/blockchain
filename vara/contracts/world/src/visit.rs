@@ -10,12 +10,22 @@ pub type Request = (
     Origin,
     Route,
     Quote,
-    Vec<Id>,
+    Vec<CoordinateKey>,
     u128,
     u32,
 );
-pub type Outcome = (bool, Id, u64, u32);
-pub type History = (Key, MessageId, u32, Origin, Id, Route, Quote, u128, u32);
+pub type Outcome = (bool, CoordinateKey, u64, u32);
+pub type History = (
+    Key,
+    MessageId,
+    u32,
+    Origin,
+    CoordinateKey,
+    Route,
+    Quote,
+    u128,
+    u32,
+);
 #[derive(Default)]
 pub struct Visits {
     results: Store<MessageId, Outcome>,

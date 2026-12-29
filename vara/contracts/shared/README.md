@@ -13,12 +13,13 @@ Source-level modules included by the active foundation programs via `#[path = ".
 | [obligation.rs](obligation.rs) | Cross-program authorization ticket wire format and route validation |
 | [permits.rs](permits.rs) | Scoped permit helpers shared by Resident and World protocol tests |
 | [action.rs](action.rs) | One-use signed request lifecycle, `inflight` guard, and timeout `Recovery` |
-| [funds.rs](funds.rs) | Per-ledger payment accounting, revenue splitting, and idempotent refunds (`Settlement`). ABI 31 OrderTerms ends with a byte vector containing the full purchase mask or the original single flag byte for other actions |
+| [funds.rs](funds.rs) | Per-ledger payment accounting, revenue splitting, and idempotent refunds (`Settlement`). ABI 40 returns order targets as point pairs and splits receipt references into (points, other serials). Archive bytes keep the original unsigned keys. OrderTerms ends with a byte vector containing the full purchase mask or the original single flag byte for other actions |
 | [limits.rs](limits.rs) | Hard ceilings and validity checks for survey size, round entries, participants, purchase targets and travel steps |
 | [rules.rs](rules.rs) | Append-only fee and window schedules. Settlement.RuleStatus reads active terms and the next height. RuleByVersion reads a specific version, including pending terms, or None. Records retain the proposal, digest, prices, burn basis points and block windows. |
 | [lifecycle.rs](lifecycle.rs) | Program pause, drain, and stop-condition checks |
 | [store.rs](store.rs) / [log.rs](log.rs) | Paged key-indexed storage and append-only record logs |
-| [coordinates.rs](coordinates.rs) | Grid 2 uses a 40-bit row-major key shared by World and Environment. Display codes stay off chain. |
+| [region.rs](region.rs) | Grid 2 geographic scopes, 46-byte row and history segment constants shared by World and Partition |
+| [coordinates.rs](coordinates.rs) | Grid 2 maps Point (signed x,y) to a row-major CoordinateKey. Invalid axes yield the reserved maximum u64. Never persist the sentinel. Display codes stay off chain. |
 | [solar.rs](solar.rs) / [field.rs](field.rs) | Orbital daylight equations and integer interpolation |
 | [identity_fee.rs](identity_fee.rs) | Shared initial catalog counts and fee constants |
 | [headers.rs](headers.rs) | Build-only Sails request headers and selected service type declarations for ActivityLog, WorldActivity, WorldTiles, GeographyView and WorldAtlas |

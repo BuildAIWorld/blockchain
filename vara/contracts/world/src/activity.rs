@@ -7,7 +7,8 @@ type Summary = (u8, u32, u32, u32, u32, Hash, u32, u32, Option<Hash>);
 const VERSION: u8 = 2;
 const LIMIT: usize = 64;
 
-#[derive(Default)]
+#[derive(Default, Encode)]
+#[codec(crate = scale_codec)]
 pub(crate) struct Activity {
     pub terms: (u32, u32, u32),
     rows: Vec<Entry>,

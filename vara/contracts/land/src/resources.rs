@@ -4,17 +4,18 @@ impl State {
     pub fn harvest(
         &mut self,
         who: TokenId,
-        id: Id,
+        id: CoordinateKey,
         kind: u8,
         remaining: u32,
         n: u32,
         now: u32,
     ) -> bool {
-        let Some(p) = self.plots.get_mut(&id) else {
+        let Some(mut p) = self.plot(id) else {
             return false;
         };
         if who == 0
-            || (p.owner == 0 && now < p.until)
+            || self.conflicts.contains_key(&id)
+            || (p.owner == 0 && now < self.originals[&id].2)
             || !p.rights.unlocked(assets::NO_HARVEST)
             || (p.owner != 0
                 && who
@@ -36,6 +37,7 @@ impl State {
             return false;
         }
         *stock -= n;
+        self.plots.insert(id, p);
         self.credit_harvest(who, kind as usize, n as u64);
         true
     }

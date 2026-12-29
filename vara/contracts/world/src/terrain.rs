@@ -49,12 +49,24 @@ impl Surface {
 
 impl Geography {
     #[cfg(test)]
-    pub(crate) fn reveal(&mut self, id: Id, owner: u64, noise: [u8; 32], round: u32) -> Plot {
+    pub(crate) fn reveal(
+        &mut self,
+        id: CoordinateKey,
+        owner: u64,
+        noise: [u8; 32],
+        round: u32,
+    ) -> Plot {
         self.extend(core::iter::once((id, noise)));
         self.issue(id, owner, noise, round)
     }
 
-    pub(crate) fn issue(&mut self, id: Id, owner: u64, noise: [u8; 32], round: u32) -> Plot {
+    pub(crate) fn issue(
+        &mut self,
+        id: CoordinateKey,
+        owner: u64,
+        noise: [u8; 32],
+        round: u32,
+    ) -> Plot {
         assert!(!self.plots.contains_key(&id));
         let point = self.grid.record(id);
         let corners = self.corners_at(point).map(|p| p.0);
@@ -66,6 +78,7 @@ impl Geography {
         let ore = u64::from(ore).min(self.ore) as u32;
         self.wood -= u64::from(wood);
         self.ore -= u64::from(ore);
+        #[cfg(test)]
         self.atlas.mark(point.0, point.1);
         self.habitable += is_plain(elevation) as u64;
         Plot {
@@ -82,6 +95,7 @@ impl Geography {
 }
 
 impl Plot {
+    #[cfg(test)]
     pub(crate) fn surface_row(&self) -> ([i32; 4], i32, u16, u8, bool, i8, i16, i16) {
         let g = self.surface;
         (
