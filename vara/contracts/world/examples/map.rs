@@ -1,7 +1,7 @@
 use world_map::{
-    Distribution, GeographyView, Neighborhood, Partitions, Placement, Rounds, World, WorldActivity,
-    WorldAtlas, WorldExploration, WorldGrid, WorldMobility, action::Recovery, funds::Settlement,
-    manifest::Registration,
+    Distribution, GeographyView, Neighborhood, Partitions, Placement, Positions, Rounds, World,
+    WorldActivity, WorldAtlas, WorldExploration, WorldGrid, WorldMobility, WorldRecords,
+    action::Recovery, funds::Settlement, manifest::Registration,
 };
 include!("../../shared/headers.rs");
 headers!(
@@ -19,5 +19,7 @@ headers!(
     Settlement,
     Recovery,
     Distribution,
-    WorldActivity
+    WorldActivity,
+    WorldRecords,
+    Positions
 );

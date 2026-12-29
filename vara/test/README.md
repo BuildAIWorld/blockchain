@@ -2,7 +2,7 @@
 
 Run `npm test` from blockchain for [territory, purchase and harvest quotes](foundation.test.ts) and the [ABI 38 tile layout](foundationTiles.test.ts). These tests use local snapshots without a signer.
 
-[Contract review](foundation-abi.test.mjs) checks the ABI 32–38 manifests. [Explorer tests](councilExplorer.test.ts) compare the ABI 40 contract inventory to Rust and check the historical ABI 38 SDK separately. [Viewport tests](foundationTiles.test.ts) verify the ABI 37 routes and exercise SCALE decoding, bitmap precision, invalidation and batching. [Frame tests](foundation.test.ts) include same-head titles, stock and surface reuse.
+[Contract review](foundation-abi.test.mjs) checks the ABI 32–38 manifests and the ABI 42 solo deployment gates for one to nine rings, title defaults, resource conservation and birth eligibility. [Explorer tests](councilExplorer.test.ts) compare the ABI 42 contract inventory to Rust and check the historical ABI 38 SDK separately. [Viewport tests](foundationTiles.test.ts) verify the ABI 37 routes and exercise SCALE decoding, bitmap precision, invalidation and batching. [Frame tests](foundation.test.ts) include same-head titles, stock and surface reuse.
 
 [Council rule comparison tests](councilRules.test.ts) exercise three-ledger history, active and waiting states, conflicting or missing replies, independent speech settings and exact zero prices and burns.
 
@@ -87,3 +87,5 @@ The [ABI checks](foundation-abi.test.mjs) compare ABI 31 program, service and me
 
 The [foundation suite](foundation.test.ts) covers ABI 38 scheduled witnesses,
 delayed settlement, expired records and invalid surface outlets.
+
+The council explorer inventory checks the isolated ABI 42 ledger manifest including WorldRecords. Asynchronous data queries remain outside the published synchronous query allowlist.

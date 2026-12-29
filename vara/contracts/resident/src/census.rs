@@ -111,7 +111,7 @@ impl Residents<'_> {
         let s = self.0.state.borrow();
         (
             s.rules.at(exec::block_height()).birth,
-            s.people.origins.to_vec(),
+            s.people.origins.clone(),
         )
     }
     #[export]

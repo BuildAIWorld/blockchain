@@ -12,6 +12,7 @@ pub(crate) enum Domain {
     Discoverer = 0,
     Terrain = 1,
     Capacity = 2,
+    Center = 3,
 }
 
 impl Draw {

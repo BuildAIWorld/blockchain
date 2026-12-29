@@ -59,3 +59,50 @@ fn fill_and_read_back_an_entire_region() {
     }
     assert_eq!((s.count, s.lines.len()), (1048576, 16384));
 }
+
+#[test]
+#[ignore = "read World export from WORLD_REGION_ROWS"]
+fn verify_dense_terrain() {
+    use std::io::{BufReader, Read};
+    let file = std::fs::File::open(std::env::var_os("WORLD_REGION_ROWS").unwrap()).unwrap();
+    assert_eq!(file.metadata().unwrap().len(), 1024 * 1024 * 46);
+    let mut input = BufReader::new(file);
+    let mut s = Store::default();
+    let scope = region(coordinates::id(0, 0)).unwrap();
+    let mut written = Blake2s256::new();
+    let mut read = Blake2s256::new();
+    let mut rows = [[[0u8; 23]; 2]; 64];
+    for y in 0..1024 {
+        for x in (0..1024).step_by(64) {
+            let bytes = rows.as_flattened_mut().as_flattened_mut();
+            input.read_exact(bytes).unwrap();
+            written.update(bytes);
+            let start = coordinates::id(x, y);
+            let batch: Batch = rows
+                .into_iter()
+                .enumerate()
+                .map(|(i, row)| (start + i as u64, row))
+                .collect();
+            assert!(s.put(scope, batch.clone()));
+            assert!(s.put(scope, batch));
+        }
+    }
+    assert_eq!((s.count, s.lines.len()), (1048576, 16384));
+    let k = coordinates::id(1023, 1023);
+    let mut bad = s.get(k).unwrap();
+    bad[0][16] ^= 1;
+    assert!(!s.put(scope, vec![(k, bad)]));
+    for y in 0..1024 {
+        for x in 0..1024 {
+            read.update(s.get(coordinates::id(x, y)).unwrap().as_flattened());
+        }
+    }
+    let digest = read.finalize();
+    assert_eq!(digest, written.finalize());
+    println!(
+        "cells={} lines={} hash={}",
+        s.count,
+        s.lines.len(),
+        sails_rs::hex::encode(digest)
+    );
+}

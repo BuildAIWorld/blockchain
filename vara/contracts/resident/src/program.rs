@@ -7,6 +7,7 @@ use sails_rs::{
     prelude::*,
 };
 use store::Store;
+type KeyIndex<K> = BTreeMap<K, u64>;
 mod access;
 pub use access::Access;
 #[path = "../../shared/activity_log.rs"]
@@ -77,6 +78,7 @@ impl Resident {
     pub fn new(spec: Spec) -> Self {
         let binding = Binding::new(spec, RESIDENT);
         let mut state = State::default();
+        state.people.origins = vec![0; spec.9.0 as usize];
         state.lifecycle.configure(
             binding.manifest.peers[manifest::GOVERNANCE],
             binding.manifest.lifecycle_timing(),

@@ -29,7 +29,8 @@ impl Geography {
     // Anyone can close a timed-out round. Settle only exploration funds and
     // keep the signed arrival even if the resident has already moved again.
     pub(crate) fn expire_round(&mut self, round: u32, now: u32) -> Option<Vec<Key>> {
-        if self.round != round
+        if round == 0
+            || self.round != round
             || self.deadline == 0
             || now < self.deadline + self.round_rules().window
         {
@@ -37,10 +38,10 @@ impl Geography {
         }
         self.seal_round(now, None);
         let mut keys = Vec::with_capacity(self.pending.len());
-        for (who, ids) in mem::take(&mut self.pending) {
+        for (who, ids) in mem::take(&mut self.pending.0) {
             keys.push(self.registrations[&who]);
             self.resolve(who, ids.len(), Vec::new(), 0, true);
-            self.last.insert(who, (round, ids, 0));
+            self.set_survey(who, (round, ids, 0));
         }
         self.round += 1;
         self.deadline = 0;
@@ -63,7 +64,7 @@ impl Geography {
         // Bounded by the locked round capacity. Keep the canonical order without
         // allocating a tree for each draw.
         let mut entrants = Vec::<(CoordinateKey, Vec<TokenId>)>::new();
-        for (&owner, ids) in &self.pending {
+        for &(owner, ref ids) in &self.pending.0 {
             for id in ids {
                 let i = entrants
                     .binary_search_by_key(id, |p| p.0)
@@ -108,12 +109,12 @@ impl Geography {
             let id = *id;
             let winner = discoverer(&mut draw, id, players);
             let mut plot = self.issue(id, winner, noise, self.round);
-            plot.until = now.saturating_add(terms.priority);
+            plot.until = land_policy::deadline(now, terms.priority);
             assert!(self.plots.insert(id, plot).is_none());
         }
         self.seal_round(now, Some((seed, source_height)));
         let mut revenue = 0;
-        for (owner, ids) in mem::take(&mut self.pending) {
+        for (owner, ids) in mem::take(&mut self.pending.0) {
             // Count only this order's awards, preserving its original click order.
             let won: Vec<_> = ids
                 .iter()
@@ -127,7 +128,7 @@ impl Geography {
             let paid = won.len() as u128 * terms.explore;
             revenue += paid;
             self.resolve(owner, ids.len(), won, paid, false);
-            self.last.insert(owner, (self.round, ids, paid));
+            self.set_survey(owner, (self.round, ids, paid));
         }
         self.burn += rules::split(revenue, terms.explore_burn_bps).0;
         self.round += 1;

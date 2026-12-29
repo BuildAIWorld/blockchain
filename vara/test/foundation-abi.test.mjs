@@ -131,27 +131,39 @@ test('ABI 32 changes only World survey and surface services', () => {
   }
 })
 
-test('solo genesis requires 108 distinct open titles and both conserved pools at one block', async () => {
-  const { verifyOrigins } = await import('../scripts/contract-release.mjs')
-  const page = Array.from({ length: 108 }, (_, id) => [id, 0, 1, 0, 0, [8, 1], 15])
-  const rows = {
-    'GeographyView.Territory': [256, 400000000, 108, 108, Array.from({ length: 12 }, (_, i) => i)],
-    'GeographyView.Page': page,
-    'Estate.Page': page.map(() => [0, 0, 8, 1, false]),
-    'Estate.Totals': [108, 0, 0, [864, 108]],
-    'GeographyView.Unallocated': [6400000000 - 864, 3200000000 - 108],
-  }
-  const read = async (_, key, type, args, at) => {
-    assert.equal(at, 'activation')
-    if (key === 'GeographyView.Page') assert.equal(type, 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>')
-    if (key === 'Estate.Page') assert.deepEqual(args, page.map(([id]) => id))
-    return rows[key]
-  }
-  const check = () => verifyOrigins({ read, encode: (_, arg) => arg }, 'activation')
-  assert.deepEqual((await check()).stock, [864, 108])
-  for (const [row, i] of [[page[107], 3], [rows['Estate.Page'][0], 2], [rows['GeographyView.Unallocated'], 1]]) {
-    row[i]++
-    await assert.rejects(check())
-    row[i]--
+test('solo genesis checks one to nine complete rings, birth, delivery and pools at one block', async () => {
+  const { verifyOrigins, partitionCode } = await import('../scripts/contract-release.mjs')
+  const { genesisSlots } = await import('../scripts/foundation-deploy.mjs')
+  for (const sites of [[], [[1, 0]], [[0, 0], [0, 3]], [[0, 0], [524287, 0]]])
+    assert.throws(() => genesisSlots(sites))
+  for (let n = 1; n <= 9; n++) {
+    const sites = Array.from({ length: n }, (_, i) => [i * 1024, 0 - i * 1024])
+    const cells = 9 * n
+    const page = Array.from({ length: 9 }, () => [0, 0, 8, 1, false])
+    const rows = {
+      'GeographyView.Territory': [256, 400000000, cells, 1, sites],
+      'Estate.Page': page,
+      'Estate.Totals': [cells, 0, 0, [cells * 8, cells]],
+      'GeographyView.Unallocated': [6400000000 - cells * 8, 3200000000 - cells],
+      'Partitions.Manifest': [42, partitionCode, []],
+      'Rounds.Witness': [1692803367000, 3, '0x' + 'ab'.repeat(48)],
+    }
+    const read = async (_, key, type, args, at) => {
+      assert.equal(at, 'activation')
+      if (key === 'Estate.Page') {
+        assert.equal(new Set(args.map(String)).size, 9)
+        assert(sites.some(([x, y]) => args.every(([a, b]) => Math.max(Math.abs(a-x), Math.abs(b-y)) <= 1)))
+      }
+      return rows[key]
+    }
+    const check = () => verifyOrigins({ read, encode: (_, arg) => arg }, 'activation', sites)
+    assert.deepEqual((await check()).stock, [cells * 8, cells])
+    for (const [row, i] of [[page[8], 0], [page[0], 2], [rows['GeographyView.Unallocated'], 1]]) {
+      row[i]++
+      await assert.rejects(check())
+      row[i]--
+    }
+    rows['GeographyView.Territory'][3] = 0
+    await assert.rejects(check(), /No birth site/)
   }
 })

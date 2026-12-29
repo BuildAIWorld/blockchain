@@ -14,7 +14,7 @@ impl Geography {
                 _ => None,
             };
         }
-        if !is_plain(self.plots.get(&plot)?.elevation) {
+        if self.round == 0 || !is_plain(self.plots.get(&plot)?.elevation) {
             return None;
         }
         let (x, z) = coords(plot)?;
@@ -46,7 +46,7 @@ impl Geography {
             return false;
         };
         self.travel.birth(id, *plot, at);
-        self.travel.appearance.insert(id, a.clone());
+        self.travel.residents.get_mut(&id).unwrap().appearance = a.clone();
         self.placements.insert(key, Stage::Delivered(id, at));
         true
     }
@@ -78,8 +78,28 @@ impl Placement<'_> {
         result
     }
     #[export]
-    pub fn decide(&mut self, key: Key, decision: Option<(u64, u32)>) -> bool {
-        self.resident() && self.0.state.borrow_mut().deliver(key, decision)
+    pub async fn decide(&mut self, key: Key, decision: Option<(u64, u32)>) -> bool {
+        if !self.resident() {
+            return false;
+        }
+        if let Some((id, at)) = decision {
+            let occupied = self
+                .0
+                .location(id)
+                .await
+                .expect("position unavailable")
+                .is_some();
+            let mut s = self.0.state.borrow_mut();
+            if let Some(Stage::Delivered(old, h)) = s.placements.get(&key) {
+                return (*old, *h) == (id, at);
+            }
+            if occupied || !s.room() || !s.deliver(key, decision) {
+                return false;
+            }
+            s.send_position(id);
+            return true;
+        }
+        self.0.state.borrow_mut().deliver(key, decision)
     }
     #[export]
     pub fn status(&self, key: Key) -> (u8, u64) {
@@ -113,4 +133,27 @@ fn positions_follow_commit_even_out_of_order() {
         assert!(!s.deliver(key, Some((i, 5))));
         assert_eq!(s.travel.position(i), Some((plot, 0, 4, None)));
     }
+}
+
+#[test]
+fn pending_or_uninhabitable_genesis_never_grants_a_birth() {
+    let mut blocked = false;
+    let mut plain = false;
+    let key = (ActorId::new([1; 32]), 5);
+    let appearance = || ("River".into(), 1, 0);
+    for seed in 0..64 {
+        let mut s = Geography::unopened(&[(0, 0)]);
+        s.generate([seed; 32]);
+        let site = id(0, 0);
+        assert_eq!(s.reserve(key, site, appearance()), None);
+        s.round = 1;
+        if s.habitable == 0 {
+            assert_eq!(s.reserve(key, site, appearance()), None);
+            blocked = true;
+        } else if is_plain(s.plots[&site].elevation) {
+            assert_eq!(s.reserve(key, site, appearance()), Some(0));
+            plain = true;
+        }
+    }
+    assert!(blocked && plain);
 }

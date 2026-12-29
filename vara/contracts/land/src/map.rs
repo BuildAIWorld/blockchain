@@ -1,84 +1,125 @@
-// World chooses initial stocks and priority. Re-delivery never changes title,
-// the remaining deposits or the original priority deadline.
+// Only the bound World can supply new immutable facts. A Facts value is
+// request-local and never retained in the Land ledger.
 use crate::*;
-pub type Parcel = (CoordinateKey, u64, i8, u32, u32, [u32; 2]);
-// No owner, rights or mutable balances are allocated by delivery.
-pub type Original = (u64, i8, u32, u32, [u32; 2]);
+const FACTS: [u8; 16] = 0x474d01102ffeb4ab657ce61501000000u128.to_be_bytes();
+pub type Issued = (u64, [u64; 2]);
+type Original = (u64, i8, u32, u32, [u32; 2]);
+type Rows = Vec<(CoordinateKey, [[u8; 23]; 2])>;
 
-#[derive(Default, Clone, Copy)]
-pub struct Plot {
-    pub wood: u32,
-    pub ore: u32,
-    pub owner: u64,
-    pub rights: assets::Rights,
-    pub prepared: bool,
-}
-impl State {
-    pub(crate) fn plot(&self, id: CoordinateKey) -> Option<Plot> {
-        let [wood, ore] = self.originals.get(&id)?.4;
-        Some(self.plots.get(&id).copied().unwrap_or_else(|| Plot {
-            wood,
-            ore,
-            ..Default::default()
-        }))
+#[derive(Default)]
+pub(crate) struct Facts(BTreeMap<CoordinateKey, Original>);
+
+impl Facts {
+    pub fn get(&self, k: CoordinateKey) -> Option<Original> {
+        self.0.get(&k).copied()
+    }
+    pub(crate) fn parse(ids: &[CoordinateKey], rows: Rows) -> Option<Self> {
+        let mut facts = Self::default();
+        for (k, bytes) in rows {
+            if ids.binary_search(&k).is_err() {
+                return None;
+            }
+            let (who, until, round, initial, class) =
+                <(u64, u32, u32, [u8; 2], i8)>::decode(&mut &bytes[0][..]).ok()?;
+            let fact = (who, class, until, round, initial.map(u32::from));
+            // A pending commit can also have reached its region already.
+            if facts.0.insert(k, fact).is_some_and(|old| old != fact) {
+                return None;
+            }
+        }
+        Some(facts)
     }
 
-    pub fn receive(&mut self, row: Parcel) -> bool {
-        let (id, discoverer, elevation, until, round, initial) = row;
-        let original = (discoverer, elevation, until, round, initial);
-        if let Some(old) = self.originals.get(&id) {
-            if old != &original {
-                self.conflicts
-                    .insert(id, Blake2s256::digest(row.encode()).into());
-            }
-            return !self.conflicts.contains_key(&id);
-        }
-        if id >= 1 << 40 || self.originals.len() as u64 >= continent::CAP {
+    #[cfg(test)]
+    pub fn insert(
+        &mut self,
+        (k, who, class, until, round, stock): (u64, u64, i8, u32, u32, [u32; 2]),
+    ) -> bool {
+        if k >= 1 << 40 {
             return false;
         }
-        let next = [
-            self.delivered[0] + u64::from(initial[0]),
-            self.delivered[1] + u64::from(initial[1]),
-        ];
-        if next[0] > WOOD || next[1] > ORE {
+        let row = (who, class, until, round, stock);
+        *self.0.entry(k).or_insert(row) == row
+    }
+}
+
+impl State {
+    pub fn checkpoint(&mut self, (count, amounts): Issued) -> bool {
+        if count > continent::CAP || amounts[0] > WOOD || amounts[1] > ORE {
             return false;
         }
-        self.delivered = next;
-        self.originals.insert(id, original);
+        let (old, prior) = self.issued;
+        if count == old {
+            return amounts == prior;
+        }
+        if count < old {
+            return (0..2).all(|i| amounts[i] <= prior[i]);
+        }
+        if (0..2).any(|i| amounts[i] < prior[i]) {
+            return false;
+        }
+        self.issued = (count, amounts);
         true
     }
 }
+
+impl Land {
+    pub(crate) async fn facts(&self, ids: &[CoordinateKey]) -> Option<Facts> {
+        let b = &self.binding;
+        if !b.active() {
+            return None;
+        }
+        let mut keys = ids.to_vec();
+        keys.retain(|k| *k != CoordinateKey::MAX);
+        if keys.is_empty() {
+            return Some(Facts::default());
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        let (issued, rows) =
+            calls::ask::<_, Option<(Issued, Rows)>>(b.manifest.peers[WORLD], FACTS, 13, &keys)
+                .await??;
+        let facts = Facts::parse(&keys, rows)?;
+        self.state.borrow_mut().checkpoint(issued).then_some(facts)
+    }
+}
+
 pub struct Delivery<'a>(pub &'a Land);
 #[service]
 impl Delivery<'_> {
     #[export]
-    pub fn accept(&mut self, rows: Vec<Parcel>) -> bool {
+    pub fn accept(&mut self, issued: (u64, [u64; 2])) -> bool {
         require_zero_value();
         let b = &self.0.binding;
-        if !b.active()
-            || !b.manifest.matches(WORLD, msg::source())
-            || rows.is_empty()
-            || rows.len() > 32
-        {
-            return false;
-        }
-        let mut s = self.0.state.borrow_mut();
-        let mut ok = true;
-        for row in rows {
-            ok &= s.receive(row);
-        }
-        ok
+        b.active()
+            && b.manifest.matches(WORLD, msg::source())
+            && self.0.state.borrow_mut().checkpoint(issued)
     }
     #[export]
     pub fn allocation(&self) -> (u64, u64) {
         let s = self.0.state.borrow();
-        (s.originals.len() as u64, s.plots.len() as u64)
+        (s.issued.0, s.touched)
     }
     #[export]
-    pub fn receipt(&self, plot: Point) -> Option<([u8; 32], Option<[u8; 32]>)> {
-        let s = self.0.state.borrow();
-        let id = to_key(plot);
-        let digest = Blake2s256::digest((id, s.originals.get(&id)?).encode()).into();
-        Some((digest, s.conflicts.get(&id).copied()))
+    pub async fn receipt(&mut self, plot: Point) -> Option<([u8; 32], Option<[u8; 32]>)> {
+        require_zero_value();
+        let k = to_key(plot);
+        let row = self
+            .0
+            .facts(&[k])
+            .await
+            .expect("world unavailable")
+            .get(k)?;
+        Some((Blake2s256::digest((k, row).encode()).into(), None))
     }
+}
+
+#[test]
+fn duplicate_sources_must_agree_and_foreign_keys_fail() {
+    let bytes = [[0; 23]; 2];
+    let mut bad = bytes;
+    bad[0][16] = 1;
+    assert!(Facts::parse(&[2], vec![(2, bytes), (2, bytes)]).is_some());
+    assert!(Facts::parse(&[2], vec![(2, bytes), (2, bad)]).is_none());
+    assert!(Facts::parse(&[2], vec![(3, bytes)]).is_none());
 }

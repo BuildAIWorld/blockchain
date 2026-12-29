@@ -9,7 +9,7 @@ pub use succession::Succession;
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
 use manifest::{Binding, LAND, ROOT, Registration, Spec, WORKSHOP};
-const SETTLE: [u8; 16] = 0x474d01100a992c2f43b25e6c05000000u128.to_be_bytes();
+const SETTLE: [u8; 16] = 0x474d01107a6c02128458f99d05000000u128.to_be_bytes();
 // DEV reference recipe. Quantity is in this issuer's namespace, never
 // native timber or ore. Replaying Make cannot change a source's clock.
 const CYCLE: u32 = 10;

@@ -52,28 +52,40 @@ impl Neighborhood<'_> {
         self.0.state.borrow().travel.neighborhood.version
     }
     #[export]
-    pub fn district(
+    pub async fn district(
         &self,
         x: i32,
         y: i32,
         after: u64,
     ) -> (u64, u64, Vec<(u64, Point, u64, u32, String, u32, u8)>) {
-        let s = self.0.state.borrow();
-        let zones = &s.travel.neighborhood.zones;
-        let Ok(i) = zones.binary_search_by_key(&(x, y), |a| a.0) else {
-            return (0, 0, Vec::new());
+        let (version, total, ids, epoch) = {
+            let s = self.0.state.borrow();
+            let n = &s.travel.neighborhood;
+            let Ok(i) = n.zones.binary_search_by_key(&(x, y), |a| a.0) else {
+                return (0, 0, vec![]);
+            };
+            let (_, v, members) = &n.zones[i];
+            let start = members.partition_point(|value| *value <= after);
+            (
+                *v,
+                members.len() as u64,
+                members[start..(start + 32).min(members.len())].to_vec(),
+                n.version,
+            )
         };
-        let (_, v, members) = &zones[i];
-        let people: Vec<Person> = members[members.partition_point(|value| *value <= after)..]
-            .iter()
-            .take(32)
-            .map(|&id| {
-                let (plot, rev, at, _) = s.travel.position(id).expect("position");
-                let r = s.travel.appearance.get(&id).expect("appearance");
-                (id, to_point(plot), rev, at, r.0.clone(), r.1, r.2)
-            })
-            .collect();
-        (*v, members.len() as u64, people)
+        let mut people: Vec<Person> = Vec::new();
+        for id in ids {
+            let l = self
+                .0
+                .location(id)
+                .await
+                .expect("district unavailable")
+                .expect("resident");
+            let r = l.appearance;
+            people.push((id, to_point(l.plot), l.revision, l.updated, r.0, r.1, r.2));
+        }
+        assert_eq!(epoch, self.0.state.borrow().travel.neighborhood.version);
+        (version, total, people)
     }
 
     // A move away and back changes the monotonic revision. Matching both
@@ -92,14 +104,16 @@ impl Neighborhood<'_> {
         if !b.active() || !b.manifest.matches(manifest::MESSAGE, msg::source()) {
             return None;
         }
-        let here = || {
-            let s = self.0.state.borrow();
-            s.lifecycle.permits(mobility::MOVE, exec::block_height())
-                && s.travel
-                    .position(token)
-                    .is_some_and(|(p, v, ..)| p == plot && v == revision)
+        let here = |l: mobility::Location| {
+            self.0
+                .state
+                .borrow()
+                .lifecycle
+                .permits(mobility::MOVE, exec::block_height())
+                && l.plot == plot
+                && l.revision == revision
         };
-        if !here() {
+        if !here(self.0.location(token).await??) {
             return None;
         }
         let proof: Option<(u32, u64)> = calls::ask(
@@ -109,7 +123,7 @@ impl Neighborhood<'_> {
             (who, token, epoch),
         )
         .await?;
-        here().then_some(proof?)
+        here(self.0.location(token).await??).then_some(proof?)
     }
 }
 const WITNESS: [u8; 16] = 0x474d0110b90bf91ba434a1d302000000u128.to_be_bytes();

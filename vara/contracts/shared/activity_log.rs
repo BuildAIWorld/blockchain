@@ -5,11 +5,28 @@ use blake2::{Blake2s256, Digest};
 
 const RECORD: [u8; 16] = 0x474d0110885408dd81d3178401000000u128.to_be_bytes();
 const GAS: u64 = 15_000_000_000;
-type Row = (u8, MessageId, Key, u64, u32, Vec<u8>, Option<MessageId>);
+pub(crate) type Row = (u8, MessageId, Key, u64, u32, Vec<u8>, Option<MessageId>);
+
+pub(crate) trait Rows {
+    fn push(&mut self, row: Row);
+    fn get(&self, id: u64) -> Option<&Row>;
+    fn len(&self) -> u64;
+}
+impl Rows for log::Log<Row> {
+    fn push(&mut self, row: Row) {
+        log::Log::push(self, row);
+    }
+    fn get(&self, id: u64) -> Option<&Row> {
+        log::Log::get(self, id)
+    }
+    fn len(&self) -> u64 {
+        log::Log::len(self)
+    }
+}
 
 #[derive(Default)]
-pub(crate) struct Journal(log::Log<Row>);
-impl Journal {
+pub(crate) struct Journal<T = log::Log<Row>>(pub(crate) T);
+impl<T: Rows> Journal<T> {
     pub(crate) fn emit(
         &mut self,
         world: ActorId,
@@ -59,7 +76,7 @@ impl ActivityLog<'_> {
 
 #[test]
 fn log_includes_failed_enqueues_without_rewriting_success() {
-    let mut j = Journal::default();
+    let mut j: Journal = Journal::default();
     for i in 1..=33 {
         j.0.push((
             1,

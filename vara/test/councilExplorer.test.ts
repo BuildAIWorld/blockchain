@@ -118,11 +118,31 @@ test('ABI 38 SDK stays pinned across partition and coordinate changes', () => {
     ['Delivery.Allocation', ['', '(u64,u64)']],
     ['WorldMobility.QuoteRoute', ['start: u64, route: (u16, Vec<u8>)', '']],
   ])
+  const domains = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v42-positions.json', import.meta.url), 'utf8'))
+  assert.deepEqual(new Set(domains.flatMap((p: typeof deployedCode[number]) => Object.keys(p.headers))),new Set(current.keys()))
+  assert.deepEqual(current.get('Distribution.Facts'), ['ids: Vec<u64>', ''])
+  assert.deepEqual(current.get('Estate.Overlay'), ['plots: Vec<Point>', ''])
+  assert.deepEqual(current.get('Positions.Flush'), ['token: u64', ''])
+  assert.deepEqual(current.get('Positions.Pending'), ['', '(u32,Vec<u64>)'])
+  assert.deepEqual(current.get('Positions.Route'), ['token: u64', 'Option<H256>'])
+  assert.deepEqual(current.get('Ledger.Flush'), ['scope: (u8, u64)', ''])
+  assert.deepEqual(current.get('Ledger.Route'), ['scope: (u8, u64)', 'Option<H256>'])
+  assert.deepEqual(current.get('Ledger.Backlog'), ['', '(u32,u32,u32,Vec<(u8,u64)>)'])
   const old = new Map(current)
+  for (const name of ['GeographyView.Page','WorldTiles.Cells'] as const){
+    assert(!current.has(name))
+    old.set(name,[...signatures[name]])
+    keys.delete(name)
+  }
   for (const method of keys) {
     assert.ok(current.has(method), method)
     const previous = added.get(method) ?? signatures[method as keyof typeof signatures]
-    assert.deepEqual(current.get(method), coordinates(method, previous), method)
+    const expected=coordinates(method,previous)
+    if (['Estate.Page', 'Estate.Title', 'Delivery.Receipt', 'Estate.Inventory', 'Trade.LatestOrder', 'Trade.TradeOrder', 'WorldMobility.Journey'].includes(method)) expected[1] = ''
+    if (method === 'Delivery.Accept') expected[0] = 'issued: (u64, [u64; 2])'
+    if(method==='WorldAtlas.Origin')expected[1]='(u16,u16)'
+    if(method==='Directory.Descriptor')expected[1]=expected[1]!.replace(')),H256,[H256;11]', '),(u8,[(i32,i32);9])),H256,[H256;11]')
+    assert.deepEqual(current.get(method),expected,method)
     if (method in signatures) old.set(method, [...signatures[method as keyof typeof signatures]])
   }
   for (const method of added.keys()) assert.ok(keys.has(method))
@@ -133,9 +153,10 @@ test('ABI 38 SDK stays pinned across partition and coordinate changes', () => {
     assert.ok(old.has(method), method)
     assert.deepEqual(signatures[method as keyof typeof signatures], old.get(method), method)
   }
-  assert.deepEqual(current.get('WorldAtlas.Origin'), ['', '(u16,u16,u32,H256,u32)'])
+  assert.deepEqual(current.get('WorldAtlas.Origin'), ['', '(u16,u16)'])
   assert.deepEqual(current.get('GeographyView.Territory'), ['', '(u32,u64,u64,u64,Vec<(i32,i32)>)'])
-  assert.deepEqual(current.get('WorldTiles.Cells'), [
+  assert.deepEqual(current.get('WorldAtlas.Begin'),['',''])
+  assert.deepEqual(signatures['WorldTiles.Cells'], [
     'cx: i32, cz: i32, offsets: Vec<u16>',
     'Option<Vec<((u64,u64,i8,u32,u32,[u32;2],u8),([i32;4],i32,u16,u8,bool,i8,i16,i16),(u8,u8,i16),([i8;4],u8,Option<i16>,Option<(u8,i16)>))>>',
   ])

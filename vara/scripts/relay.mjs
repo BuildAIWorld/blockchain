@@ -5,9 +5,8 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { u8aToHex } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { onDev, submit } from './chain.mjs'
-import { reader, journalPath, soloPath } from './contract-release.mjs'
-import { payload, beacon as original, verifier37 } from './beacon.mjs'
-import current from './foundation-contracts-v38.json' with { type: 'json' }
+import { payload, beacon as original, verifier40 } from './beacon.mjs'
+import current from './foundation-contracts-v42-positions.json' with { type: 'json' }
 import historical from './foundation-contracts-v32.json' with { type: 'json' }
 import previous from './game-dev-v31-solo.json' with { type: 'json' }
 
@@ -33,12 +32,14 @@ export async function signature(pulse) {
 }
 
 async function run(ctx, solo) {
+  // Genesis imports signature() while the release entry point is still awaiting deployment.
+  const { reader, journalPath, soloPath } = await import('./contract-release.mjs')
   const reviewed = solo ? current : historical
-  const beacon = solo ? verifier37 : original
+  const beacon = solo ? verifier40 : original
   const { api, ws, keyring } = ctx
   const operator = keyring.addFromUri('//WorldDev//Quicknet//' + (solo ? 'Solo' : 'Check'))
   const { peers, pin, verified } = JSON.parse(readFileSync(solo ? soloPath : journalPath, 'utf8'))
-  assert(verified && pin.abi === (solo ? 38 : 32) && !!pin.control === solo)
+  assert(verified && pin.abi === (solo ? 42 : 32) && !!pin.control === solo)
   assert.equal(pin.network, api.genesisHash.toHex())
   assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), previous.block)
   assert.equal(pin.block, previous.block)
@@ -78,7 +79,7 @@ async function run(ctx, solo) {
     if (hash === head) continue
     head = hash
     const query = (key, type, params = '') => read(4, 'Rounds.' + key, type, params, hash)
-    const [h, round, end] = await query('Status', status, encode('u64', 0))
+    const [h, round, end] = await query('Status', solo ? status.replaceAll('Vec<u64>', 'Vec<(i32,i32)>') : status, encode('u64', 0))
     if (!end || h < end + 2) continue
     const [, window] = await query('RoundTerms', '(u32,u32,Option<u32>)')
     if (h >= end + window) {

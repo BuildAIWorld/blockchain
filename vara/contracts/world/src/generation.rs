@@ -1,4 +1,4 @@
-// Surface 5. Water level and bed are distinct from mean ground height.
+// Surface 7. Water level and bed are distinct from mean ground height.
 // Flow = kind (dry, sea, lip, spring, blocked, enclosed, river), centre, outlet.
 use crate::*;
 use terrain::Surface;
@@ -58,7 +58,7 @@ impl Geography {
         (x, z): (i32, i32),
         corners: [i32; 4],
         r: &[u8; 32],
-        origin: bool,
+        genesis: bool,
     ) -> (Surface, (u8, u8, i16), Flow) {
         let (mut count, mut mineral, mut humid) = (0, 0, 0);
         let (mut ports, mut open) = (0, 0);
@@ -87,7 +87,7 @@ impl Geography {
         let relief = corners.iter().max().unwrap() - corners.iter().min().unwrap();
         let mut near = 0u16;
         let mut due = false;
-        if !origin {
+        if !genesis {
             for (i, &site) in self.centers.iter().enumerate() {
                 if self.springs[i] == 64 {
                     continue;
@@ -99,11 +99,7 @@ impl Geography {
                 }
             }
         }
-        let (water, flow) = if origin {
-            (0, (0, None, None))
-        } else {
-            channel(corners, height, incoming, open, r, due)
-        };
+        let (water, flow) = channel(corners, height, incoming, open, r, due);
         if let Some((side, _)) = flow.2 {
             ports |= 1 << side;
         }
@@ -114,24 +110,18 @@ impl Geography {
         }
         let shore = corners.iter().any(|&h| (h > 0) == (water != 0));
         let byte = |i: usize| i32::from(r[i]);
-        // Genesis rounds the combined value. Expansion truncates inheritance first.
-        let moisture = if origin {
-            (humid * 3 / n + (byte(16) - 128) * 8) / 4
-        } else {
-            3 * humid / (4 * n) + 2 * (byte(16) - 128) + if water != 0 { 350 } else { 0 }
-        };
-        let moisture = moisture.clamp(-1024, 1023);
-        let ridge = if origin {
-            // All genesis corners are 24..=30 dm. No genesis neighbor can exceed
-            // the 28 dm relief threshold, so the neighbor bonus is always zero.
-            byte(4) < 18
-        } else {
-            relief > 28
-        };
+        let moisture =
+            (3 * humid / (4 * n) + 2 * (byte(16) - 128) + if water != 0 { 350 } else { 0 })
+                .clamp(-1024, 1023);
+        let ridge = relief > 28;
         let vein = (mineral * 3 / (4 * n) + (byte(17) - 128) * 3 + if ridge { 180 } else { 0 })
             .clamp(-1024, 1023);
         let lat = ((81920 - z).div_euclid(2048)).clamp(-10, 80);
-        let cold = (lat - 35) * 12 + height.max(0) / 6;
+        let cold = (if genesis && count == 0 {
+            0
+        } else {
+            (lat - 35) * 12
+        }) + height.max(0) / 6;
         let family = if water != 0 || cold > 620 {
             0
         } else if byte(18) < (cold + 260) / 3 {
@@ -171,16 +161,16 @@ mod tests {
     fn opposing_fronts_hole_and_shared_corners() {
         for seed in 0..64 {
             let mut w = Geography::default();
-            for z in 0..3 {
-                w.origin_corners(id(-2, z), &[1; 32]);
-                w.origin_corners(id(2, z), &[1; 32]);
+            for z in [0, 2] {
+                w.start_field(id(-2, z), &[1; 32]);
+                w.start_field(id(2, z), &[1; 32]);
             }
             for x in [-1, 1, 0] {
                 for z in [0, 2, 1] {
                     grow(&mut w, x, z, seed);
                 }
             }
-            for (&i, p) in &w.plots {
+            for (&i, p) in w.plots.iter() {
                 for (d, j) in neighbors(i).enumerate() {
                     let Some(q) = w.plots.get(&j) else { continue };
                     assert_eq!((p.habitat.0 >> d) & 1, (q.habitat.0 >> (d ^ 1)) & 1);
@@ -200,7 +190,7 @@ mod tests {
         for seed in 0..=255 {
             for (i, z) in [-400000, 81920].into_iter().enumerate() {
                 let mut w = Geography::default();
-                w.origin_corners(id(-1, z), &[1; 32]);
+                w.start_field(id(-1, z), &[seed; 32]);
                 grow(&mut w, 0, z, seed);
                 let p = &w.plots[&id(0, z)];
                 if i == 0 {
@@ -264,7 +254,7 @@ fn rivers_descend_or_pool_without_breaking_a_shared_port() {
 fn full_batch_preserves_anchors_and_inherits_direction_and_water_level() {
     let mut w = Geography::create([7; 32]);
     let (x, z) = coords(w.centers[0]).unwrap();
-    let anchors = w.vertices.clone();
+    let anchors: Vec<_> = w.vertices.iter().map(|(&k, &v)| (k, v)).collect();
     let mut links = 0;
     for round in 1u32..=8 {
         let cells: Vec<_> = (0..64)
@@ -287,7 +277,7 @@ fn full_batch_preserves_anchors_and_inherits_direction_and_water_level() {
     for (k, value) in anchors {
         assert_eq!(w.vertices[&k], value);
     }
-    for (&cell, p) in &w.plots {
+    for (&cell, p) in w.plots.iter() {
         for (d, j) in neighbors(cell).enumerate() {
             let Some(q) = w.plots.get(&j) else {
                 continue;

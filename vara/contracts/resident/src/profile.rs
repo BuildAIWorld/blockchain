@@ -16,7 +16,7 @@ pub struct Residents {
     pub tokens: BTreeMap<ActorId, TokenId>,
     pub handovers: transfers::Handovers,
     pub digests: Store<u64, [u8; 32]>,
-    pub origins: [u64; 12],
+    pub origins: Vec<u64>,
     pub serials: Store<u64, ActorId>,
 }
 impl Residents {

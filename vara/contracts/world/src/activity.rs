@@ -119,9 +119,9 @@ impl WorldActivity<'_> {
         let now = exec::block_height();
         let mut s = self.0.state.borrow_mut();
         let t = s.round;
-        now < s.deadline
-            && s.samples
-                .get_mut(&t)
+        t != 0
+            && now < s.deadline
+            && s.sample_mut(t)
                 .is_some_and(|r| r.extra.insert(source, now, notice))
     }
     #[export]
@@ -132,8 +132,7 @@ impl WorldActivity<'_> {
         self.0
             .state
             .borrow()
-            .samples
-            .get(&round)
+            .sample_at(round)
             .map(|r| r.extra.summary())
     }
     #[export]
@@ -155,8 +154,7 @@ impl WorldActivity<'_> {
         self.0
             .state
             .borrow()
-            .samples
-            .get(&round)
+            .sample_at(round)
             .map(|r| r.extra.page(start))
             .unwrap_or_default()
     }

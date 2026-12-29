@@ -11,25 +11,25 @@ const ISSUED: u8 = 2;
 const RELEASED: u8 = 3;
 type Terms = (ActorId, (u32, u32, u32), Stock, u64); // actor, catalog edition, input, lifetime cap
 type Grant = (Terms, u64, u64, u32, u32); // reserved, issued, accepted, revoked
-type Order = (u64, u64, u64, u32, u32, u8, u32); // issuer, resident, epoch, start, expiry, outcome, end
+pub(crate) type Order = (u64, u64, u64, u32, u32, u8, u32); // issuer, resident, epoch, start, expiry, outcome, end
 #[derive(Default, Encode)]
 #[codec(crate=scale_codec)]
 pub struct Book {
-    last: BTreeMap<u64, u64>,
-    keys: Log<Key>,
+    pub(crate) last: BTreeMap<u64, u64>,
+    serial: u64,
     grants: Log<Option<Grant>>,
-    orders: Log<Order>,
+    pub(crate) orders: Store<u64, (Key, Order)>,
 }
 impl State {
-    fn last_order(&self, id: u64) -> u64 {
+    pub(crate) fn last_order(&self, id: u64) -> u64 {
         self.assets.trade.last.get(&id).copied().unwrap_or_default()
     }
     pub(crate) fn open_order(&self, id: u64) -> bool {
         self.assets
             .trade
             .orders
-            .get(self.last_order(id))
-            .is_some_and(|o| o.5 == HELD)
+            .get(&self.last_order(id))
+            .is_some_and(|(_, o)| o.5 == HELD)
     }
     fn install(&mut self, id: u64, terms: Terms, revoked: bool, now: u32) -> bool {
         let book = &mut self.assets.trade;
@@ -51,7 +51,7 @@ impl State {
         {
             return false;
         }
-        // At most 32 slots, or exactly one sequential rehearsal append.
+        // Issuer IDs select one of the 32 reserved slots.
         while book.grants.len() < id {
             book.grants.push(None);
         }
@@ -87,22 +87,19 @@ impl State {
         if *revoked != 0 || *held >= *cap - *issued {
             return 0;
         }
-        if !inventory::debit(
-            &mut self.inventory,
-            token,
-            &mut a.hand,
-            &mut a.escrow,
-            *cost,
-        ) {
+        if !inventory::debit(&mut a.inventory, token, &mut a.hand, &mut a.escrow, *cost) {
             return 0;
         }
         *held += 1;
-        let serial = a
-            .trade
-            .orders
-            .push((id, token, expected.0, now, until, HELD, 0));
+        let serial = a.trade.serial.checked_add(1).unwrap();
+        a.trade.serial = serial;
+        assert!(
+            a.trade
+                .orders
+                .insert(serial, (key, (id, token, expected.0, now, until, HELD, 0)))
+                .is_none()
+        );
         a.trade.last.insert(token, serial);
-        assert_eq!(a.trade.keys.push(key), serial);
         serial
     }
     fn finish(
@@ -113,7 +110,8 @@ impl State {
         now: u32,
     ) -> u64 {
         let a = &mut self.assets;
-        let Some((issuer, token, epoch, _, until, state, end)) = a.trade.orders.get_mut(serial)
+        let Some((key, (issuer, token, epoch, _, until, state, end))) =
+            a.trade.orders.get_mut(&serial)
         else {
             return 0;
         };
@@ -138,13 +136,12 @@ impl State {
             *issued += 1;
             *state = ISSUED;
         } else {
-            if *state != HELD || (!closed && a.trade.keys.get(serial).map(|k| k.0) != Some(caller))
-            {
+            if *state != HELD || (!closed && key.0 != caller) {
                 return 0;
             }
             inventory::refund(
                 &mut a.escrow,
-                self.inventory.get_mut(token).unwrap(),
+                a.inventory.get_mut(token).unwrap(),
                 &mut a.hand,
                 *cost,
             );
@@ -212,19 +209,33 @@ impl Trade<'_> {
             .flatten()
     }
     #[export]
-    pub fn latest_order(&self, token: u64) -> u64 {
-        self.0.state.borrow().last_order(token)
+    pub async fn latest_order(&mut self, token: u64) -> u64 {
+        require_zero_value();
+        self.0
+            .view(&[], token)
+            .await
+            .expect("inventory unavailable")
+            .last
+            .get(&token)
+            .copied()
+            .unwrap_or_default()
     }
     #[export]
-    pub fn trade_order(&self, serial: u64) -> Option<(u64, u64, u64, u32, u32, u8, u32)> {
-        self.0
-            .state
-            .borrow()
-            .assets
-            .trade
-            .orders
-            .get(serial)
-            .copied()
+    pub async fn trade_order(&mut self, serial: u64) -> Option<(u64, u64, u64, u32, u32, u8, u32)> {
+        require_zero_value();
+        if let Some(&(_, o)) = self.0.state.borrow().assets.trade.orders.get(&serial) {
+            return Some(o);
+        }
+        let bytes = self
+            .0
+            .stored(&archive::trade(serial))
+            .await
+            .expect("trade unavailable")?;
+        Some(
+            <(Key, Order)>::decode(&mut bytes.as_slice())
+                .expect("trade")
+                .1,
+        )
     }
     #[export]
     pub async fn reserve(
@@ -243,19 +254,30 @@ impl Trade<'_> {
         }
         let key = (msg::source(), nonce);
         let terms = (25, token, expected.0, expected.1, until, 0);
+        if !self.0.fresh(key).await || !self.0.state.borrow().shards.available(1) {
+            return 0;
+        }
         let Some(req) = action::Request::begin(self.0, key, terms, (id, last)) else {
             return 0;
         };
+        self.0.state.borrow_mut().shards.hold(key, 1, 0);
         let granted = req.check().await;
+        let view = if granted {
+            self.0.view(&[], token).await
+        } else {
+            None
+        };
         let mut s = self.0.state.borrow_mut();
         if !req.take(&mut s) {
             return 0;
         }
-        let serial = if granted {
+        let serial = if let Some(view) = view {
+            view.install(&mut s);
             s.reserve(key, id, token, expected, last, until, exec::block_height())
         } else {
             0
         };
+        s.stage(&[], if serial > 0 { token } else { 0 });
         s.receipts.insert(
             key,
             (25, (serial != 0) as u8, 0, vec![serial], 0, 0, expected.1),
@@ -272,7 +294,7 @@ impl Trade<'_> {
         if !b.active() || !b.manifest.matches(manifest::WORKSHOP, msg::source()) {
             return 0;
         }
-        let Some((_, token, ..)) = self.trade_order(serial) else {
+        let Some((_, token, ..)) = self.trade_order(serial).await else {
             return 0;
         };
         let subject = (b.manifest.identity(), 1u32, 0u64, token);
@@ -281,12 +303,34 @@ impl Trade<'_> {
         if !matches!(control,Some(Some((who,v,_,mask))) if who==wallet && v==version && mask&8==0) {
             return 0;
         }
+        // A repeated settle may cross eviction while checking control.
+        if let Some((issuer, owner, _, _, _, ISSUED, _)) = self.trade_order(serial).await {
+            return self
+                .issuer(issuer)
+                .filter(|g| g.0.0 == msg::source())
+                .map_or(0, |_| owner);
+        }
         self.close(serial, Some((wallet, version)))
     }
     #[export]
-    pub fn release(&mut self, serial: u64) -> bool {
+    pub async fn release(&mut self, serial: u64) -> bool {
         require_zero_value();
-        self.close(serial, None) != 0
+        let Some((_, owner, _, _, _, HELD, _)) = self.trade_order(serial).await else {
+            return false;
+        };
+        let Some(view) = self.0.view(&[], owner).await else {
+            return false;
+        };
+        {
+            let mut s = self.0.state.borrow_mut();
+            if !s.shards.available(1) {
+                return false;
+            }
+            view.install(&mut s);
+        }
+        let token = self.close(serial, None);
+        self.0.state.borrow_mut().stage(&[], token);
+        token != 0
     }
 }
 impl Trade<'_> {
@@ -294,7 +338,7 @@ impl Trade<'_> {
         let mut s = self.0.state.borrow_mut();
         let token = s.finish(msg::source(), serial, claim, exec::block_height());
         if token != 0 {
-            let key = *s.assets.trade.keys.get(serial).unwrap();
+            let key = s.assets.trade.orders[&serial].0;
             let r = s.receipts.get_mut(&key).unwrap();
             if r.1 == 1 {
                 r.1 = if claim.is_some() { 2 } else { 3 };
@@ -305,13 +349,44 @@ impl Trade<'_> {
     }
 }
 #[test]
+fn archived_trade_preserves_sequence_and_cannot_pay_twice() {
+    let mut s = State::default();
+    let actor = ActorId::new([9; 32]);
+    let payer = ActorId::new([2; 32]);
+    assert!(s.install(1, (actor, (10, 1, 1), [2, 0], 2), false, 1));
+    s.assets.credit_harvest(1, 0, 4);
+    for (id, status) in [(1u64, ISSUED), (2, RELEASED)] {
+        let key = (payer, u128::from(id));
+        if id == 2 {
+            assert_eq!(s.reserve(key, 1, 1, (1, 1), 0, 12, 4), 0);
+        }
+        assert_eq!(s.reserve(key, 1, 1, (1, 1), id - 1, 12, id as u32 * 2), id);
+        s.receipts.insert(key, (25, HELD, 0, vec![id], 0, 0, 1));
+        s.check_trade_eviction(key, id);
+        let claim = (status == ISSUED).then_some((payer, 1));
+        assert_eq!(
+            s.finish(actor, id, claim, if claim.is_some() { 3 } else { 12 }),
+            1
+        );
+        s.receipts.get_mut(&key).unwrap().1 = status;
+        s.check_trade_eviction(key, id);
+        assert_eq!(s.last_order(1), id);
+        assert!(!s.open_order(1));
+        assert_eq!(s.finish(actor, id, claim, if id == 1 { 3 } else { 13 }), 0);
+        assert_eq!(s.assets.inventory[&1], [2, 0]);
+        assert_eq!(s.assets.escrow, [0, 0]);
+        assert_eq!(s.assets.spent, [2, 0]);
+    }
+}
+
+#[test]
 fn no_duplicate_issue_after_lost_reply_or_revocation() {
     let mut s = State::default();
     let actor = ActorId::new([9; 32]);
     let payer = ActorId::new([2; 32]);
     let terms = (actor, (10, 1, 1), [2, 0], 2);
     assert!(s.install(1, terms, false, 1));
-    s.credit_harvest(1, 0, 4);
+    s.assets.credit_harvest(1, 0, 4);
     assert_eq!(s.reserve((payer, 1), 1, 1, (1, 1), 0, 12, 2), 1);
     assert_eq!(s.reserve((payer, 2), 1, 1, (1, 1), 1, 12, 3), 0);
     assert_eq!(s.finish(payer, 1, Some((payer, 1)), 4), 0);
@@ -325,6 +400,6 @@ fn no_duplicate_issue_after_lost_reply_or_revocation() {
     assert_eq!(s.finish(actor, 2, Some((payer, 1)), 8), 0);
     assert_eq!(s.finish(actor, 2, None, 8), 1);
     assert_eq!(s.finish(actor, 2, None, 8), 0);
-    assert_eq!(s.inventory[&1], [2, 0]);
+    assert_eq!(s.assets.inventory[&1], [2, 0]);
     assert_eq!(s.assets.escrow, [0, 0]);
 }

@@ -56,7 +56,126 @@ if (import.meta.main) {
     const { default: coordinates } = await import('./foundation-contracts-v40.json', {
       with: { type: 'json' },
     })
-    checkMetadata(builds, coordinates)
+    const { default: genesis } = await import('./foundation-contracts-v41.json', {
+      with: { type: 'json' },
+    })
+    const { default: domains } = await import('./foundation-contracts-v42.json', {
+      with: { type: 'json' },
+    })
+    const { default: sharded } = await import('./foundation-contracts-v42-shards.json', {
+      with: { type: 'json' },
+    })
+    const { default: history } = await import('./foundation-contracts-v42-history.json', {
+      with: { type: 'json' },
+    })
+    const { default: ledger } = await import('./foundation-contracts-v42-ledger.json', {
+      with: { type: 'json' },
+    })
+    const { default: positions } = await import('./foundation-contracts-v42-positions.json', {
+      with: { type: 'json' },
+    })
+    checkMetadata(builds, positions)
+    for (const [role, old] of ledger.entries()) {
+      const next = positions[role]
+      if (![3,4,5].includes(role)) {
+        assert.deepEqual(next, old)
+        continue
+      }
+      assert.notEqual(next.codeId, old.codeId)
+      assert.equal(next.pkg, old.pkg)
+      assert.deepEqual(next.services, role === 4 ? [...old.services, 'Positions'] : old.services)
+      const methods = new Set(Object.keys(old.headers))
+      if (role === 4)
+        for (const method of ['Flush','Pending','Route']) methods.add('Positions.' + method)
+      assert.deepEqual(new Set(Object.keys(next.headers)), methods)
+      for (const key of Object.keys(old.headers)) assert.equal(next.headers[key],old.headers[key])
+    }
+    for (const [role, old] of history.entries()) {
+      const next = ledger[role]
+      if (![0,3,4,5,9].includes(role)) {
+        assert.deepEqual(next, old)
+        continue
+      }
+      assert.notEqual(next.codeId, old.codeId)
+      assert.equal(next.pkg, old.pkg)
+      assert.deepEqual(next.services, role === 4 ? [...old.services, 'WorldRecords'] : old.services)
+      const methods = new Set(Object.keys(old.headers))
+      if (role === 4)
+        for (const method of ['Compact','Lookup','Pending','Route']) methods.add('WorldRecords.' + method)
+      assert.deepEqual(new Set(Object.keys(next.headers)), methods)
+      for (const key of Object.keys(old.headers))
+        assert.equal(next.headers[key] !== old.headers[key], /^(WorldMobility|Trade)\./.test(key), key)
+    }
+    for (const [role, old] of sharded.entries()) {
+      const next = history[role]
+      // Resident still uses the same Log implementation through the new
+      // generic activity journal. Its service order, size and headers are pinned.
+      if (role === 3) {
+        assert.notEqual(next.codeId, old.codeId)
+        assert.deepEqual(next, { ...old, codeId: next.codeId })
+        continue
+      }
+      if (role !== 4 && role !== 5) {
+        assert.deepEqual(next, old)
+        continue
+      }
+      assert.notEqual(next.codeId, old.codeId)
+      assert.deepEqual(next.services, role === 5 ? [...old.services, 'Records'] : old.services)
+      const methods = new Set(Object.keys(old.headers))
+      if (role === 5)
+        for (const method of ['Compact','Lookup','Pending','Route']) methods.add('Records.' + method)
+      assert.deepEqual(new Set(Object.keys(next.headers)), methods)
+      for (const key of Object.keys(old.headers)) assert.equal(next.headers[key], old.headers[key])
+    }
+    for (const [role, old] of domains.entries()) {
+      const next = sharded[role]
+      if (role !== 4 && role !== 5) {
+        assert.deepEqual(next, old)
+        continue
+      }
+      assert.notEqual(next.codeId, old.codeId)
+      assert.deepEqual(next.services, role === 5 ? [...old.services, 'Ledger'] : old.services)
+      const methods = new Set(Object.keys(old.headers))
+      if (role === 5) for (const method of ['Backlog','Flush','Route']) methods.add('Ledger.' + method)
+      assert.deepEqual(new Set(Object.keys(next.headers)), methods)
+      for (const key of methods)
+        assert.equal(next.headers[key] !== old.headers[key], /^(Estate|Ledger)\./.test(key), key)
+    }
+    for (const [role, old] of genesis.entries()) {
+      const next = domains[role]
+      if (role !== 4 && role !== 5) {
+        assert.deepEqual(next, old)
+        continue
+      }
+      assert.equal(next.pkg, old.pkg)
+      assert.notEqual(next.codeId, old.codeId)
+      assert.deepEqual(next.services, old.services)
+      const methods = new Set(Object.keys(old.headers))
+      methods.add(role === 4 ? 'Distribution.Facts' : 'Estate.Overlay')
+      assert.deepEqual(new Set(Object.keys(next.headers)), methods)
+      for (const key of methods) {
+        const changed = /^(Distribution|Estate|Delivery)\./.test(key)
+        assert.equal(next.headers[key] !== old.headers[key], changed, key)
+      }
+    }
+    for (const [role, old] of coordinates.entries()) {
+      const next = genesis[role]
+      assert.equal(next.pkg, old.pkg)
+      assert.notEqual(old.codeId, next.codeId)
+      assert.deepEqual(next.services, old.services)
+      const methods = new Set(Object.keys(old.headers))
+      if (role === 4) {
+        methods.delete('GeographyView.Page')
+        methods.add('WorldAtlas.Begin')
+      }
+      assert.deepEqual(new Set(Object.keys(next.headers)), methods)
+      for (const key of methods) {
+        const changed =
+          (role === 0 && key.startsWith('Directory.')) ||
+          (role === 4 && /^(WorldAtlas|GeographyView)\./.test(key))
+        assert.equal(next.headers[key] !== old.headers[key], changed, key)
+      }
+    }
     // Service order and entry numbers survive. Only coordinate-bearing services
     // have a new interface id. Governance and Workshop embed changed peer headers.
     const changes = [

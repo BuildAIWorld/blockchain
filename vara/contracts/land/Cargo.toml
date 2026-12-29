@@ -8,6 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+gstd = "=2.2.1"
 sails-rs = "=2.0.2"
 blake2 = { version = "=0.10.6", default-features = false }
 

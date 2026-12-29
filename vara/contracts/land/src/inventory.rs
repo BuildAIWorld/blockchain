@@ -41,14 +41,15 @@ pub fn refund(source: &mut Stock, account: &mut Stock, hand: &mut Stock, amount:
     }
 }
 
-impl State {
+impl assets::Assets {
     pub(crate) fn credit_harvest(&mut self, who: TokenId, kind: usize, amount: u64) {
         self.inventory.entry(who).or_default()[kind] += amount;
-        self.assets.hand[kind] += amount;
+        self.hand[kind] += amount;
         self.extracted[kind] += amount;
         self.harvests += 1;
     }
-
+}
+impl State {
     pub fn supply_rows(&self) -> Vec<(u8, u64, u64, u64, u64, u64, u64, u64)> {
         let a = &self.assets;
         [WOOD, ORE]
@@ -56,8 +57,8 @@ impl State {
             .enumerate()
             .map(|(i, total)| {
                 // Includes in-flight deliveries. Subtract World.unallocated at the same block.
-                let pool = total - self.delivered[i];
-                let ground = total - pool - self.extracted[i];
+                let pool = total - self.issued.1[i];
+                let ground = total - pool - a.extracted[i];
                 (
                     i as u8,
                     total,

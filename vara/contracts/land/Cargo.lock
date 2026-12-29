@@ -530,6 +530,7 @@ version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "040d252675d88de536c9421468de515776d168b06207de469a5ae589afb24f98"
 dependencies = [
+ "arrayvec",
  "const_format",
  "futures",
  "galloc",
@@ -1395,6 +1396,7 @@ name = "world-land"
 version = "0.1.0"
 dependencies = [
  "blake2",
+ "gstd",
  "sails-rs",
 ]
 

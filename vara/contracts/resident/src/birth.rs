@@ -50,7 +50,7 @@ impl State {
         }
         let decision = match (region, model) {
             (Some(region), Some((revision, digest)))
-                if region < 12
+                if usize::from(region) < self.people.origins.len()
                     && self.eligible(key, now)
                     && app
                         .edition
@@ -274,6 +274,7 @@ mod tests {
     const KEY: Key = (ActorId::new([23; 32]), 4);
     fn prepare(edition: Option<Edition>) -> State {
         let mut s = State::default();
+        s.people.origins = vec![0; 4];
         let value = identity_fee::IDENTITY_FEE;
         s.funds.open(KEY, MessageId::new([2; 32]), 3, value);
         let order = s.funds.orders.get_mut(&KEY).unwrap();

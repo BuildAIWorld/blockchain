@@ -8,8 +8,24 @@ use obligation::{Terms, Ticket};
 pub struct Locks {
     open: BTreeMap<(u64, u8, MessageId), Hash>,
     cancelled: Store<MessageId, u32>,
+    expiry: BTreeMap<(u32, MessageId), ()>,
 }
 impl Locks {
+    // Releasing a second time can precede a delayed authorization. Once the
+    // signed deadline has passed that authorization fails on time alone.
+    fn sweep(&mut self, now: u32) {
+        for _ in 0..4 {
+            let Some((&(end, id), _)) = self.expiry.first_key_value() else {
+                break;
+            };
+            if end > now {
+                break;
+            }
+            self.expiry.pop_first();
+            self.cancelled.remove(&id);
+        }
+    }
+
     fn class(role: usize, action: u8) -> Option<u8> {
         match (role, action) {
             (WORLD, 1 | 23 | 24) => Some(identity::EXPLORATION),
@@ -43,6 +59,7 @@ impl Locks {
         digest: Hash,
         now: u32,
     ) -> bool {
+        self.sweep(now);
         let Some(kind) = Self::class(role, terms.0) else {
             return false;
         };
@@ -65,12 +82,22 @@ impl Locks {
         until: u32,
         now: u32,
     ) -> bool {
+        self.sweep(now);
         let Some(kind) = Self::class(role, action) else {
             return false;
         };
         if self.open.remove(&(id, kind, source)).is_none() && now < until {
             // An abandoned dispatch can arrive after its cancellation.
-            self.cancelled.insert(source, until);
+            let end = self
+                .cancelled
+                .get(&source)
+                .copied()
+                .unwrap_or_default()
+                .max(until);
+            if let Some(old) = self.cancelled.insert(source, end) {
+                self.expiry.remove(&(old, source));
+            }
+            self.expiry.insert((end, source), ());
         }
         true
     }
@@ -150,4 +177,9 @@ fn mixed_locks_clear_only_for_the_matching_target() {
     assert_eq!(locks.conflicts(2), 0);
     assert!(locks.release(WORLD, src, 24, 2, 10, 3));
     assert!(!locks.claim(WORLD, src, t, [1; 32], 4));
+    assert!(locks.release(WORLD, src, 24, 2, 8, 5));
+    assert_eq!(locks.expiry.len(), 1);
+    assert!(!locks.claim(WORLD, src, t, [1; 32], 9));
+    assert!(!locks.claim(WORLD, src, t, [1; 32], 10));
+    assert!(locks.expiry.is_empty() && locks.cancelled.is_empty());
 }

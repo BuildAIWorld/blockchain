@@ -7,6 +7,10 @@ use sails_rs::{
 #[path = "../../shared/action.rs"]
 pub mod action;
 mod activity;
+mod archive;
+pub use archive::WorldRecords;
+#[path = "../../shared/partition_code.rs"]
+mod partition_code;
 pub use activity::WorldActivity;
 mod atlas;
 mod partitions;
@@ -20,6 +24,9 @@ mod capacity;
 pub mod funds;
 #[path = "../../shared/identity_fee.rs"]
 pub mod identity_fee;
+#[path = "../../shared/land_policy.rs"]
+#[allow(dead_code)]
+mod land_policy;
 #[path = "../../shared/lifecycle.rs"]
 pub mod lifecycle;
 #[path = "../../shared/limits.rs"]
@@ -27,6 +34,13 @@ mod limits;
 #[path = "../../shared/log.rs"]
 mod log;
 mod mobility;
+mod index;
+use index::KeyIndex;
+mod positions;
+#[path = "../../shared/vault.rs"]
+#[allow(dead_code)]
+mod vault;
+pub use positions::Positions;
 mod placement;
 #[path = "../../shared/rules.rs"]
 pub mod rules;
@@ -36,7 +50,7 @@ pub mod store;
 mod visit;
 use action::Recovery;
 use funds::{Key, Receipt, Settlement};
-use sails_rs::meta::{ProgramMeta, SailsMessageHeader, ServiceMeta};
+
 use store::Store;
 mod delivery_stock;
 pub use delivery_stock::Distribution;
@@ -45,13 +59,11 @@ mod frontier;
 mod rounds;
 mod sampling;
 mod stdiff;
-#[cfg(test)]
-mod tiles;
+
 pub use frontier::WorldExploration;
 pub use mobility::WorldMobility;
 pub use rounds::Rounds;
-#[cfg(test)]
-pub use tiles::WorldTiles;
+
 type Owner = World;
 type State = Geography;
 type TripData = mobility::Trip;
@@ -87,23 +99,21 @@ fn is_plain(elevation: i8) -> bool {
 }
 pub struct World {
     binding: Binding,
-    origin: (u32, [u8; 32], u32),
+
     state: cell::RefCell<Geography>,
 }
 #[program]
 impl World {
     pub fn new(spec: Spec) -> Self {
         let binding = Binding::new(spec, WORLD);
-        let (seed, source) = exec::random(exec::program_id().into()).expect("genesis seed");
-        let mut state = Geography::create(seed);
-        state.stage(0);
+        let mut state = Geography::unopened(manifest::centers(&spec.9));
         state.lifecycle.configure(
             binding.manifest.peers[manifest::GOVERNANCE],
             binding.manifest.lifecycle_timing(),
         );
         Self {
             binding,
-            origin: (exec::block_height(), seed, source),
+
             state: cell::RefCell::new(state),
         }
     }
@@ -148,6 +158,12 @@ impl World {
     }
     pub fn world_activity(&self) -> WorldActivity<'_> {
         WorldActivity(self)
+    }
+    pub fn records(&self) -> WorldRecords<'_> {
+        WorldRecords(self)
+    }
+    pub fn positions(&self) -> Positions<'_> {
+        Positions(self)
     }
 }
 #[cfg(test)]

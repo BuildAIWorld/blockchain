@@ -5,7 +5,7 @@ use blake2::{Blake2b, Digest, digest::typenum::U32};
 use manifest::{CATALOG, GOVERNANCE, Header, LAND, WORKSHOP};
 
 const PUBLISH: Header = 0x474d0110eef819ddda13110d03000000u128.to_be_bytes();
-const INSTALL: Header = 0x474d01100a992c2f43b25e6c00000000u128.to_be_bytes();
+const INSTALL: Header = 0x474d01107a6c02128458f99d00000000u128.to_be_bytes();
 const SCHEDULE: Header = 0x474d0110e1b56428676d4d2503000000u128.to_be_bytes();
 const ACTIVATE: Header = 0x474d0110e1b56428676d4d2500000000u128.to_be_bytes();
 const SEAL: Header = 0x474d011034499cff1abef17f0a000000u128.to_be_bytes();

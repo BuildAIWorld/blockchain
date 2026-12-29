@@ -60,6 +60,6 @@ Use one existing loopback DEV on 9944 for all clients. The [public SDK](sdk/PUBL
 
 ## Independent contract verification
 
-Run `npm run check:foundations` to compare the eleven programs to the reviewed [ABI 40 build](scripts/foundation-contracts-v40.json), [partition code](contracts/partition/README.md) and [verifier](contracts/beacon/README.md). The [published SDK deployment](scripts/game-dev-v38-solo.json) uses ABI 38. Older worlds require their original SDK. See [deployment verification](scripts/README.md#contract-release) for current constraints. The contract revision and the browser SDK may differ until the SDK has been released.
+Run `npm run check:foundations` to compare the eleven programs to the reviewed [ABI 42 build](scripts/foundation-contracts-v42-positions.json), [partition code](contracts/partition/README.md) and [verifier](contracts/beacon/README.md). The [published SDK deployment](scripts/game-dev-v38-solo.json) uses ABI 38. Older worlds require their original SDK. See [deployment verification](scripts/README.md#contract-release) for current constraints. The contract revision and the browser SDK may differ until the SDK has been released.
 
 [Activity test world](scripts/README.md#activity-test-world) uses ABI 33 on a separate manifest. Its World accepts successful Resident and Land actions for terrain draws. Only the ABI 32 baseline checkout can build the old deployment byte for byte. The test scripts never select a public SDK environment.

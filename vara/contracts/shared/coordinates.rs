@@ -1,9 +1,9 @@
 // Canonical 40-bit plot key shared by the ledger and world registry.
 pub type CoordinateKey = u64;
 pub type Point = (i32, i32);
-// Kept solely for the frozen legacy/genesis source that includes this file.
-#[allow(dead_code)]
-pub type Id = CoordinateKey;
+// The internal numeric key is canonical for spatial ordering, partition
+// routing and draw preimages. Public plot arguments use signed points.
+
 const STRIDE: u64 = 1 << 20;
 const OFFSET: i32 = 1 << 19;
 

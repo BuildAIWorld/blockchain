@@ -6,6 +6,10 @@ Initiates scoped requests and owns commit decisions and payments. [Shared protoc
 
 [program.rs](program.rs) assembles game services. [Birth](birth.rs) checks the [profile form](validation.rs) and stores a single decision for a pending payer. Recover accepts only the original key. [Profiles](profile.rs) keep immutable model digests and origin counts, [identity](identity.rs) scopes proofs, [census](census.rs) exposes people and offers. [Controller checks](controller.rs), [security](security.rs), [transfers](transfers.rs) and [payments](payments.rs) apply acceptance, veto and expiry to a specific ticket. Each check reads that token’s offer and deposit. Lifecycle checks operate on the program state. [Access](access.rs) restricts obligations to attested targets (`World` and `Land`). Inventory and location must be read from the asset and location programs at the same finalized block.
 
-For ABI 31, birth and handover orders expose their existing flag as a one-byte vector in the shared Settlement.OrderTerms reply. This keeps the Settlement service header identical across Resident, Land and World.
+Birth and handover orders expose their flag as a one-byte vector in the shared Settlement.OrderTerms reply. This keeps the Settlement service header identical across Resident, Land and World.
 
 [Birth](birth.rs) records the birth cell only after successful placement and first completion. The [shared journal](../../shared/activity_log.rs) stores the result and the optional outgoing message ID. The notification reserves 15 billion Gas. Failed enqueue does not reopen the order. ActivityLog.Count and Page expose source evidence, including successes outside registration. Only World confirms inclusion. Run `cargo test --locked --lib` in the program directory.
+
+BirthRules returns one population counter per ordered genesis slot. World confirms the plain and the nearest center before Resident can commit a birth. No terrain exception applies.
+
+[Access](access.rs) keeps cancellation evidence until the signed authorization deadline. Each claim or release can remove four expired entries. An early duplicate cannot shorten the original expiry.

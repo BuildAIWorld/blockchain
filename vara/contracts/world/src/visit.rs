@@ -28,17 +28,25 @@ pub type History = (
 );
 #[derive(Default)]
 pub struct Visits {
-    results: Store<MessageId, Outcome>,
-    pub journeys: Store<(u64, u64), History>,
+    pub results: Store<Key, (Outcome, Option<(u64, u64)>)>,
+    pub journeys: Store<Key, History>,
 }
 
+// Separate tables share the order index implementation in Wasm. Both
+// conversions are injective and never leave the hot ledger.
+pub(crate) fn source_key(id: MessageId) -> Key {
+    (ActorId::new(id.into()), 0)
+}
+pub(crate) fn trip_key((token, seq): (u64, u64)) -> Key {
+    (ActorId::zero(), (u128::from(token) << 64) | u128::from(seq))
+}
 impl Geography {
     pub fn visit(
         &mut self,
         (source, key, token, origin, route, quote, ids, fare, opened): Request,
         now: u32,
     ) -> Outcome {
-        if let Some(&outcome) = self.visits.results.get(&source) {
+        if let Some(&(outcome, _)) = self.visits.results.get(&source_key(source)) {
             return outcome;
         }
         let mut result = (false, 0, 0, now);
@@ -76,14 +84,17 @@ impl Geography {
                 self.travel.arrive(token, key, end, fare, now);
                 self.travel.neighborhood.place(token, Some(start), end);
                 self.visits.journeys.insert(
-                    (token, rev + 1),
+                    trip_key((token, rev + 1)),
                     (key, source, now, origin, end, route, quote, fare, 0),
                 );
                 self.movement_event((source, now, token, rev + 1, end, fare));
                 result = (true, end, rev + 1, now);
             }
         }
-        self.visits.results.insert(source, result);
+        let journey = (result.0 && result.2 != rev).then_some((token, result.2));
+        self.visits
+            .results
+            .insert(source_key(source), (result, journey));
         result
     }
 }
@@ -219,5 +230,5 @@ fn zero_step_purchase_does_not_create_a_journey() {
     );
     assert!(s.visit(req.clone(), 3).0);
     assert!(s.visit(req, 4).0);
-    assert!(s.samples[&1].activity.is_empty());
+    assert!(s.sample_at(1).unwrap().activity.is_empty());
 }

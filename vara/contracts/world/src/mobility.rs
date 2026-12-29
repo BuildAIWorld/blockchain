@@ -1,6 +1,5 @@
 // Only this module changes a resident's location. The ledger never searches
 // for a path. Each step consumes a signed direction and one immutable surface.
-use crate::log::Log;
 use crate::*;
 pub const MOVE: u8 = 23;
 pub const FARE_VERSION: u16 = 1;
@@ -24,30 +23,44 @@ pub struct Trip {
     pub tariff: u16,
     pub mode: u8,
 }
-#[derive(Encode)]
-#[codec(crate = scale_codec)]
-struct Location {
-    plot: CoordinateKey,
-    updated: u32,
-    journeys: Log<Key>,
+#[derive(Encode, Decode, Clone)]
+#[codec(crate=scale_codec)]
+pub(crate) struct Location {
+    pub plot: CoordinateKey,
+    pub updated: u32,
+    pub revision: u64,
+    pub last: Option<Key>,
+    pub appearance: placement::Appearance,
+    pub survey: Option<(u32, Vec<CoordinateKey>, u128)>,
+    pub version: u64,
 }
 #[derive(Default, Encode)]
 #[codec(crate = scale_codec)]
 pub struct Travel {
-    residents: Store<u64, Location>,
-    pub appearance: Store<u64, (String, u32, u8)>,
+    pub(crate) residents: Store<u64, Location>,
+    pub(crate) actors: Store<u64, ActorId>,
+    pub(crate) confirmed: u64,
+    pub(crate) keys: Store<Key, Key>,
     pub fares: u128,
     pub neighborhood: super::social::Districts,
 }
 
 impl Travel {
+    pub(crate) fn journey_key(&self, token: u64, seq: u64) -> Option<Key> {
+        self.keys.get(&visit::trip_key((token, seq))).copied()
+    }
+
     pub fn birth(&mut self, token: u64, plot: CoordinateKey, now: u32) {
         let old = self.residents.insert(
             token,
             Location {
                 plot,
                 updated: now,
-                journeys: Log::default(),
+                revision: 0,
+                last: None,
+                appearance: Default::default(),
+                survey: None,
+                version: 1,
             },
         );
         self.neighborhood.place(token, None, plot);
@@ -55,14 +68,20 @@ impl Travel {
     }
     pub fn position(&self, token: u64) -> Option<(u64, u64, u32, Option<Key>)> {
         let loc = self.residents.get(&token)?;
-        let seq = loc.journeys.len();
-        Some((loc.plot, seq, loc.updated, loc.journeys.get(seq).copied()))
+        Some((loc.plot, loc.revision, loc.updated, loc.last))
     }
     pub fn arrive(&mut self, token: u64, key: Key, end: CoordinateKey, fare: u128, now: u32) {
         let loc = self.residents.get_mut(&token).expect("resident");
+        loc.version = loc.version.checked_add(1).unwrap();
         loc.plot = end;
         loc.updated = now;
-        loc.journeys.push(key);
+        loc.revision = loc.revision.checked_add(1).unwrap();
+        loc.last = Some(key);
+        assert!(
+            self.keys
+                .insert(visit::trip_key((token, loc.revision)), key)
+                .is_none()
+        );
         self.fares = self.fares.checked_add(fare).expect("fare volume");
     }
 }
@@ -156,13 +175,13 @@ impl WorldMobility<'_> {
         (self.0.state.borrow().travel.fares, 0)
     }
     #[export]
-    pub fn position(&self, token: u64) -> Option<(Point, u64, u32, Option<(ActorId, u128)>)> {
-        self.0
-            .state
-            .borrow()
-            .travel
-            .position(token)
-            .map(|(k, a, b, c)| (to_point(k), a, b, c))
+    pub async fn position(&self, token: u64) -> Option<(Point, u64, u32, Option<(ActorId, u128)>)> {
+        let l = self
+            .0
+            .location(token)
+            .await
+            .expect("position unavailable")?;
+        Some((to_point(l.plot), l.revision, l.updated, l.last))
     }
     #[export]
     pub async fn quote_route(
@@ -183,8 +202,8 @@ impl WorldMobility<'_> {
         result.map(|(k, fare)| (to_point(k), fare))
     }
     #[export]
-    pub fn journey(
-        &self,
+    pub async fn journey(
+        &mut self,
         token: u64,
         seq: u64,
     ) -> Option<(
@@ -198,34 +217,16 @@ impl WorldMobility<'_> {
         u128,
         u32,
     )> {
-        let s = self.0.state.borrow();
-        let key = *s.travel.residents.get(&token)?.journeys.get(seq)?;
-        if let Some(j) = s.visits.journeys.get(&(token, seq)) {
-            return Some((
-                j.0,
-                j.1,
-                j.2,
-                (to_point(j.3.0), j.3.1),
-                to_point(j.4),
-                j.5.clone(),
-                j.6,
-                j.7,
-                j.8,
-            ));
+        require_zero_value();
+        if let Some(j) = self.0.state.borrow().journey_row(token, seq) {
+            return Some(j);
         }
-        let order = s.funds.orders.get(&key)?;
-        let t = order.trip.as_ref()?;
-        Some((
-            key,
-            order.source,
-            order.opened,
-            (to_point(t.origin.0), t.origin.1),
-            to_point(t.end),
-            t.route.clone(),
-            (t.epoch, order.terms.0, t.tariff, t.mode, order.terms.1),
-            t.fare,
-            t.round,
-        ))
+        let row = self
+            .0
+            .stored(&archive::journey(token, seq))
+            .await
+            .expect("journey unavailable")?;
+        Some(Decode::decode(&mut row.as_slice()).expect("journey"))
     }
     #[export]
     pub async fn visit(
@@ -248,13 +249,30 @@ impl WorldMobility<'_> {
             .load(partitions::path(origin.0, Some(&route)))
             .await
             .expect("region unavailable");
+        let changed = self.0.state.borrow().archive.changed;
+        if let Some(bytes) = self
+            .0
+            .stored(&archive::visit(source))
+            .await
+            .expect("visit unavailable")
+        {
+            return visit::Outcome::decode(&mut bytes.as_slice()).expect("outcome");
+        }
+        let row = self.0.location(token).await.expect("position unavailable");
         let mut s = self.0.state.borrow_mut();
+        if let Some(&(outcome, _)) = s.visits.results.get(&visit::source_key(source)) {
+            return outcome;
+        }
+        assert!(s.archive.changed == changed && s.room());
+        s.install_position(token, row);
         s.restore(rows);
         let result = s.visit(
             (source, key, token, origin, route, quote, ids, fare, opened),
             exec::block_height(),
         );
         s.release_read();
+        s.send_position(token);
+        s.compact_later(key, Some(source));
         result
     }
     #[export(route = "Move")]
@@ -328,5 +346,52 @@ fn tariff_v1_thresholds_and_single_cover() {
             }),
             expected
         );
+    }
+}
+
+impl Geography {
+    pub(crate) fn journey_row(
+        &self,
+        token: u64,
+        seq: u64,
+    ) -> Option<(
+        (ActorId, u128),
+        MessageId,
+        u32,
+        (Point, u64),
+        Point,
+        (u16, Vec<u8>),
+        (u64, u32, u16, u8, u32),
+        u128,
+        u32,
+    )> {
+        let s = self;
+        let key = s.travel.journey_key(token, seq)?;
+        if let Some(j) = s.visits.journeys.get(&visit::trip_key((token, seq))) {
+            return Some((
+                j.0,
+                j.1,
+                j.2,
+                (to_point(j.3.0), j.3.1),
+                to_point(j.4),
+                j.5.clone(),
+                j.6,
+                j.7,
+                j.8,
+            ));
+        }
+        let order = s.funds.orders.get(&key)?;
+        let t = order.trip.as_ref()?;
+        Some((
+            key,
+            order.source,
+            order.opened,
+            (to_point(t.origin.0), t.origin.1),
+            to_point(t.end),
+            t.route.clone(),
+            (t.epoch, order.terms.0, t.tariff, t.mode, order.terms.1),
+            t.fare,
+            t.round,
+        ))
     }
 }

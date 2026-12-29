@@ -1,3 +1,3 @@
-use world_partition::{Partition, Storage};
+use world_partition::{Partition, Records, Storage, Vault};
 include!("../../shared/headers.rs");
-headers!(Partition, Storage);
+headers!(Partition, Storage, Vault, Records);

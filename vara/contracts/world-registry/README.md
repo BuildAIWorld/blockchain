@@ -8,4 +8,4 @@ The [separate charter](../governance/README.md) originates governance decisions;
 
 Run `cargo test --locked --example foundation` and `cargo run --locked --example headers` from this directory.
 
-For the pre-split v16–v26 combined registry source kept for historical ABI checks, see [legacy/world-registry-v26/](../legacy/world-registry-v26/README.md).
+Directory binds the ordered genesis slots as part of the ABI 41 deployment descriptor. The pre-split registry is available in Git at fa86768.

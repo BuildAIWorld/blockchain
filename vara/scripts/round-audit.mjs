@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { u8aToHex } from '@polkadot/util'
 import { onDev } from './chain.mjs'
 import { verifier37 as beacon, payload } from './beacon.mjs'
-import { reader, soloPath, diffusionPath } from './contract-release.mjs'
+import { reader, solo38Path as soloPath, diffusionPath } from './contract-release.mjs'
 import current from './foundation-contracts-v38.json' with { type: 'json' }
 import experiment from './foundation-contracts-v37.json' with { type: 'json' }
 

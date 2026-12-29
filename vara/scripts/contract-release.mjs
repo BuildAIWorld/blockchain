@@ -1,5 +1,5 @@
-// Solo uses ABI 38. Each test ABI has its own resumable journal on the same DEV.
-import { beacon, verifier, verifier37, verifier40 } from './beacon.mjs'
+// Solo uses ABI 42. Each test ABI has its own resumable journal on the same DEV.
+import { verifier, verifier40 } from './beacon.mjs'
 import { onDev } from './chain.mjs'
 import previous from './game-dev-v29.json' with { type: 'json' }
 import assert from 'node:assert/strict'
@@ -29,8 +29,8 @@ import {
 } from './project-control.mjs'
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
-import { deploy } from './foundation-deploy.mjs'
-import current from './foundation-contracts-v38.json' with { type: 'json' }
+import { deploy, genesisSlots } from './foundation-deploy.mjs'
+import current from './foundation-contracts-v42-positions.json' with { type: 'json' }
 import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 
 const rule =
@@ -113,9 +113,6 @@ export const usageType =
   '(' + limitsType + ',' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
 export const hard = [20, 64, 8, 1024, 4096]
 export const defaults = [20, 64, 8, 12, 256]
-export const initialCoordinatePath = '.local/check-40-' + previous.block + '.json'
-export const coordinatePath = '.local/check-40b-' + previous.block + '.json'
-export const partitionPath = '.local/check-39-' + previous.block + '.json'
 export const parallelPath = '.local/check-38-' + previous.block + '.json'
 export const diffusionPath = '.local/check-37-' + previous.block + '.json'
 export const activityPath = '.local/check-33-' + previous.block + '.json'
@@ -218,22 +215,18 @@ function loadSigner(expected) {
 
 // A disposable DEV deployment uses public accounts and a separate journal.
 // It has no proxy, private signer, production pin or release authority.
-export async function deployCheck(ctx, version = 32) {
-  assert([32, 33, 37, 38, 39, 40].includes(version))
-  const lock =
-    version === 32
-      ? reviewed
-      : (await import('./foundation-contracts-v' + version + '.json', { with: { type: 'json' } }))
-          .default
-  const path = {
-    32: journalPath,
-    33: activityPath,
-    37: diffusionPath,
-    38: parallelPath,
-    39: partitionPath,
-    40: coordinatePath,
-  }[version]
-  const expected = version === 40 ? verifier40 : version >= 37 ? verifier37 : beacon
+export function genesisPath(centers, instance) {
+  assert(/^[0-9]{1,8}$/.test(instance))
+  const digest = blake2AsHex(JSON.stringify(centers)).slice(2, 18)
+  return '.local/check-42-positions-' + previous.block + '-' + digest + '-' + instance + '.json'
+}
+export async function deployCheck(ctx, version, centers, instance) {
+  assert.equal(version, 42, 'Use the original Git revision for historical deployments')
+  const { default: lock } = await import('./foundation-contracts-v42-positions.json', {
+    with: { type: 'json' },
+  })
+  const path = genesisPath(centers, instance)
+  const expected = verifier40
   const { api, alice, aurora, operator, solara } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
   assert.equal(first, previous.block)
@@ -252,15 +245,16 @@ export async function deployCheck(ctx, version = 32) {
   const project = id(aurora)
   if (!existsSync(path)) {
     const nonce = u8aToHex(randomBytes(32))
-    writeFileSync(path, JSON.stringify({ nonce, codes, first }), { flag: 'wx' })
+    writeFileSync(path, JSON.stringify({ nonce, codes, first, centers }), { flag: 'wx' })
   }
   const journal = JSON.parse(readFileSync(path, 'utf8'))
   assert.deepEqual([journal.first, journal.codes], [first, codes])
   assert.match(journal.nonce, /^0x[0-9a-f]{64}$/)
+  assert.deepEqual(journal.centers, centers)
   if (journal.verified) return
   const session = await deploy(ctx, builds, {
     charter: [founder, committee],
-    persistent: { nonce: journal.nonce, project },
+    persistent: { nonce: journal.nonce, project, centers },
   })
   const peers = session.start[2]
   const at = await session.at()
@@ -294,37 +288,46 @@ export async function deployCheck(ctx, version = 32) {
 }
 
 export const historicalSoloPath = '.local/solo-32-' + previous.block + '.json'
-export const soloPath = '.local/solo-38-' + previous.block + '.json'
+export const solo38Path = '.local/solo-38-' + previous.block + '.json'
+export const soloPath = '.local/solo-42-' + previous.block + '.json'
 
-export async function verifyOrigins({ read, encode }, at, xy = false) {
-  const plot = xy ? '(i32,i32)' : 'u64'
-  const [side, cap, revealed, habitable, centers] = await read(
-    4, 'GeographyView.Territory', '(u32,u64,u64,u64,Vec<' + plot + '>)', '', at,
+export async function verifyOrigins({ read, encode }, at, sites) {
+  genesisSlots(sites)
+  const [, cap, revealed, habitable, centers] = await read(
+    4, 'GeographyView.Territory', '(u32,u64,u64,u64,Vec<(i32,i32)>)', '', at,
   )
-  assert.deepEqual([side, cap, revealed, habitable, new Set(centers.map(String)).size], [256, 400000000, 108, 108, 12])
-  const page = await read(
-    4, 'GeographyView.Page', 'Vec<(' + plot + ',u64,i8,u32,u32,[u32;2],u8)>', encode(plot, xy ? [-524288, -524288] : 0), at,
-  )
-  const ids = page.map(([id]) => id)
-  assert.equal(page.length, 108)
-  const keys = new Set(ids.map(String))
-  assert.equal(keys.size, 108)
-  assert(centers.every((id) => keys.has(String(id))))
-  const expected = page.map((row) => {
-    const [, discoverer, , until, round, [wood, ore]] = row
-    assert.deepEqual([row.length, discoverer, until, round], [7, 0, 0, 0])
-    return [0, 0, wood, ore, false]
-  })
-  const holdings = await read(
-    5, 'Estate.Page', 'Vec<Option<(u64,u64,u32,u32,bool)>>', encode('Vec<' + plot + '>', ids), at,
-  )
-  assert.deepEqual(holdings, expected)
-  const stock = [2, 3].map((i) => expected.reduce((sum, p) => sum + p[i], 0))
-  assert.deepEqual(await read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', at), [108, 0, 0, stock])
+  assert.deepEqual([centers, cap, revealed], [sites, 400000000, 9 * sites.length])
+  assert(habitable > 0 && habitable <= revealed, 'No birth site')
+  const stock = [0, 0]
+  for (const [x, y] of centers) {
+    const ring = Array.from({ length: 9 }, (_, i) => [x + i % 3 - 1, y + Math.floor(i / 3) - 1])
+    const rows = await read(
+      5, 'Estate.Page', 'Vec<Option<(u64,u64,u32,u32,bool)>>',
+      encode('Vec<(i32,i32)>', ring), at,
+    )
+    assert.equal(rows.length, 9)
+    for (const [owner, revision, wood, ore, prepared] of rows) {
+      assert.deepEqual([owner, revision, prepared], [0, 0, false])
+      stock[0] += wood
+      stock[1] += ore
+    }
+  }
+  assert.deepEqual(await read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', at), [revealed, 0, 0, stock])
   const remaining = await read(4, 'GeographyView.Unallocated', '[u64;2]', '', at)
   assert.deepEqual(remaining, [cap * 16 - stock[0], cap * 8 - stock[1]])
-  return { cap, revealed, stock, remaining }
+  const [, storage, pending] = await read(
+    4, 'Partitions.Manifest', '(u16,H256,Vec<(i32,i32)>,u32,u32,u32,H256)', '', at,
+  )
+  assert.deepEqual([storage, pending], [partitionCode, []])
+  const [time, pulse, signature] = await read(
+    4, 'Rounds.Witness', 'Option<(u64,u32,Option<[u8;48]>)>', encode('u32', 0), at,
+  )
+  assert.equal(pulse, Math.ceil((time - 1692803367000) / 3000) + 3)
+  assert.match(signature, /^0x[0-9a-f]{96}$/)
+  return { cap, revealed, habitable, centers, stock, remaining, storage, time, pulse, signature }
 }
+
+export const partitionCode = '0x0953dbec5de2728890f1c36289d9cfcd6ba0ca4083798807145498f3149ec818'
 
 export function checkSolo(journal, first, charter, codes) {
   assert.deepEqual([journal.first, journal.charter, journal.codes], [first, charter, codes])
@@ -335,12 +338,12 @@ export function checkSolo(journal, first, charter, codes) {
 }
 
 async function release(ctx, signer, expected) {
-  verifier(verifier37)
+  verifier(verifier40)
   const finalizedView = await ctx.api.at(await ctx.api.rpc.chain.getFinalizedHead())
   const verifierState = (
-    await finalizedView.query.gearProgram.programStorage(verifier37.address)
+    await finalizedView.query.gearProgram.programStorage(verifier40.address)
   ).toJSON()?.active
-  assert.equal(verifierState?.codeId, verifier37.codeId)
+  assert.equal(verifierState?.codeId, verifier40.codeId)
   assert.equal(verifierState.state.initialized, null)
   const builds = artifacts(current)
   const { api } = ctx
@@ -349,10 +352,14 @@ async function release(ctx, signer, expected) {
   assert.equal(api.registry.chainTokens[0], 'TVARA')
   assert.equal(api.registry.chainDecimals[0], 12)
   const charter = soloCharter(signer, expected)
+  const centers = JSON.parse(process.env.WORLD_CENTERS ?? '[[0,0]]')
+  genesisSlots(centers)
+  assert((await finalizedView.query.gearProgram.originalCodeStorage(partitionCode)).isSome)
+  assert.equal(blake2AsHex(readFileSync('contracts/target/wasm32v1-none/release/world_partition.wasm')), partitionCode)
   const codes = [...builds.values()].map((p) => p.codeId)
   const fresh = !existsSync(soloPath)
   const journal = fresh
-    ? { first, nonce: u8aToHex(randomBytes(32)), charter, codes }
+    ? { first, nonce: u8aToHex(randomBytes(32)), charter, codes, centers }
     : JSON.parse(readFileSync(soloPath, 'utf8'))
   if (fresh) {
     // Never automatically repeat a createPure with an unknown outcome.
@@ -361,6 +368,7 @@ async function release(ctx, signer, expected) {
     journal.control = await creationProof(api, events, charter[0])
     save(soloPath, journal)
   }
+  assert.deepEqual(journal.centers, centers)
   checkSolo(journal, first, charter, codes)
   const { control, nonce } = journal
   checkOrigin(api, control)
@@ -373,13 +381,15 @@ async function release(ctx, signer, expected) {
   if (!journal.pin) {
     const session = await deploy(deployment, builds, {
       charter,
-      persistent: { nonce, project: pure },
+      persistent: { nonce, project: pure, centers },
     })
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
-      abi: 38,
-      deployment: 38,
+      abi: 42,
+      deployment: 42,
+      centers,
+      partitionCode,
       root: {
         address: session.address(0),
         code: codes[0],
@@ -411,8 +421,17 @@ async function release(ctx, signer, expected) {
   await inspect(deployment, { ...pin, peers }, at, original, null, [5, 120], current)
   const initial = [1, 0, 0, zero, defaults]
   const snapshot = reader(deployment, peers, current)
-  await verifyOrigins(snapshot, at)
+  await verifyOrigins(snapshot, at, centers)
   assert.deepEqual(await snapshot.usage(at), [hard, initial, null, initial, 0, 0])
+  // Endow partition creation independently of player funds. Resume after a finalized transfer.
+  const ed = api.consts.balances.existentialDeposit.toBigInt()
+  const deposits = []
+  for (const [role, reserve] of [[4, 24n], [5, 16n]]) {
+    const { data } = await api.query.system.account(peers[role])
+    const amount = reserve * ed + data.frozen.toBigInt() - data.free.toBigInt()
+    if (amount > 0n) deposits.push(api.tx.balances.transferKeepAlive(peers[role], amount))
+  }
+  if (deposits.length) await dispatch(api, api.tx.utility.batchAll(deposits), signer)
   save(soloPath, { ...journal, verified: true })
   console.log('Verified solo DEV deployment', pin.root.origin)
 }

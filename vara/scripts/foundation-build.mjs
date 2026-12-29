@@ -40,13 +40,20 @@ export function buildPrograms(target = resolve('contracts/target')) {
   partition('build', '--locked', '--release', '--target', 'wasm32v1-none')
   const child = readFileSync(resolve(target, 'wasm32v1-none/release/world_partition.wasm'))
   const source = readFileSync('contracts/world/src/partitions.rs', 'utf8')
-  const pinned = source.split('const CODE: Digest32 = [')[1].split(']')[0].match(/\d+/g)
+  const pinned = readFileSync('contracts/shared/partition_code.rs', 'utf8').split('const CODE: [u8; 32] = [')[1].split(']')[0].match(/\d+/g)
   assert.equal(blake2AsHex(child), '0x' + Buffer.from(pinned.map(Number)).toString('hex'))
   const headers = Object.fromEntries(partition('run', '--locked', '--example', 'headers')
     .trim().split(/\r?\n/).map((line) => line.split(' ')))
   for (const name of ['Storage.Put', 'Storage.Cells', 'Storage.Archive', 'Program.New']) {
     assert(source.includes(headers[name]), name)
   }
+  const ledger = readFileSync('contracts/land/src/shards.rs', 'utf8')
+  assert.deepEqual(Object.keys(headers).slice(7,9), ['Vault.Apply', 'Vault.Read'])
+  for (const key of ['Vault.Apply', 'Vault.Read']) assert(ledger.includes(headers[key]), key)
+  const positions = readFileSync('contracts/world/src/positions.rs','utf8')
+  for (const key of ['Vault.Apply','Vault.Read']) assert(positions.includes(headers[key]), key)
+  const archive = readFileSync('contracts/shared/archive.rs','utf8')
+  for (const key of ['Records.Commit','Records.Find']) assert(archive.includes(headers[key]), key)
   const builds = new Map()
   const wasmOpt = fileURLToPath(import.meta.resolve('binaryen/bin/wasm-opt'))
   const optimize = (source, out, ...passes) =>
@@ -100,7 +107,7 @@ export function buildPrograms(target = resolve('contracts/target')) {
     if (comparison.warning) console.warn(pkg, 'raw Wasm bytes (advisory)', code.length, comparison)
     if (role !== 0)
       assert.equal(headers['Registration.Grant'], '0x474d01104f9b373dd51692a002000000')
-    else assert.equal(headers['Directory.Attest'], '0x474d01105f27c7fe523b880101000000')
+    else assert.equal(headers['Directory.Attest'], '0x474d01108b1c68dc8435fb8901000000')
     builds.set(role, {
       role,
       pkg,
@@ -111,6 +118,8 @@ export function buildPrograms(target = resolve('contracts/target')) {
     })
   }
   for (const [role, name, path, constant] of [
+    [4, 'Rounds.Sample', 'world/src/rounds', 'SAMPLE'],
+    [4, 'Rounds.Settle', 'world/src/rounds', 'SETTLE'],
     [0, 'Admission.Decision', 'governance/src/charter', 'DECISION'],
     [0, 'Admission.Plan', 'governance/src/charter', 'PLAN'],
     [0, 'Admission.RecordSeal', 'workshop/src/succession', 'RECORD_SEAL'],
@@ -128,10 +137,17 @@ export function buildPrograms(target = resolve('contracts/target')) {
     [3, 'Residents.Controller', 'workshop/src/succession', 'CONTROLLER'],
     [2, 'WorldCatalog.EditionOf', 'land/src/trade', 'EDITION'],
     [3, 'ResidentIdentity.ControlOf', 'land/src/trade', 'CONTROL'],
+    [4, 'Positions.Flush', 'world/src/positions', 'FLUSH'],
+    [4, 'WorldRecords.Compact', 'world/src/archive', 'COMPACT'],
+    [3, 'Access.Release', 'world/src/archive', 'RELEASE'],
+    [5, 'Records.Compact', 'land/src/archive', 'COMPACT'],
+    [3, 'Access.Release', 'land/src/archive', 'RELEASE'],
+    [5, 'Ledger.Flush', 'land/src/shards', 'FLUSH'],
     [5, 'Delivery.Accept', 'world/src/delivery_stock', 'ACCEPT'],
     [2, 'WorldCatalog.TypeAt', 'resident/src/birth', 'TYPE_AT'],
     [4, 'Partitions.Flush', 'world/src/partitions', 'FLUSH_REGION'],
     [4, 'Partitions.Archive', 'world/src/partitions', 'SEAL_ROUND'],
+    [4, 'Distribution.Facts', 'land/src/map', 'FACTS'],
     [4, 'WorldMobility.Visit', 'land/src/purchase', 'VISIT'],
     [4, 'Placement.Prepare', 'resident/src/birth', 'PREPARE'],
     [4, 'Placement.Decide', 'resident/src/birth', 'DECIDE'],

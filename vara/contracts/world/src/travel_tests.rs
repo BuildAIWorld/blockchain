@@ -6,10 +6,10 @@ const B: ActorId = ActorId::new([2; 32]);
 const GOV: ActorId = ActorId::new([3; 32]);
 const WORLD: ([u8; 32], ActorId) = ([8; 32], ActorId::new([9; 32]));
 const QUOTE: mobility::Quote = (1, 1, FARE_VERSION, FOOT, 100);
-fn spawn(m: &mut Geography, _who: ActorId, tile: CoordinateKey) {
-    let token = m.travel.appearance.len() as u64 + 1;
+fn spawn(m: &mut Geography, tile: CoordinateKey) {
+    let token = m.travel.residents.len() as u64 + 1;
     m.travel.birth(token, tile, 1);
-    m.travel.appearance.insert(token, ("旅人".into(), 1, 0));
+    m.travel.residents.get_mut(&token).unwrap().appearance = ("旅人".into(), 1, 0);
 }
 fn snapshot(m: &Geography) -> Vec<u8> {
     (
@@ -24,7 +24,7 @@ fn snapshot(m: &Geography) -> Vec<u8> {
 fn base() -> (Geography, CoordinateKey) {
     let mut m = Geography::create([7; 32]);
     let c = m.centers[0];
-    spawn(&mut m, A, c);
+    spawn(&mut m, c);
     assert_eq!(m.travel.position(1), Some((c, 0, 1, None)));
     (m, c)
 }
@@ -257,7 +257,7 @@ fn timeout_preserves_later_position_and_does_not_refund_the_fare() {
 #[test]
 fn discovery_competes_by_target_across_different_departures_and_orders() {
     let (mut m, c) = base();
-    spawn(&mut m, B, c + (1 << 20) + 1);
+    spawn(&mut m, c + (1 << 20) + 1);
     let other = c + (1 << 20) + 2;
     let shared = c + 2;
     let new = m.reveal(c + (1 << 20) + 2, 1, [1; 32], 1);
@@ -379,7 +379,7 @@ fn eight_distinct_frontiers_reveal_three_new_neighbors_each() {
         let center = m.centers[i];
         let actor = ActorId::new([10 + i as u8; 32]);
         let key = (actor, 2);
-        spawn(&mut m, actor, center + 1);
+        spawn(&mut m, center + 1);
         let at = center + 2;
         let edge = m.reveal(at, 0, [7; 32], 1);
         m.plots.insert(at, edge);
@@ -533,7 +533,7 @@ fn overlapping_surveys_across_a_region_share_one_pool_and_one_draw() {
         for (token, wallet, x) in [(1, A, -2), (2, B, 2)] {
             let from = id(x, 150);
             m.copy_anchor(c, from);
-            spawn(&mut m, wallet, from);
+            spawn(&mut m, from);
             assert_eq!(
                 m.travel_request(
                     (wallet, 2),
@@ -587,9 +587,9 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
     let mut m = Geography::create([8; 32]);
     let targets: Vec<_> = (-4..=4).map(|x| id(x, 150)).collect();
     let mut people = [(1, A, id(-5, 150)), (2, B, id(5, 150))];
-    for (_, wallet, at) in people {
+    for (_, _, at) in people {
         m.copy_anchor(m.centers[0], at);
-        spawn(&mut m, wallet, at);
+        spawn(&mut m, at);
     }
     m.grid.revealed = CAP - slots;
     let stock = (m.wood, m.ore);
@@ -748,7 +748,7 @@ fn full_round_has_eight_distinct_residents_and_sixty_four_claims() {
     for i in 0..9 {
         let pos = m.centers[i] + 1;
         let actor = ActorId::new([10 + i as u8; 32]);
-        spawn(&mut m, actor, pos);
+        spawn(&mut m, pos);
         let ids = (1..=8).map(|n| pos + n).collect();
         let status = m.travel_request(
             (actor, 2),

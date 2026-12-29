@@ -6,10 +6,7 @@ use region::*;
 use terrain::Surface;
 type Digest32 = [u8; 32];
 type Rows = Vec<(CoordinateKey, Row)>;
-const CODE: Digest32 = [
-    98, 122, 197, 224, 183, 125, 234, 238, 164, 40, 45, 49, 236, 86, 161, 225, 246, 11, 208, 203,
-    17, 113, 164, 46, 107, 152, 20, 217, 242, 92, 253, 19,
-];
+use partition_code::CODE;
 // Self calls use the Partitions interface, independent of the child Storage headers.
 const FLUSH_REGION: [u8; 16] = 0x474d011090f25242bace46e201000000u128.to_be_bytes();
 const SEAL_ROUND: [u8; 16] = 0x474d011090f25242bace46e200000000u128.to_be_bytes();
@@ -208,6 +205,9 @@ impl World {
         if let Some(&a) = s.regions.actors.get(&u64::from(r)) {
             return Some(a);
         }
+        if !s.can_create() {
+            return None;
+        }
         let origin = self.binding.manifest.salt;
         let head = if r >= HISTORY {
             s.regions.head
@@ -241,7 +241,7 @@ impl Partitions<'_> {
     pub fn manifest(&self) -> (u16, Digest32, Vec<Point>, u32, u32, u32, Digest32) {
         let s = self.0.state.borrow();
         (
-            40,
+            42,
             CODE,
             to_points(&s.regions.pending),
             s.plots.len() as u32,
@@ -266,15 +266,19 @@ impl Partitions<'_> {
         if !self.0.binding.active() || scope > REGIONS {
             return false;
         }
-        let rows: Rows = {
+        let (rows, delivery) = {
             let s = self.0.state.borrow();
-            s.regions
+            let ids: Vec<_> = s
+                .regions
                 .pending
                 .iter()
                 .filter(|&&k| region(k) == Some(scope))
-                .take(64)
-                .map(|&k| (k, s.pack(k)))
-                .collect()
+                .take(if s.round == 0 { DELIVERY_ROWS } else { 64 })
+                .copied()
+                .collect();
+            let rows: Rows = ids.iter().map(|&k| (k, s.pack(k))).collect();
+            let delivery = if s.round == 0 { Some(s.issued()) } else { None };
+            (rows, delivery)
         };
         if rows.is_empty() {
             return false;
@@ -285,11 +289,26 @@ impl Partitions<'_> {
         if calls::ask::<_, bool>(actor, PUT, 1, &rows).await != Some(true) {
             return false;
         }
+        if let Some(parcels) = delivery
+            && calls::ask::<_, bool>(
+                self.0.binding.manifest.peers[manifest::LAND],
+                delivery_stock::ACCEPT,
+                2,
+                parcels,
+            )
+            .await
+                != Some(true)
+        {
+            return false;
+        }
         let mut s = self.0.state.borrow_mut();
         s.regions
             .pending
             .retain(|k| rows.binary_search_by_key(k, |r| r.0).is_err());
         if s.regions.pending.is_empty() {
+            if s.round == 0 {
+                s.round = 1;
+            }
             s.release_read()
         }
         true
@@ -310,7 +329,7 @@ impl Partitions<'_> {
             let Some(j) = s.atlas.journal(round) else {
                 return false;
             };
-            let Some(sample) = s.samples.get(&round) else {
+            let Some(sample) = s.sample_at(round) else {
                 return false;
             };
             let orders: Vec<_> =
@@ -339,8 +358,11 @@ impl Partitions<'_> {
         if s.atlas.sealed != round - 1 {
             return false;
         }
-        s.atlas.rounds.remove(0);
-        s.samples.remove(&round);
+        let sealed = s.atlas.rounds.remove(0);
+        for (_, payer, nonce) in sealed.3 {
+            s.compact_later((payer, nonce), None);
+        }
+        s.samples.retain(|r| r.0 != round);
         s.atlas.sealed = round;
         s.regions.head = expected;
         true

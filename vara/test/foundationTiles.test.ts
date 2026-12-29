@@ -5,6 +5,7 @@ import { worldId } from '@myaiworld/protocol'
 import { selector, type Snapshot } from '../sdk/foundation.js'
 import { cellsType, tileReader, type Tile } from '../sdk/foundationTiles.js'
 import { argumentsFor, inputs } from '../sdk/councilExplorerInputs.js'
+import { signatures } from '../sdk/councilExplorerAbi.js'
 import { rustInventory } from './councilExplorerAbi.js'
 
 const registry = new TypeRegistry()
@@ -48,7 +49,7 @@ function fixture() {
 }
 
 test('ABI 38 compact SCALE and bounded explorer inputs match Rust and stay off the old binding', () => {
-  const [args, result] = rustInventory().get('WorldTiles.Cells')!
+  const [args,result]=signatures['WorldTiles.Cells']
   assert.equal(result, cellsType)
   assert.equal(selector(4, 'WorldTiles.Cells').service, 3)
   const encode = (type: string, value: unknown) => registry.createType(type, value).toHex()
@@ -142,10 +143,10 @@ test('ABI 38 SDK and ABI 40 coordinate pages have distinct selectors and equal-w
   assert.equal(page.columns, 'plot discoverer elevation until round initial mask')
   assert.equal(page.output, 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>')
   const { default: xy } = await import('../scripts/foundation-contracts-v40.json', { with: { type: 'json' } })
-  const [input, output] = rustInventory().get('GeographyView.Page')!
+  assert(!rustInventory().has('GeographyView.Page'))
+  const output = 'Vec<((i32,i32),u64,i8,u32,u32,[u32;2],u8)>'
   assert.notEqual(xy[4].headers['GeographyView.Page'], lock[4].headers['GeographyView.Page'])
-  assert.equal(input, 'start: Point')
-  assert.equal(output, 'Vec<((i32,i32),u64,i8,u32,u32,[u32;2],u8)>')
+
   const rows = Array.from({ length: 108 }, (_, i) => [
     worldId(i - 54, 0), 0, 1, 0, 0, [4 + i, 1], 15,
   ])

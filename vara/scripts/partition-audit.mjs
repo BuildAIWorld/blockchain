@@ -1,10 +1,10 @@
-// Offline verification of the ABI 39/40 DEV exercise. The input is the read-only
+// Offline verification of the ABI 42 DEV exercise. The input is the read-only
 // driver's finalized snapshot. No secret keys, RPC or SDK resolution.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { bls12_381 } from '@noble/curves/bls12-381'
-import { replayTerrain6 } from '@myaiworld/game-core'
+import { replayTerrain7 } from '@myaiworld/game-core'
 
 const from = (hex) => Buffer.from(hex.slice(2), 'hex')
 const uint64 = (value) => {
@@ -18,28 +18,25 @@ const pk = Buffer.from(
 )
 const lines = readFileSync(process.argv[2], 'utf8')
   .split('\n')
-  .filter((row) => /^Replay(39|40) /.test(row))
+  .filter((row) => /^Replay42 /.test(row))
 assert.equal(lines.length, 1)
 const { h, centers, total, cap, origin, rows, rounds, pool } = JSON.parse(lines[0].slice(9))
-assert.deepEqual(origin.slice(0, 2), [6, 4])
+assert.deepEqual(origin.slice(0, 2), [7, 5])
 assert.equal(cap, 400000000)
-const replay = replayTerrain6(centers, [cap * 16, cap * 8])
+const replay = replayTerrain7(centers, [cap * 16, cap * 8])
 const byRound = Map.groupBy(rows, ([, hex]) => from(hex).readUInt32LE(12))
-assert.equal(byRound.get(0).length, 108)
+assert.equal(byRound.get(0).length, 9 * centers.length)
 let cells = 0,
   signatures = 0
 const visited = new Set()
-for (const [index, { r, ms, sig, terrain }] of [
-  { r: 0, terrain: origin[3] },
-  ...rounds,
-].entries()) {
+for (const [index, { r, ms, sig, terrain }] of rounds.entries()) {
   assert.equal(index, r)
   const issued = byRound.get(r) ?? []
   if (!terrain) {
     assert(!sig && !issued.length)
     continue
   }
-  if (r) {
+  {
     const pulse = Math.ceil((ms - 1692803367000) / 3000) + 3
     assert(
       bls12_381.verifyShortSignature(
@@ -56,8 +53,15 @@ for (const [index, { r, ms, sig, terrain }] of [
     assert(!visited.has(k))
     visited.add(k)
     const hash = createHash('blake2s256')
-    if (r) hash.update(Buffer.of(1))
-    batch.set(k, hash.update(from(terrain)).update(uint64(k)).digest())
+    const slot = centers.indexOf(k)
+    hash.update(Buffer.of(slot < 0 ? 1 : 3))
+    batch.set(
+      k,
+      hash
+        .update(from(terrain))
+        .update(uint64(slot < 0 ? k : slot))
+        .digest(),
+    )
   }
   const plots = replay.batch(batch, r === 0)
   for (const [k, hex] of issued) {

@@ -1,7 +1,9 @@
 use crate::*;
 use rules::Version;
 impl Geography {
-    pub fn record_release(&mut self, _: action::Request) {}
+    pub fn record_release(&mut self, req: action::Request) {
+        self.archive.checking -= req.ticket.2.5;
+    }
     pub fn settle_by(&self) -> u32 {
         self.deadline
     }
@@ -15,6 +17,9 @@ impl Geography {
         let Some(o) = self.funds.orders.get(&key) else {
             return false;
         };
+        if r.2 == 0 || r.1 == 0 {
+            self.compact_later(key, None);
+        }
         action::release(b, o.source, r.0, o.terms.2, o.terms.1)
     }
     pub fn open_round(&mut self, now: u32) -> bool {
@@ -22,7 +27,8 @@ impl Geography {
         let Some(end) = now.checked_add(r.window) else {
             return false;
         };
-        if self.deadline != 0
+        if self.round == 0
+            || self.deadline != 0
             || end.checked_add(r.window + r.priority).is_none()
             || self.rules.pending(now).is_some_and(|start| start < end)
         {
@@ -30,7 +36,9 @@ impl Geography {
         }
         self.deadline = end;
         self.round_version = r.id;
-        self.samples.entry(self.round).or_default().extra.terms = (now, end, r.id);
+        let mut sample = sampling::Record::default();
+        sample.extra.terms = (now, end, r.id);
+        self.samples.push((self.round, sample));
         self.round_capacity = self.capacity_at(now).0;
         true
     }
@@ -38,28 +46,26 @@ impl Geography {
         self.rules.get(self.round_version).expect("round version")
     }
 }
+// Match the exported Sails selectors in the build gate.
+const SAMPLE: [u8; 16] = 0x474d0110f053e9283e06efa604000000u128.to_be_bytes();
+const SETTLE: [u8; 16] = 0x474d0110f053e9283e06efa605000000u128.to_be_bytes();
 pub fn schedule(round: u32, window: u32) {
-    post(round, window, "Sample");
-    post(round, window + 2, "Settle");
-}
-fn post(round: u32, window: u32, method: &str) {
-    let entry = Rounds::METHODS
-        .iter()
-        .find(|m| m.name == method)
-        .unwrap()
-        .entry_id;
-    let mut data = SailsMessageHeader::v1(World::SERVICES[9].1.interface_id(), entry, 0)
-        .to_bytes()
-        .to_vec();
-    round.encode_to(&mut data);
-    msg::send_bytes_with_gas_delayed(exec::program_id(), data, 12_000_000_000, 0, window)
+    for (header, delay) in [(SAMPLE, window), (SETTLE, window + 2)] {
+        msg::send_bytes_with_gas_delayed(
+            exec::program_id(),
+            (header, round).encode(),
+            12_000_000_000,
+            0,
+            delay,
+        )
         .expect("schedule");
+    }
 }
 pub struct Rounds<'a>(pub &'a World);
 #[service]
 impl Rounds<'_> {
     #[export]
-    pub fn status(
+    pub async fn status(
         &self,
         token: u64,
     ) -> (
@@ -71,6 +77,12 @@ impl Rounds<'_> {
         Vec<Point>,
         Option<(u32, Vec<Point>, u128)>,
     ) {
+        let survey = self
+            .0
+            .location(token)
+            .await
+            .expect("position unavailable")
+            .and_then(|l| l.survey);
         let s = self.0.state.borrow();
         (
             exec::block_height(),
@@ -82,8 +94,8 @@ impl Rounds<'_> {
                 .get(&token)
                 .map(|v| to_points(v))
                 .unwrap_or_default(),
-            s.last
-                .get(&token)
+            survey
+                .as_ref()
                 .map(|(round, v, fee)| (*round, to_points(v), *fee)),
         )
     }
@@ -109,16 +121,14 @@ impl Rounds<'_> {
         Option<(u32, u32, [u8; 32])>,
     ) {
         let s = self.0.state.borrow();
-        s.samples
-            .get(&round)
+        s.sample_at(round)
             .map(|a| (a.activity.len() as u32, a.digest, a.first, a.last))
             .unwrap_or_default()
     }
     #[export]
     pub fn activity(&self, round: u32, start: u32) -> Vec<(MessageId, u32, u64, u64, Point, u128)> {
         let s = self.0.state.borrow();
-        s.samples
-            .get(&round)
+        s.sample_at(round)
             .map(|a| {
                 a.activity
                     .iter()
@@ -132,7 +142,7 @@ impl Rounds<'_> {
     #[export]
     pub fn witness(&self, round: u32) -> Option<(u64, u32, Option<[[u8; 16]; 3]>)> {
         let s = self.0.state.borrow();
-        let r = s.samples.get(&round)?;
+        let r = s.sample_at(round)?;
         Some((r.sealed_ms, sampling::target(r.sealed_ms)?, r.signature))
     }
     #[export]
@@ -143,7 +153,7 @@ impl Rounds<'_> {
         let Some(row) = take_sample(&s, round, 0) else {
             return;
         };
-        let r = s.samples.entry(round).or_default();
+        let r = s.sample_mut(round).unwrap();
         if r.first.is_none() {
             r.first = Some(row);
             r.sealed_ms = exec::block_timestamp();
@@ -158,7 +168,7 @@ impl Rounds<'_> {
         let Some(row) = take_sample(&s, round, 2) else {
             return;
         };
-        if let Some(record) = s.samples.get_mut(&round) {
+        if let Some(record) = s.sample_mut(round) {
             record.last.get_or_insert(row);
         }
     }
@@ -178,9 +188,13 @@ impl Rounds<'_> {
         let now = exec::block_height();
         let end = s.deadline;
         let window = s.round_rules().window;
-        let Some((seed, terrain, h)) = s.samples.get_mut(&round).and_then(|r| {
+        let Some((seed, terrain, h)) = s.sample_mut(round).and_then(|r| {
             r.finish(
-                self.0.binding.manifest.salt,
+                if round == 0 {
+                    [0; 32]
+                } else {
+                    self.0.binding.manifest.salt
+                },
                 round,
                 end,
                 pulse,
@@ -192,28 +206,31 @@ impl Rounds<'_> {
         }) else {
             return;
         };
+        if round == 0 {
+            s.generate(terrain);
+            s.stage(0);
+            s.deadline = 0;
+            return;
+        }
         let keys: Vec<_> = s.registrations.values().copied().collect();
         s.settle_with_terrain(seed, terrain, h, now);
-        let won: Vec<_> = keys
-            .iter()
-            .flat_map(|k| s.receipts[k].3.iter().copied())
-            .collect();
-        // A missing delivery can be replayed independently from immutable rows.
-        for batch in won.chunks(DELIVERY_ROWS) {
-            s.forward(&self.0.binding, batch);
-        }
+        s.forward(&self.0.binding);
         s.stage(round);
         for key in keys {
             s.disburse_to(key, self.0.binding.manifest.peers[manifest::TREASURY]);
             s.finish_action(&self.0.binding, key);
+            s.send_position(s.funds.orders[&key].terms.2);
         }
         s.dispatch_regions();
     }
     #[export]
-    pub fn expire(&mut self, nonce: u128, round: u32) -> bool {
+    pub async fn expire(&mut self, nonce: u128, round: u32) -> bool {
         require_zero_value();
-        let mut s = self.0.state.borrow_mut();
         let key = (msg::source(), nonce);
+        if !self.0.fresh(key).await {
+            return false;
+        }
+        let mut s = self.0.state.borrow_mut();
         let now = exec::block_height();
         if nonce == 0
             || !self.0.binding.active()
@@ -229,6 +246,7 @@ impl Rounds<'_> {
             for k in keys {
                 s.disburse_to(k, self.0.binding.manifest.peers[manifest::TREASURY]);
                 s.finish_action(&self.0.binding, k);
+                s.send_position(s.funds.orders[&k].terms.2);
             }
             s.dispatch_regions();
             true
@@ -239,6 +257,7 @@ impl Rounds<'_> {
             key,
             (5, if ok { 2 } else { 0 }, round, vec![], 0, 0, version),
         );
+        s.compact_later(key, None);
         ok
     }
 }

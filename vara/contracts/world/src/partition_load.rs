@@ -3,11 +3,87 @@
 use super::*;
 use std::time::Instant;
 
+// Stream a dense square in coordinate order. Only two previous rows, the
+// current prefix and the already revealed genesis islands can affect a batch.
+#[test]
+#[ignore = "write a new region fixture to WORLD_REGION_ROWS"]
+fn export_dense_terrain() {
+    use std::io::{BufWriter, Write};
+    let path = std::env::var_os("WORLD_REGION_ROWS").expect("new output file");
+    let width = 1024usize;
+    let mut file = BufWriter::new(std::fs::File::create_new(path).unwrap());
+    let mut digest = Blake2s256::new();
+    let mut s = Geography::unopened(&[(1, 1), (1, width as i32 - 2)]);
+    s.generate([31; 32]);
+    let genesis: BTreeMap<_, _> = s.plots.keys().map(|&k| (k, s.pack(k))).collect();
+    assert_eq!(genesis.len(), 18);
+    s.round = 1;
+    s.release_read();
+    let mut stock = [0u64; 2];
+    let mut rows = vec![vec![[[0u8; 23]; 2]; width]; 3];
+    let start = Instant::now();
+    for y in 0..width {
+        let key = |x: usize, y: usize| id(x as i32, y as i32);
+        let mut x = 0;
+        while let Some(&row) = genesis.get(&key(x, y)) {
+            rows[2][x] = row;
+            x += 1;
+        }
+        while x < width {
+            let end = (x + 20).min(width);
+            let mut anchors = Vec::new();
+            for j in y.saturating_sub(2)..=(y + 2).min(width - 1) {
+                for i in x.saturating_sub(2)..(end + 2).min(width) {
+                    let k = key(i, j);
+                    if j < y || (j == y && i < x) {
+                        anchors.push((k, rows[j + 2 - y][i]));
+                    } else if let Some(&row) = genesis.get(&k) {
+                        anchors.push((k, row));
+                    }
+                }
+            }
+            s.restore(anchors);
+            let ids: Vec<_> = (x..end).map(|i| key(i, y)).collect();
+            assert!(s.eligible(ids[0]) && ids.iter().all(|k| !s.plots.contains_key(k)));
+            let t = s.round;
+            assert!(s.open_round(10 + 20 * t));
+            s.pending.insert(1, ids);
+            s.settle(Blake2s256::digest(t.to_le_bytes()).into(), 5, 22 + 20 * t);
+            for i in x..end {
+                rows[2][i] = s.pack(key(i, y));
+            }
+            s.release_read();
+            s.atlas.rounds.clear();
+            s.atlas.sealed = t;
+            s.samples.clear();
+            x = end;
+        }
+        for row in &rows[2] {
+            stock[0] += u64::from(row[0][16]);
+            stock[1] += u64::from(row[0][17]);
+        }
+        let bytes = rows[2].as_flattened().as_flattened();
+        file.write_all(bytes).unwrap();
+        digest.update(bytes);
+        rows.rotate_left(1);
+    }
+    file.flush().unwrap();
+    assert_eq!(s.grid.revealed, (width * width) as u64);
+    assert_eq!([s.wood + stock[0], s.ore + stock[1]], [WOOD, ORE]);
+    println!(
+        "cells={} rounds={} stock={stock:?} hash={} elapsed={:?}",
+        s.grid.revealed,
+        s.round - 1,
+        sails_rs::hex::encode(digest.finalize()),
+        start.elapsed()
+    );
+}
+
 fn run(shape: &str, size: usize) {
     let mut s = Geography::create([31; 32]);
     let origins = match shape {
-        "multi" => vec![0, 3, 8, 11],
-        _ => vec![11],
+        "multi" => vec![0, 2, 6, 8],
+        _ => vec![8],
     };
     let mut cold = BTreeMap::new();
     let mut stock = [0u64; 2];
@@ -25,8 +101,7 @@ fn run(shape: &str, size: usize) {
         s.regions.pending.clear();
         s.release_read();
         assert!(s.vertices.is_empty() && s.plots.is_empty());
-        // Retire test-only bitmaps and closed inputs. History is measured separately.
-        s.atlas.chunks.clear();
+        // Retire closed inputs. History is measured separately.
         s.atlas.rounds.clear();
         s.atlas.sealed = t;
         s.samples.clear();
@@ -117,7 +192,7 @@ fn regional_ledger_load() {
     let project = ActorId::new([9; 32]);
     let route = (2, vec![1]); // east, then west
     let (_, fare) = s.validate_route(c, &route).unwrap();
-    for seq in 1..=100_000u64 {
+    for seq in 1..=1_000_000u64 {
         let key = (payer, u128::from(seq));
         let now = seq as u32 + 1;
         let message = MessageId::new(Blake2s256::digest(seq.to_le_bytes()).into());
@@ -140,17 +215,38 @@ fn regional_ledger_load() {
         let burns = s.rules.at(now).burns();
         s.funds
             .finish(key, &s.receipts[&key], project, burns, message, now);
-        if [10_000, 100_000].contains(&seq) {
+        if [10_000, 100_000, 1_000_000].contains(&seq) {
             assert_eq!(s.travel.position(1), Some((c, seq, now, Some(key))));
             assert!(s.funds.balanced());
             assert_eq!(s.funds.orders.len(), seq as usize);
             assert_eq!(s.receipts.len(), seq as usize);
             println!(
-                "trips={seq} travel={} orders={} receipts={}",
+                "trips={seq} travel={} funds={} receipts={}",
                 s.travel.encoded_size(),
                 s.funds.encoded_size(),
                 s.receipts.encoded_size()
             );
         }
     }
+}
+
+#[test]
+#[ignore = "write and read every address in a 400M single-award directory projection"]
+fn directory_load() {
+    let mut d = Directory::default();
+    let segments = 400_000_000u32.div_ceil(SEGMENT);
+    let keys = || (1..=REGIONS).chain((0..segments).map(|r| HISTORY | r));
+    let address = |r: u32| ActorId::new(Blake2s256::digest((b"directory", r).encode()).into());
+    for r in keys() {
+        assert!(d.actors.insert(r as u64, address(r)).is_none());
+    }
+    for r in keys() {
+        assert_eq!(d.actors.get(&(r as u64)), Some(&address(r)));
+    }
+    assert_eq!(d.actors.len(), (REGIONS + segments) as usize);
+    println!(
+        "regions={REGIONS} history={segments} rows={} bytes={}",
+        d.actors.len(),
+        d.actors.encoded_size()
+    );
 }

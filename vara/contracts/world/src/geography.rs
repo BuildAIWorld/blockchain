@@ -11,7 +11,49 @@ pub struct Plot {
     pub elevation: i8,
     pub round: u32,
 }
+// Bounded by the participant limit. Keep the same ascending token order
+// for settlement, the draw transcript and SCALE without two specialized trees.
+#[derive(Default, Encode)]
+#[codec(crate=scale_codec)]
+pub struct RoundRows<V>(pub Vec<(u64, V)>);
+impl<V> RoundRows<V> {
+    fn find(&self, t: &u64) -> Result<usize, usize> {
+        self.0.binary_search_by_key(t, |p| p.0)
+    }
+    pub fn get(&self, t: &u64) -> Option<&V> {
+        Some(&self.0[self.find(t).ok()?].1)
+    }
+    pub fn contains_key(&self, t: &u64) -> bool {
+        self.find(t).is_ok()
+    }
+    pub fn insert(&mut self, t: u64, v: V) {
+        match self.find(&t) {
+            Ok(i) => self.0[i].1 = v,
+            Err(i) => self.0.insert(i, (t, v)),
+        }
+    }
+    pub fn remove(&mut self, t: &u64) -> Option<V> {
+        Some(self.0.remove(self.find(t).ok()?).1)
+    }
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.0.iter().map(|p| &p.1)
+    }
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+impl<V> core::ops::Index<&u64> for RoundRows<V> {
+    type Output = V;
+    fn index(&self, t: &u64) -> &V {
+        self.get(t).unwrap()
+    }
+}
+
 pub struct Geography {
+    pub(crate) archive: archive::Directory,
     pub(crate) regions: partitions::Directory,
     pub inflight: Store<Key, action::Request>,
     pub funds: funds::Funds,
@@ -23,27 +65,27 @@ pub struct Geography {
     pub round: u32,
     pub deadline: u32,
     pub round_version: u32,
-    pub samples: BTreeMap<u32, sampling::Record>,
-    pub pending: BTreeMap<u64, Vec<CoordinateKey>>,
-    pub registrations: BTreeMap<u64, Key>,
-    pub last: Store<u64, (u32, Vec<CoordinateKey>, u128)>,
+    pub samples: Vec<(u32, sampling::Record)>,
+    pub pending: RoundRows<Vec<CoordinateKey>>,
+    pub registrations: RoundRows<Key>,
     pub burn: u128,
     pub placements: Store<Key, placement::Stage>,
     pub visits: visit::Visits,
     pub travel: mobility::Travel,
     pub atlas: atlas::Atlas,
-    pub springs: [u8; 12],
+    pub springs: [u8; 9],
     pub grid: Grid,
     pub habitable: u64,
     pub centers: Vec<CoordinateKey>,
     pub vertices: vertices::Field,
-    pub plots: BTreeMap<CoordinateKey, Plot>,
+    pub plots: Store<CoordinateKey, Plot>,
     pub wood: u64,
     pub ore: u64,
 }
 impl Default for Geography {
     fn default() -> Self {
         Self {
+            archive: Default::default(),
             inflight: Default::default(),
             regions: Default::default(),
             funds: Default::default(),
@@ -58,13 +100,12 @@ impl Default for Geography {
             samples: Default::default(),
             pending: Default::default(),
             registrations: Default::default(),
-            last: Default::default(),
             burn: Default::default(),
             placements: Default::default(),
             visits: Default::default(),
             travel: Default::default(),
             atlas: Default::default(),
-            springs: [0; 12],
+            springs: [0; 9],
             grid: Grid::new(),
             habitable: 0,
             centers: vec![],
@@ -76,43 +117,59 @@ impl Default for Geography {
     }
 }
 impl Geography {
-    pub(crate) fn cell_row(
-        &self,
-        id: CoordinateKey,
-        p: &Plot,
-    ) -> (u64, u64, i8, u32, u32, [u32; 2], u8) {
-        (
-            id,
-            p.discoverer,
-            p.elevation,
-            p.until,
-            p.round,
-            p.initial,
-            neighbors(id).enumerate().fold(0u8, |bits, (i, n)| {
-                bits | ((self.grid.active(n) as u8) << i)
-            }),
-        )
-    }
-
-    pub fn create(seed: [u8; 32]) -> Self {
-        let mut world = Self::default();
-        // One origin per sector. Bounded jitter keeps even closest neighbours 52 cells apart.
-        for i in 0..12 {
-            let x = (i as u32 % 4) * 64 + 26 + seed[2 * i] as u32 % 13;
-            let z = (2 * (i as u32 / 4) + 1) * SIDE / 6 - 6 + seed[2 * i + 1] as u32 % 13;
-            let c = id(x as i32 - 128, z as i32 - 128);
-            world.centers.push(c);
+    pub fn unopened(sites: &[Point]) -> Self {
+        Self {
+            round: 0,
+            centers: sites.iter().copied().map(to_key).collect(),
+            ..Self::default()
         }
-
-        for i in 0..world.centers.len() {
-            let (x, z) = coords(world.centers[i]).unwrap();
-            for id in (z - 1..=z + 1).flat_map(|b| (x - 1..=x + 1).map(move |a| id(a, b))) {
-                let noise = Blake2s256::digest((seed, id).encode());
-                world.origin_corners(id, noise.as_ref());
-                let plot = world.issue(id, 0, noise.into(), 0);
-                world.plots.insert(id, plot);
+    }
+    pub fn generate(&mut self, seed: [u8; 32]) {
+        use stdiff::{Domain, Draw};
+        assert!(self.round == 0 && self.grid.revealed == 0);
+        let mut slots = Draw::new(Domain::Center, seed);
+        for i in 0..self.centers.len() {
+            let k = self.centers[i];
+            let noise = slots.at(i as u64);
+            self.start_field(k, &noise);
+            let p = self.issue(k, 0, noise, 0);
+            self.plots.insert(k, p);
+        }
+        for offsets in [
+            [-1, 1, -1048576, 1048576],
+            [-1048577, -1048575, 1048575, 1048577],
+        ] {
+            let mut ring = Vec::with_capacity(self.centers.len() * 4);
+            for &k in &self.centers {
+                for delta in offsets {
+                    ring.push(k.wrapping_add_signed(delta));
+                }
+            }
+            ring.sort_unstable();
+            let noise = Draw::new(Domain::Terrain, seed).field(ring.iter().copied());
+            self.extend(ring.iter().copied().zip(noise.iter().copied()));
+            for (k, r) in ring.into_iter().zip(noise) {
+                let p = self.issue(k, 0, r, 0);
+                self.plots.insert(k, p);
             }
         }
+    }
+
+    #[cfg(test)]
+    pub fn create(seed: [u8; 32]) -> Self {
+        let mut world = Self::unopened(&[
+            (-96, -80),
+            (-32, -80),
+            (96, -80),
+            (-96, 0),
+            (16, 16),
+            (96, 0),
+            (-96, 80),
+            (0, 80),
+            (96, 80),
+        ]);
+        world.generate(seed);
+        world.round = 1;
         world
     }
 }
@@ -130,18 +187,6 @@ impl GeographyView<'_> {
             s.habitable,
             to_points(&s.centers),
         )
-    }
-    #[export]
-    pub fn page(&self, start: Point) -> Vec<(Point, u64, i8, u32, u32, [u32; 2], u8)> {
-        let s = self.0.state.borrow();
-        s.plots
-            .range(to_key(start)..)
-            .take(256)
-            .map(|(&id, p)| {
-                let (_, a, b, c, d, e, f) = s.cell_row(id, p);
-                (to_point(id), a, b, c, d, e, f)
-            })
-            .collect()
     }
     #[export]
     pub fn unallocated(&self) -> [u64; 2] {

@@ -2,8 +2,14 @@
 use blake2::{Blake2s256, Digest};
 use collections::BTreeMap;
 use sails_rs::{gstd::msg, prelude::*};
+mod history;
+pub use history::Records;
+mod ledger;
 #[path = "../../shared/region.rs"]
 mod region;
+#[path = "../../shared/vault.rs"]
+mod vault;
+pub use ledger::Vault;
 use region::*;
 #[path = "../../shared/coordinates.rs"]
 #[allow(dead_code)]
@@ -22,6 +28,8 @@ struct Line {
 }
 #[derive(Default)]
 struct Store {
+    ledger: ledger::Rows,
+    history: history::History,
     lines: BTreeMap<u16, Line>,
     count: u32,
     records: Vec<(RootDigest, Vec<u8>)>,
@@ -91,7 +99,13 @@ pub struct Partition {
 #[program]
 impl Partition {
     pub fn new(scope: u32, origin: RootDigest, previous: RootDigest) -> Self {
-        assert!(msg::value() == 0 && ((1..=REGIONS).contains(&scope) || scope >= HISTORY));
+        assert!(
+            msg::value() == 0
+                && ((1..=REGIONS).contains(&scope)
+                    || scope >= HISTORY
+                    || (history::BASE..history::BASE + 256).contains(&scope)
+                    || (scope == vault::VAULT && vault::parse(previous).is_some()))
+        );
         Self {
             world: msg::source(),
             scope,
@@ -104,6 +118,12 @@ impl Partition {
     }
     pub fn storage(&self) -> Storage<'_> {
         Storage(self)
+    }
+    pub fn vault(&self) -> Vault<'_> {
+        Vault(self)
+    }
+    pub fn records(&self) -> Records<'_> {
+        Records(self)
     }
 }
 

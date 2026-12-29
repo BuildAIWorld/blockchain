@@ -24,9 +24,21 @@ pub mod lifecycle;
 #[path = "../../shared/log.rs"]
 mod log;
 pub use activity_log::ActivityLog;
+mod archive;
 #[path = "../../shared/manifest.rs"]
 pub mod manifest;
 mod map;
+#[path = "../../shared/partition_code.rs"]
+mod partition_code;
+#[path = "../../shared/region.rs"]
+#[allow(dead_code)]
+mod region;
+mod shards;
+pub use archive::Records;
+#[path = "../../shared/vault.rs"]
+#[allow(dead_code)]
+mod vault;
+pub use shards::Ledger;
 #[path = "../../shared/obligation.rs"]
 pub mod obligation;
 mod operations;
@@ -44,9 +56,11 @@ use action::Recovery;
 pub use estate::Estate;
 use funds::{Key, Receipt, Settlement};
 use manifest::{Binding, LAND, Registration, Spec, WORLD};
-pub use map::{Delivery, Plot};
+pub use map::Delivery;
+use map::Facts;
 pub use operations::Operations;
 use store::Store;
+type KeyIndex<K> = BTreeMap<K, u64>;
 pub use trade::Trade;
 type Owner = Land;
 #[path = "../../shared/coordinates.rs"]
@@ -54,6 +68,9 @@ mod coordinates;
 use coordinates::{CoordinateKey, Point, to_key, to_point};
 type TokenId = u64;
 type TripData = ();
+#[path = "../../shared/land_policy.rs"]
+#[allow(dead_code)]
+mod land_policy;
 #[path = "../../shared/limits.rs"]
 mod limits;
 const MAX_PURCHASE: usize = limits::HARD.3 as usize;
@@ -66,18 +83,16 @@ fn require_zero_value() {
 }
 #[derive(Default)]
 struct State {
-    activity: activity_log::Journal,
+    activity: activity_log::Journal<archive::Activities>,
     purchases: Store<Key, purchase::Purchase>,
-    originals: BTreeMap<CoordinateKey, map::Original>,
-    plots: Store<CoordinateKey, Plot>,
-    conflicts: Store<CoordinateKey, [u8; 32]>,
+    issued: map::Issued,
+    shards: shards::Journal,
+    archive: archive::Directory,
+    titles: BTreeMap<CoordinateKey, title::Title>,
+    touched: u64,
     sales: u64,
     burn: u128,
     prepared: u64,
-    harvests: u64,
-    delivered: [u64; 2],
-    extracted: [u64; 2],
-    inventory: inventory::Balances,
     assets: assets::Assets,
     rules: rules::Ledger,
     lifecycle: lifecycle::Lifecycle,
@@ -132,5 +147,11 @@ impl Land {
     }
     pub fn activity_log(&self) -> ActivityLog<'_> {
         ActivityLog(self)
+    }
+    pub fn ledger(&self) -> Ledger<'_> {
+        Ledger(self)
+    }
+    pub fn records(&self) -> Records<'_> {
+        Records(self)
     }
 }

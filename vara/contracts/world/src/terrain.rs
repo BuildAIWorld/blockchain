@@ -11,7 +11,7 @@ pub(crate) struct Surface {
     pub(crate) vein: i32,
 }
 
-// Page and Title expose this discrete class. Heights are stored in decimetres.
+// The immutable region row carries the class. Heights are in decimetres.
 // Keep permanent terrain and mutable stocks separate.
 impl Surface {
     fn class(&self) -> i8 {
@@ -26,7 +26,7 @@ impl Surface {
         }
         if self.height >= 1000 { 2 } else { 1 }
     }
-    fn stock(&self, noise: [u8; 32], origin: bool) -> [u32; 2] {
+    fn stock(&self, noise: [u8; 32]) -> [u32; 2] {
         let wood = if self.water != 0 {
             0
         } else {
@@ -39,11 +39,7 @@ impl Surface {
             let rock = (self.vein + 720).clamp(0, 1600) as u32;
             (rock * (1 + u32::from(noise[3] % 20))) / 1600
         };
-        if origin {
-            [wood.max(4), ore.max(1)]
-        } else {
-            [wood, ore]
-        }
+        [wood, ore]
     }
 }
 
@@ -73,13 +69,11 @@ impl Geography {
         let origin = round == 0;
         let (surface, habitat, flow) = self.form(point, corners, &noise, origin);
         let elevation = surface.class();
-        let [wood, ore] = surface.stock(noise, origin);
+        let [wood, ore] = surface.stock(noise);
         let wood = u64::from(wood).min(self.wood) as u32;
         let ore = u64::from(ore).min(self.ore) as u32;
         self.wood -= u64::from(wood);
         self.ore -= u64::from(ore);
-        #[cfg(test)]
-        self.atlas.mark(point.0, point.1);
         self.habitable += is_plain(elevation) as u64;
         Plot {
             surface,
@@ -91,23 +85,6 @@ impl Geography {
             elevation,
             round,
         }
-    }
-}
-
-impl Plot {
-    #[cfg(test)]
-    pub(crate) fn surface_row(&self) -> ([i32; 4], i32, u16, u8, bool, i8, i16, i16) {
-        let g = self.surface;
-        (
-            g.corners,
-            g.height,
-            g.relief as u16,
-            g.water,
-            g.shore,
-            self.elevation,
-            g.forest as i16,
-            g.vein as i16,
-        )
     }
 }
 
@@ -125,7 +102,7 @@ mod tests {
                 let mut w = Geography::default();
                 let here = id(x, z);
                 let cells = [id(x + 1, z), id(x, z + 1), id(x + 1, z + 1)];
-                w.origin_corners(here, &[32; 32]);
+                w.start_field(here, &[32; 32]);
                 let [_, ne, sw, se] = w.corners(here);
                 let noise =
                     stdiff::Draw::new(stdiff::Domain::Terrain, [17; 32]).field(cells.into_iter());
@@ -147,14 +124,14 @@ mod tests {
         assert_eq!(a.1, 2);
         assert_eq!(a, b);
         assert_eq!(g.forest, other.forest);
-        let low = g.stock(r, false);
+        let low = g.stock(r);
         g.relief = 80;
-        let high = g.stock(r, false);
+        let high = g.stock(r);
         assert_eq!(low[1], high[1]);
         assert_ne!(low[0], high[0]);
         let (ridge, _, _) = w.form((0, 0), [10, 50, 10, 50], &r, false);
         assert_eq!(ridge.vein, g.vein + 180);
-        assert_ne!(ridge.stock(r, false)[1], low[1]);
+        assert_ne!(ridge.stock(r)[1], low[1]);
         assert_eq!(w.form((0, -100000), [900; 4], &r, false).0.forest, -1024);
     }
 
@@ -203,7 +180,7 @@ mod tests {
             assert_eq!(w.grid.revealed, first + 512);
             assert_eq!(w.plots.len() as u64, w.grid.revealed);
             let mut remaining = [w.wood, w.ore];
-            for (&key, plot) in &w.plots {
+            for (&key, plot) in w.plots.iter() {
                 let (x, z) = coords(key).unwrap();
                 assert_eq!(id(x, z), key);
                 if std::env::var_os("STDIFF_EXPORT").is_some() {
@@ -244,7 +221,7 @@ mod tests {
             }
             assert_eq!(remaining, [WOOD, ORE]);
         }
-        println!("surface 6 classes -2..4: {classes:?}");
+        println!("surface 7 classes -2..4: {classes:?}");
         assert_eq!(classes.iter().sum::<u32>(), 8192);
         assert!(classes[..3].iter().sum::<u32>() > 0);
         assert!(classes[3] > 0 && classes[5] > 0 && classes[6] > 0);
@@ -288,22 +265,30 @@ mod tests {
     }
 
     #[test]
-    fn origins_are_public_plain_and_the_only_initial_surfaces() {
+    fn genesis_is_time_only_at_slot_zero_and_uses_real_stocks() {
+        let mut water = false;
+        let mut dry = false;
         for i in 0..32 {
-            let w = Geography::create([i; 32]);
-            assert_eq!(w.plots.len(), 108);
-            assert!(
-                w.plots
-                    .values()
-                    .all(|p| p.until == 0 && is_plain(p.elevation) && p.surface.water == 0)
-            );
-            for p in w.plots.values() {
-                assert!(p.surface.corners.iter().all(|h| (24..=30).contains(h)));
-                assert!(p.surface.relief <= 6);
+            let mut a = Geography::unopened(&[(0, 0)]);
+            let mut b = Geography::unopened(&[(524286, -524287), (-524287, 524286)]);
+            a.generate([i; 32]);
+            b.generate([i; 32]);
+            assert_eq!(a.plots[&id(0, 0)], b.plots[&b.centers[0]]);
+            assert_eq!(a.grid.revealed, 9);
+            assert_eq!(b.grid.revealed, 18);
+            assert_eq!(b.vertices.len(), 32);
+            assert_eq!(b.springs, [0; 9]);
+            let mut stock = [b.wood, b.ore];
+            for p in b.plots.values() {
+                assert_eq!((p.until, p.discoverer, p.round), (0, 0, 0));
+                for j in 0..2 {
+                    stock[j] += u64::from(p.initial[j]);
+                }
+                water |= p.surface.water != 0 && p.initial == [0, 0];
+                dry |= is_plain(p.elevation);
             }
-            for c in &w.centers {
-                assert!(!w.plots.contains_key(&(c + 2)));
-            }
+            assert_eq!(stock, [WOOD, ORE]);
         }
+        assert!(water && dry);
     }
 }

@@ -3,6 +3,7 @@ pub struct Operations<'a>(pub &'a Land);
 impl State {
     pub fn record_release(&mut self, req: action::Request) {
         let (key, _, (_, id, _, _, until, v), _) = req.ticket;
+        self.shards.release(key);
         if v == 0 {
             self.releases.insert(key, (req.source, id, until));
         }
@@ -14,6 +15,7 @@ impl State {
         if r.1 == 1 {
             return false;
         }
+        self.compact_later(key);
         if let Some(&(source, id, until)) = self.releases.get(&key) {
             return action::release(b, source, r.0, id, until);
         }
@@ -47,10 +49,24 @@ impl Operations<'_> {
             return CommandReply::new(false).with_value(value);
         }
         let terms = (action, token, expected.0, expected.1, end, value);
+        if !self.0.fresh(key).await || !self.0.state.borrow().shards.available(2) {
+            return CommandReply::new(false);
+        }
         let Some(req) = action::Request::begin(self.0, key, terms, (&ids, op)) else {
             return CommandReply::new(false).with_value(value);
         };
+        self.0.state.borrow_mut().shards.hold(key, 2, 0);
         let granted = req.check().await;
+        let facts = if granted {
+            self.0.facts(&ids).await
+        } else {
+            None
+        };
+        let view = if facts.is_some() {
+            self.0.view(&ids, token).await
+        } else {
+            None
+        };
         let mut s = self.0.state.borrow_mut();
         if !req.take(&mut s) {
             return CommandReply::new(false);
@@ -58,17 +74,26 @@ impl Operations<'_> {
         let now = exec::block_height();
         let r = s.rules.at(now);
         let id = ids[0];
+        let ready = view.is_some();
+        if let Some(view) = view {
+            view.install(&mut s);
+        }
         let ok = granted
+            && ready
             && now < end
             && expected.1 == r.id
             && s.lifecycle.permits(action, now)
-            && !ids.iter().any(|n| s.conflicts.contains_key(n))
-            && s.plot(id).is_some_and(|p| p.rights.revision == revision)
-            && match action {
-                3 => s.harvest(token, id, mask, remaining, count, now),
-                4 => s.prepare(token, id),
+            && s.title_at(id).rights.revision == revision
+            && facts.as_ref().is_some_and(|facts| match action {
+                3 => s.harvest(facts, token, id, mask, remaining, count, now),
+                4 => s.prepare(facts, token, id),
                 _ => false,
-            };
+            });
+        if ok {
+            s.stage(&ids, token)
+        } else {
+            s.stage(&[], 0)
+        }
         s.receipts.insert(
             key,
             (
@@ -135,9 +160,13 @@ impl Operations<'_> {
         if ids.contains(&CoordinateKey::MAX) || ride.0.0 == CoordinateKey::MAX {
             return CommandReply::new(false).with_value(value);
         }
+        if !self.0.fresh(key).await || !self.0.state.borrow().shards.available(ids.len()) {
+            return CommandReply::new(false).with_value(value);
+        }
         let Some(req) = action::Request::begin(self.0, key, terms, (&ids, &mask, &ride)) else {
             return CommandReply::new(false).with_value(value);
         };
+        self.0.state.borrow_mut().shards.hold(key, ids.len(), value);
         let granted = req.check().await;
         {
             let b = &self.0.binding;
@@ -161,6 +190,7 @@ impl Operations<'_> {
                 s.finish_action(b, key);
                 return CommandReply::new(false);
             }
+            s.shards.hold(key, ids.len(), 0);
             s.open_purchase(req, ids, mask, ride, rules.buy, b.manifest.treasury());
         }
         self.0.resume(key).await;

@@ -1,9 +1,11 @@
 // The original payment stays with Land through both authorization and travel.
 // A missing reply is never interpreted as a failed journey.
 use crate::*;
-const VISIT: [u8; 16] = 0x474d0110629757adfa7ae16206000000u128.to_be_bytes();
+const VISIT: [u8; 16] = 0x474d0110c0d51360cafd7dc206000000u128.to_be_bytes();
 type Ride = ((u64, u64), (u16, Vec<u8>), u128);
 type Decision = (bool, u64, u64, u32);
+#[derive(Encode)]
+#[codec(crate=scale_codec)]
 pub struct Purchase {
     epoch: u64,
     ride: Ride,
@@ -35,15 +37,37 @@ impl Land {
                 t.5,
             )
         };
+        let ids = args.6.clone();
         let Some(out) =
             calls::ask::<_, Decision>(b.manifest.peers[manifest::WORLD], VISIT, 8, args).await
         else {
             return false;
         };
+        let facts = if out.0 {
+            let Some(facts) = self.facts(&ids).await else {
+                return false;
+            };
+            facts
+        } else {
+            Facts::default()
+        };
+        let view = if out.0 {
+            let Some(view) = self.view(&ids, 0).await else {
+                return false;
+            };
+            view
+        } else {
+            shards::View::default()
+        };
         let mut s = self.state.borrow_mut();
-        if !s.complete_purchase(key, out, exec::block_height()) {
+        if !s.purchases.get(&key).is_some_and(|p| p.result.is_none()) {
             return false;
         }
+        view.install(&mut s);
+        s.shards.release(key);
+        assert!(s.complete_purchase(&facts, key, out, exec::block_height()));
+        let awarded = s.receipts[&key].3.clone();
+        s.stage(&awarded, 0);
         if let Some((source, token, result)) = s.sale_activity(key) {
             s.activity.emit(
                 b.manifest.peers[WORLD],
@@ -97,8 +121,8 @@ impl State {
         );
     }
     // Codes: 0 awarded, 1 invalid trip, 2 unavailable, 3 sold, 4 priority
-    // changed, 5 protected, 6 quote expired, 7 paused or conflicting delivery.
-    pub fn complete_purchase(&mut self, key: Key, out: Decision, now: u32) -> bool {
+    // changed, 5 protected, 6 quote expired, 7 paused.
+    pub fn complete_purchase(&mut self, facts: &Facts, key: Key, out: Decision, now: u32) -> bool {
         let Some(p) = self.purchases.get(&key) else {
             return false;
         };
@@ -117,17 +141,16 @@ impl State {
                 1
             } else if now >= end || version != rules.id || rules.buy != unit {
                 6
-            } else if self.conflicts.contains_key(&id) || !self.lifecycle.permits(2, now) {
+            } else if !self.lifecycle.permits(2, now) {
                 7
-            } else if let Some(plot) = self.plot(id) {
-                let (discoverer, _, until, ..) = self.originals[&id];
-                if plot.owner != 0 {
+            } else if let Some((discoverer, _, until, ..)) = facts.get(id) {
+                if self.title_at(id).owner != 0 {
                     3
                 } else if (now < until) != ((mask[i / 8] >> (i % 8)) & 1 == 1) {
                     4
                 } else if now < until && discoverer != token {
                     5
-                } else if self.buy(token, &[id], now) {
+                } else if self.buy(facts, token, &[id], now) {
                     won.push(id);
                     0
                 } else {
@@ -165,10 +188,11 @@ mod tests {
     #[test]
     fn lost_middle_and_expired_orders_preserve_fare_once() {
         let mut s = State::default();
+        let mut facts = Facts::default();
         for id in 1..=3 {
-            assert!(s.receive((id, 1, 1, 0, 1, [4, 1])))
+            assert!(facts.insert((id, 1, 1, 0, 1, [4, 1])))
         }
-        assert!(s.buy(2, &[2], 1));
+        assert!(s.buy(&facts, 2, &[2], 1));
         let unit = s.rules.at(1).buy;
         let actor = ActorId::new([1; 32]);
         for (n, arrived, now, expected) in [(1, true, 3, 2), (2, true, 5, 0), (3, false, 4, 0)] {
@@ -192,8 +216,8 @@ mod tests {
                 actor,
             );
             let out = (arrived, 3, 1, 3);
-            assert!(s.complete_purchase(key, out, now));
-            assert!(!s.complete_purchase(key, out, now));
+            assert!(s.complete_purchase(&facts, key, out, now));
+            assert!(!s.complete_purchase(&facts, key, out, now));
             let receipt = &s.receipts[&key];
             assert_eq!(receipt.3.len(), expected);
             assert_eq!(
@@ -211,12 +235,13 @@ mod tests {
             assert!(s.funds.balanced());
         }
         assert_eq!(s.sales, 3);
-        assert_eq!(s.plots[&2].owner, 2);
+        assert_eq!(s.titles[&2].owner, 2);
     }
 
     #[test]
     fn priority_is_settled_and_replayed_through_the_last_byte() {
         let mut s = State::default();
+        let mut facts = Facts::default();
         let actor = ActorId::new([1; 32]);
         let key = (actor, 3);
         let unit = s.rules.at(1).buy;
@@ -227,7 +252,7 @@ mod tests {
             } else {
                 0
             };
-            assert!(s.receive((id, 1, 1, until, 1, [0, 0])));
+            assert!(facts.insert((id, 1, 1, until, 1, [0, 0])));
         }
         let mut mask = vec![0; 128];
         mask[0] = 128;
@@ -253,18 +278,74 @@ mod tests {
         );
         assert_eq!(s.funds.orders[&key].terms.8, mask);
         let out = (true, 1024, 1, 3);
-        assert!(s.complete_purchase(key, out, 3));
-        assert!(!s.complete_purchase(key, out, 4));
+        assert!(s.complete_purchase(&facts, key, out, 3));
+        assert!(!s.complete_purchase(&facts, key, out, 4));
         let result = &s.purchases[&key].result.as_ref().unwrap().1;
         assert_eq!(result.len(), 1024);
         assert_eq!(result[9], 4);
         for id in [8, 9, 1024] {
-            assert_eq!(s.plots[&id].owner, 1);
+            assert_eq!(s.titles[&id].owner, 1);
         }
-        assert_eq!(s.plot(10).unwrap().owner, 0);
-        assert!(!s.plots.contains_key(&10));
+        assert_eq!(s.title_at(10).owner, 0);
+        assert!(!s.titles.contains_key(&10));
         assert_eq!(s.receipts[&key].3.len(), 1023);
         assert_eq!(s.receipts[&key].4, unit * 1023 + 17);
         assert_eq!(s.receipts[&key].5, unit);
+    }
+
+    #[test]
+    #[ignore = "one million actual purchase settlements, simulated peer delivery"]
+    fn purchase_ledger_load() {
+        let mut s = State::default();
+        let actor = ActorId::new([1; 32]);
+        let project = ActorId::new([2; 32]);
+        let mut activity = log::Log::default();
+        let unit = s.rules.at(1).buy;
+        let burns = s.rules.at(1).burns();
+        for n in 1..=1_000_000u32 {
+            let id = to_key(((n % 1024) as i32, (n / 1024) as i32));
+            let source = MessageId::new(Blake2s256::digest(n.encode()).into());
+            let key = (actor, u128::from(n));
+            let mut facts = Facts::default();
+            assert!(facts.insert((id, 1, 1, 0, 1, [10, 2])));
+            let req = action::Request {
+                source,
+                opened: n,
+                ticket: (
+                    key,
+                    (actor, actor, actor, 1),
+                    (2, 1, 1, 1, n + 5, unit),
+                    [1; 32],
+                ),
+            };
+            s.open_purchase(
+                req,
+                vec![id],
+                vec![0],
+                ((id, 0), (0, vec![]), 0),
+                unit,
+                project,
+            );
+            assert!(s.complete_purchase(&facts, key, (true, id, 0, n), n));
+            assert!(!s.complete_purchase(&facts, key, (true, id, 0, n), n));
+            let (original, token, bytes) = s.sale_activity(key).unwrap();
+            activity.push((2u8, original, key, token, n, bytes, Some(source)));
+            s.funds
+                .finish(key, &s.receipts[&key], project, burns, source, n);
+            assert!(!s.funds.attempt(key, 0, n, |_, _| None));
+            assert!(s.funds.attempt(key, 0, n, |_, _| Some(source)));
+            assert!(!s.funds.attempt(key, 0, n, |_, _| Some(source)));
+            assert!(s.funds.balanced());
+            if [1, 10_000, 100_000, 1_000_000].contains(&n) {
+                println!(
+                    "purchases={n} funds={} receipts={} purchases={} activity={} titles={}",
+                    s.funds.encoded_size(),
+                    s.receipts.encoded_size(),
+                    s.purchases.encoded_size(),
+                    activity.encoded_size(),
+                    s.titles.encoded_size()
+                );
+            }
+        }
     }
 }

@@ -16,6 +16,21 @@ pub type Timing = (u32, u32, u32, u32, u32, u128, u32, u32, u32, u32);
 pub const DEFAULT_TIMING: Timing = (6, 100, 16, 60, 300, 1_000_000_000_000, 12, 1200, 120, 120);
 // Chain, nonce, code IDs (11 slots), project, optional charter, ABI commitment,
 // scoped message headers verified against Sails metadata before deployment, timing.
+pub type Centers = (u8, [(i32, i32); 9]);
+pub fn centers((count, slots): &Centers) -> &[(i32, i32)] {
+    let n = usize::from(*count);
+    assert!((1..=9).contains(&n) && (n != 1 || slots[0] == (0, 0)));
+    assert!(slots[n..].iter().all(|p| *p == (0, 0)));
+    for (i, &(x, y)) in slots[..n].iter().enumerate() {
+        assert!((-524287..=524286).contains(&x) && (-524287..=524286).contains(&y));
+        assert!(
+            slots[..i]
+                .iter()
+                .all(|&(a, b)| x.abs_diff(a).max(y.abs_diff(b)) >= 4)
+        );
+    }
+    &slots[..n]
+}
 pub type Spec = (
     Hash,
     Hash,
@@ -26,9 +41,10 @@ pub type Spec = (
     Header,
     Header,
     Timing,
+    Centers,
 );
 pub const ATTEST: Header = [
-    71, 77, 1, 16, 95, 39, 199, 254, 82, 59, 136, 1, 1, 0, 0, 0,
+    71, 77, 1, 16, 139, 28, 104, 220, 132, 53, 251, 137, 1, 0, 0, 0,
 ];
 pub const GRANT: Header = [
     71, 77, 1, 16, 79, 155, 55, 61, 213, 22, 146, 160, 2, 0, 0, 0,
@@ -63,7 +79,8 @@ pub struct Manifest {
 }
 impl Manifest {
     pub fn derive(spec: Spec) -> Self {
-        let (network, nonce, codes, project, charter, abi, attest, grant, timing) = spec;
+        let (network, nonce, codes, project, charter, abi, attest, grant, timing, sites) = spec;
+        centers(&sites);
         assert!(![network, nonce, abi].contains(&[0; 32]));
         assert!(project != ActorId::zero() && attest == ATTEST && grant == GRANT);
         assert!(
@@ -78,7 +95,7 @@ impl Manifest {
                 && timing.8 > 0
                 && timing.9 > 0
         );
-        let salt: Hash = Blake2b::<U32>::digest((b"MAW/World/v4", spec).encode()).into();
+        let salt: Hash = Blake2b::<U32>::digest((b"MAW/World/v5", spec).encode()).into();
         let mut peers = [ActorId::zero(); 11];
         let mut mask = 0;
         for (index, code) in codes.iter().enumerate() {
@@ -237,6 +254,7 @@ pub fn fixture() -> Spec {
         ATTEST,
         GRANT,
         DEFAULT_TIMING,
+        (1, [(0, 0); 9]),
     )
 }
 
@@ -247,13 +265,17 @@ mod tests {
     fn changing_chain_recipient_or_abi_changes_every_peer() {
         let original = fixture();
         let m = Manifest::derive(original);
-        for i in 0..5 {
+        for i in 0..6 {
             let mut changed = original;
             match i {
                 0 => changed.0 = [21; 32],
                 1 => changed.1 = [21; 32],
                 2 => changed.2[LAND] = [21; 32],
                 3 => changed.3 = ActorId::new([21; 32]),
+                5 => {
+                    changed.9.0 = 2;
+                    changed.9.1[1] = (4, 0);
+                }
                 _ => changed.5 = [21; 32],
             }
             let next = Manifest::derive(changed);
@@ -294,4 +316,32 @@ mod tests {
         spec.2[GOVERNANCE] = [19; 32];
         Manifest::derive(spec);
     }
+}
+
+#[test]
+fn genesis_config_is_canonical_and_leaves_room_for_rings() {
+    let mut slots = [(0, 0); 9];
+    for (i, p) in slots.iter_mut().enumerate() {
+        *p = (i as i32 * 4, 0);
+    }
+    assert_eq!(centers(&(9, slots)), slots);
+    for (n, first) in [
+        (0, (0, 0)),
+        (10, (0, 0)),
+        (1, (1, 0)),
+        (2, (4, 0)),
+        (2, (1, 3)),
+        (2, (524287, 0)),
+        (2, (-524288, 0)),
+        (2, (0, 524287)),
+        (2, (0, -524288)),
+    ] {
+        let mut c = (n, [(0, 0); 9]);
+        c.1[0] = first;
+        if n == 2 {
+            c.1[1] = (4, 0);
+        }
+        assert!(std::panic::catch_unwind(|| centers(&c)).is_err());
+    }
+    assert!(std::panic::catch_unwind(|| centers(&(8, slots)).len()).is_err());
 }

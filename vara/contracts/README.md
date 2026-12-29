@@ -1,17 +1,17 @@
 # Vara program catalog
 
-[ABI 40](../scripts/foundation-contracts-v40.json) uses the [shared reveal and stock limits](shared/continent.rs). World issues geography and priority. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
+[ABI 42](../scripts/foundation-contracts-v42-positions.json) uses the [shared reveal and stock limits](shared/continent.rs). World seals immutable geography and priority evidence. Land fetches facts by signed coordinate and keeps separate title and balance overrides. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
 
 [Beacon](beacon/README.md) verifies quicknet signatures independently of the foundation role table. Its address is pinned by World code.
 
 [Blockchain](../../README.md) · [Contract domains](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md) · [Long-term interfaces](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md)
 
-The active Vara implementation consists of **eleven independent foundation programs**, on-demand [partition programs](partition/README.md) created by World, a **shared source-only primitive layer**, and an isolated **legacy archive**. All eleven active programs derive each other's addresses deterministically from a common creation `Spec` (including genesis `Timing` bounds) in [shared/manifest.rs](shared/manifest.rs) with no shared global storage and no admin address-wiring step.
+The active Vara implementation consists of **eleven independent foundation programs**, on-demand [partition programs](partition/README.md) created by World or Land, and a **shared source-only primitive layer**. All eleven active programs derive each other's addresses deterministically from a common creation `Spec` (including genesis `Timing` bounds and 1–9 signed center coordinates) in [shared/manifest.rs](shared/manifest.rs) with no shared global storage and no admin address-wiring step.
 
 - **Default static game (7 programs)**: `WorldRegistry`, `Environment`, `Catalog`, `Resident`, `World`, `Land`, and `Message`.
 - **Optional governance, treasury, and business extensions (+4 programs)**: `Governance`, `VotingBond`, `Workshop`, and `Treasury`.
 
-Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build the eleven foundation Wasm artifacts and the storage program, and verify [contract headers and code IDs](../scripts/foundation-contracts-v40.json).
+Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build the eleven foundation Wasm artifacts and the storage program, and verify [contract headers and code IDs](../scripts/foundation-contracts-v42-positions.json).
 
 ## Active foundation programs (slots 0–10)
 
@@ -21,7 +21,7 @@ Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build
 | `1` | [Environment](environment/README.md) | Required | Read-only world clock, sky, seasons, and weather calculations |
 | `2` | [Catalog](catalog/README.md) | Required | Append-only type editions and authorized publisher identities |
 | `3` | [Resident](resident/README.md) | Required | Birth coordination, permanent identity, wallet handover, and single-action authorization hub |
-| `4` | [World](world/README.md) | Required | Coordinate grid (unrestricted expansion within continent cap), Surface 6 terrain reveal, original stocks, movement, exploration rounds, and presence |
+| `4` | [World](world/README.md) | Required | Coordinate grid (unrestricted expansion within continent cap), Surface 7 terrain reveal, original stocks, movement, exploration rounds, and presence |
 | `5` | [Land](land/README.md) | Required | Parcel titles, remaining stocks, inventory, gathering, preparation, purchases, and manufacturing orders |
 | `6` | [Message](message/README.md) | Game optional | Local plot conversation ledger with governable cooldown/proof windows |
 | `7` | [Governance](governance/README.md) | Charter optional | Optional genesis-bound charter for proposals, dual review, voting, L2 rule updates, treasury burns, and office rotation |
@@ -46,7 +46,7 @@ Apply the [change policy](../../README.md#rule-change-policy) per on-chain rule:
 
 | Level | Enforced boundary | Active implementation |
 | --- | --- | --- |
-| **L0 · Fixed** | Genesis origin, deterministic 11-slot bindings, genesis `Timing` floor, permanent IDs, finite resource caps, and fund conservation have no wallet override. | [shared/manifest.rs](shared/manifest.rs), [shared/funds.rs](shared/funds.rs), [World](world/README.md) |
+| **L0 · Fixed** | Genesis origin, deterministic 11-slot bindings, genesis `Timing` floor, permanent coordinates, finite resource caps, and fund conservation have no wallet override. | [shared/manifest.rs](shared/manifest.rs), [shared/funds.rs](shared/funds.rs), [World](world/README.md) |
 | **L1 · Append only** | Authorized catalog editions, birth records, issuance history, and effective rule logs persist; transfers only update control. | [Catalog](catalog/README.md), [Resident](resident/README.md), [shared/rules.rs](shared/rules.rs) |
 | **L2 · Bounded** | Governance may adjust all public prices (explore, buy, birth, transfer, travel base), 0–100% burn/treasury splits, business windows and [survey, purchase and travel limits](shared/limits.rs) within notice periods. Accepted orders keep original terms. | [Governance](governance/README.md), [Treasury](treasury/README.md), [shared/rules.rs](shared/rules.rs) |
 | **L3 · Succession** | One-way freeze, reconciliation, irreversible seal, and successor activation while preserving history and balances. | [WorldRegistry](world-registry/README.md), [Workshop](workshop/README.md) |

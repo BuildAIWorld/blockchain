@@ -6,7 +6,7 @@ use log::Log;
 #[derive(Encode)]
 #[codec(crate=scale_codec)]
 pub struct Store<K, V> {
-    keys: BTreeMap<K, u64>,
+    keys: KeyIndex<K>,
     rows: Log<Option<V>>,
     free: Vec<u64>,
 }
@@ -25,6 +25,29 @@ impl<K: Ord, V> Store<K, V> {
     }
     pub fn is_empty(&self) -> bool {
         self.keys.is_empty()
+    }
+    #[allow(dead_code)]
+    pub(crate) fn first_keys(&self, limit: usize) -> Vec<K>
+    where
+        K: Copy,
+    {
+        self.keys.keys().take(limit).copied().collect()
+    }
+    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.keys
+            .iter()
+            .map(|(k, i)| (k, self.rows.get(*i).unwrap().as_ref().unwrap()))
+    }
+    #[cfg(test)]
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.iter().map(|(_, v)| v)
+    }
+    #[cfg(test)]
+    pub fn keys(&self) -> impl Iterator<Item = &K> {
+        self.keys.keys()
+    }
+    pub fn clear(&mut self) {
+        *self = Self::default();
     }
     pub fn contains_key(&self, key: &K) -> bool {
         self.keys.contains_key(key)
@@ -79,4 +102,17 @@ fn page_reuse_is_not_a_second_key() {
     }
     assert_eq!(s.insert(140, 90), Some(0));
     assert_eq!(s[&140], 90);
+}
+
+#[cfg(test)]
+impl<K: Ord + core::fmt::Debug, V: core::fmt::Debug> core::fmt::Debug for Store<K, V> {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        out.debug_map().entries(self.iter()).finish()
+    }
+}
+#[cfg(test)]
+impl<K: Ord, V: PartialEq> PartialEq for Store<K, V> {
+    fn eq(&self, other: &Self) -> bool {
+        self.iter().eq(other.iter())
+    }
 }

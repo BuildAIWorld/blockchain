@@ -1,6 +1,6 @@
 # Quicknet verifier
 
-The ABI 40 callback uses the Rounds service header from the [local build](../../scripts/foundation-contracts-v40.json). The offline build checks the Wasm code ID and derived address against the World sender check. Relay scripts for deployed worlds retain their original binding.
+The ABI 41 callback uses the Rounds service header from the [local build](../../scripts/foundation-contracts-v41.json). The offline build checks the Wasm code ID and derived address against the World sender check. The callback and verifier code match ABI 40. Round zero uses the same verifier as player surveys.
 
 Stateless auxiliary program outside the eleven-role [manifest](../README.md).
 Anyone can deliver a public quicknet signature. The only outgoing message is

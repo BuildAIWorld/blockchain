@@ -50,7 +50,7 @@ impl Record {
             || self.signature.is_some()
             || target(self.sealed_ms)? != pulse
             || now < last.0
-            || now >= end.checked_add(window)?
+            || (round != 0 && now >= end.checked_add(window)?)
             || ms < GENESIS + (u64::from(pulse) - 1) * 3000
         {
             return None;
@@ -75,9 +75,16 @@ impl Record {
 }
 
 impl Geography {
+    // One permanent genesis record and at most four unarchived rounds.
+    pub(crate) fn sample_at(&self, round: u32) -> Option<&Record> {
+        Some(&self.samples.iter().find(|r| r.0 == round)?.1)
+    }
+    pub(crate) fn sample_mut(&mut self, round: u32) -> Option<&mut Record> {
+        Some(&mut self.samples.iter_mut().find(|r| r.0 == round)?.1)
+    }
     pub(crate) fn movement_event(&mut self, event: Event) {
-        if event.1 < self.deadline {
-            self.samples.entry(self.round).or_default().add(event);
+        if self.round != 0 && event.1 < self.deadline {
+            self.sample_mut(self.round).unwrap().add(event);
         }
     }
 }

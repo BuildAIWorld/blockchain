@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { blake2AsHex } from '@polkadot/util-crypto'
+import { genesisSlots } from './foundation-deploy.mjs'
 import { checkOrigin, checkPolicy } from './project-control.mjs'
 import {
   soloPath,
@@ -13,14 +14,14 @@ import {
   limitsType,
   reader,
 } from './contract-release.mjs'
-import { beacon as original, verifier37 } from './beacon.mjs'
+import { beacon as original, verifier40 } from './beacon.mjs'
 import { onDev } from './chain.mjs'
-import current from './foundation-contracts-v38.json' with { type: 'json' }
+import current from './foundation-contracts-v42-positions.json' with { type: 'json' }
 import historical from './foundation-contracts-v32.json' with { type: 'json' }
 
 export async function evidence(ctx, solo = false) {
   const reviewed = solo ? current : historical
-  const beacon = solo ? verifier37 : original
+  const beacon = solo ? verifier40 : original
   const { api } = ctx
   const count = 11
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
@@ -48,8 +49,9 @@ export async function evidence(ctx, solo = false) {
   assert.equal(verifier.state.initialized, null)
   const limit = api.consts.gear.schedule.toJSON().limits.codeLen
   const { read, encode } = reader(ctx, peers, reviewed)
-  const specType =
+  const baseSpec =
     '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32))'
+  const specType = solo ? baseSpec.slice(0, -1) + ',(u8,[(i32,i32);9]))' : baseSpec
   const descriptor = await read(
     0,
     'Directory.Descriptor',
@@ -67,9 +69,10 @@ export async function evidence(ctx, solo = false) {
     abiHash,
   ])
   assert.deepEqual([world, registered, required, accepted], [pin.root.origin, peers, 2047, 2047])
+  if (solo) assert.deepEqual(spec[9], genesisSlots(pin.centers))
   const body = encode(specType, spec)
   assert.equal(
-    blake2AsHex(Buffer.concat([Buffer.from('MAW/World/v4'), Buffer.from(body, 'hex')])),
+    blake2AsHex(Buffer.concat([Buffer.from(solo ? 'MAW/World/v5' : 'MAW/World/v4'), Buffer.from(body, 'hex')])),
     world,
   )
   assert(clock[0] > 0 && clock[1] > 0)
@@ -155,34 +158,39 @@ export async function evidence(ctx, solo = false) {
     founder.slice(2) + update([10, 32, 4, 4, 128]),
   )
   const uploads = []
-  for (let n = end; n > 0 && uploads.length < count; n--) {
+  for (let n = end; n > (solo ? pin.control.block : 0) && uploads.length < count; n--) {
     const hash = await api.rpc.chain.getBlockHash(n)
     const { block } = await api.rpc.chain.getBlock(hash)
     for (const tx of block.extrinsics) {
-      if (!api.tx.gear.uploadProgram.is(tx.method)) continue
-      const [code, salt, init] = tx.method.args
-      if (salt.toHex() !== pin.root.origin) continue
-      assert(tx.isSigned && tx.signer.type === 'Id')
-      assert.equal(tx.signer.value.toHex(), founder)
-      const codeId = blake2AsHex(code.toU8a(true))
-      const role = pin.codes.indexOf(codeId)
-      assert(role >= 0)
-      assert.equal(init.toHex(), reviewed[role].headers['Program.New'] + body)
-      const address = peers[role]
-      const active = (await view.query.gearProgram.programStorage(address)).toJSON()?.active
-      assert.equal(active?.codeId, codeId)
-      const instrumented = (await view.query.gearProgram.instrumentedCodeStorage(codeId)).unwrap()
-        .bytes.length
-      assert(instrumented <= limit)
-      uploads.push({
-        role,
-        address,
-        codeId,
-        instrumented,
-        height: n,
-        block: hash.toHex(),
-        tx: tx.hash.toHex(),
-      })
+      const calls = api.tx.utility.batchAll.is(tx.method) ? tx.method.args[0] : [tx.method]
+      for (const call of calls) {
+        const reuse = api.tx.gear.createProgram.is(call)
+        if (!reuse && !api.tx.gear.uploadProgram.is(call)) continue
+        const [code, salt, init] = call.args
+        if (salt.toHex() !== pin.root.origin) continue
+        assert(tx.isSigned && tx.signer.type === 'Id')
+        assert.equal(tx.signer.value.toHex(), founder)
+        const codeId = reuse ? code.toHex() : blake2AsHex(code.toU8a(true))
+        const role = pin.codes.indexOf(codeId)
+        assert(role >= 0)
+        assert.equal(init.toHex(), reviewed[role].headers['Program.New'] + body)
+        const address = peers[role]
+        const active = (await view.query.gearProgram.programStorage(address)).toJSON()?.active
+        assert.equal(active?.codeId, codeId)
+        const instrumented = (await view.query.gearProgram.instrumentedCodeStorage(codeId)).unwrap()
+          .bytes.length
+        assert(instrumented <= limit)
+        uploads.push({
+          role,
+          reuse,
+          address,
+          codeId,
+          instrumented,
+          height: n,
+          block: hash.toHex(),
+          tx: tx.hash.toHex(),
+        })
+      }
     }
   }
   uploads.sort((a, b) => a.role - b.role)
@@ -190,7 +198,7 @@ export async function evidence(ctx, solo = false) {
     uploads.map((p) => p.role),
     Array.from({ length: count }, (_, i) => i),
   )
-  assert.equal(pin.abi, solo ? 38 : 32)
+  assert.equal(pin.abi, solo ? 42 : 32)
   assert.equal(pin.deployment, pin.abi)
   assert.equal(pin.birth, peers[3])
   assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])
@@ -223,7 +231,7 @@ export async function evidence(ctx, solo = false) {
     clock,
     mandate,
     uploads,
-    ...(solo ? { officers, signer: founder, control: pin.control, origins: await verifyOrigins({ read, encode }, at) } : {}),
+    ...(solo ? { officers, signer: founder, control: pin.control, origins: await verifyOrigins({ read, encode }, at, pin.centers) } : {}),
     transitions,
   }
 }

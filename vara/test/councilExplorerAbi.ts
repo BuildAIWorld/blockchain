@@ -5,7 +5,7 @@ import { specType } from '../sdk/foundation.js'
 // Check the browser allowlist against the actual Sails receiver and signature,
 // not just header names (which don't distinguish queries from commands).
 const aliases: Record<string, string> = {
-  ActorId: 'H256', MessageId: 'H256', Hash: 'H256', String: 'Text', CoordinateKey: 'u64', Point: '(i32,i32)', Spec: specType,
+  ActorId: 'H256', MessageId: 'H256', Hash: 'H256', String: 'Text', CoordinateKey: 'u64', Point: '(i32,i32)', Spec: specType.slice(0,-1)+',(u8,[(i32,i32);9]))',
   ResidentRef: '((H256,H256),u32,u64,u64)', Proof: '(H256,H256,u32,H256)',
   Plan: '(H256,H256,u32,u32)', Seal: '(H256,H256,H256,u32)', Key: '(H256,u128)',
   Terms: '(u8,u64,u64,u32,u32,u128)', Receipt: '(u8,u8,u32,Vec<u64>,u128,u128,u32)',

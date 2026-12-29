@@ -44,7 +44,8 @@ impl Geography {
         now: u32,
     ) -> bool {
         let (personal, entries, players, ..) = self.survey_capacity(now).4;
-        if self.atlas.rounds.len() >= 4
+        if round == 0
+            || self.atlas.rounds.len() >= 4
             || !self.regions.pending.is_empty()
             || round == u32::MAX
             || !self.lifecycle.permits(EXPLORE, now)
@@ -233,26 +234,36 @@ impl World {
         {
             return CommandReply::new(0).with_value(value);
         }
+        if !self.fresh(key).await {
+            return CommandReply::new(0).with_value(value);
+        }
         let terms = (action, token, quote.0, quote.1, quote.4, value);
         let Some(req) = action::Request::begin(self, key, terms, (origin, &route, &request, quote))
         else {
             return CommandReply::new(0).with_value(value);
         };
+        self.state.borrow_mut().archive.checking += value;
         let allowed = req.check().await;
         let mut keys = partitions::path(origin.0, route.as_ref());
         if let Some((_, ids)) = &request {
             partitions::halo(&mut keys, ids);
         }
         let rows = if allowed { self.load(keys).await } else { None };
+        let row = if rows.is_some() {
+            self.location(token).await
+        } else {
+            None
+        };
         let mut s = self.state.borrow_mut();
         if !req.take(&mut s) {
             return CommandReply::new(0);
         }
         let first = s.pending.is_empty();
         let project = self.binding.manifest.treasury();
-        let status = rows
+        let status = row
             .is_some()
             .then(|| {
+                s.install_position(token, row.unwrap());
                 s.restore(rows.unwrap());
                 s.travel_request(
                     key,
@@ -273,6 +284,7 @@ impl World {
         let Some(status) = status else {
             req.reject(&mut s, project);
             s.finish_action(&self.binding, key);
+            s.send_position(token);
             return CommandReply::new(0);
         };
         if status == REGISTERED {
@@ -282,6 +294,7 @@ impl World {
         } else {
             s.disburse_to(key, self.binding.manifest.peers[manifest::TREASURY]);
             s.finish_action(&self.binding, key);
+            s.send_position(token);
         }
         CommandReply::new(status)
     }
@@ -468,4 +481,17 @@ impl funds::Funds {
         order.terms = terms;
         order.trip = Some(trip);
     }
+}
+
+#[test]
+fn a_floating_or_diagonal_survey_never_seeds_a_new_frontier() {
+    let mut s = Geography::unopened(&[(0, 0)]);
+    s.generate([9; 32]);
+    s.round = 1;
+    let edge = id(1, 1);
+    assert!(!s.connected_survey(edge, &[id(2, 2)]));
+    assert!(!s.connected_survey(edge, &[id(99, 98), id(99, 99)]));
+    assert!(!s.connected_survey(edge, &[id(2, 1), id(3, 2)]));
+    assert!(s.connected_survey(edge, &[id(2, 2), id(2, 1)]));
+    assert_eq!(s.grid.revealed, 9);
 }

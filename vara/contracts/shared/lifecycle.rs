@@ -21,7 +21,7 @@ pub struct Lifecycle {
     pub cooldown_blocks: u32,
     pub pauses: BTreeMap<u8, Pause>,
     pub notice: Option<Notice>,
-    pub(crate) proposals: BTreeMap<Hash, ()>,
+    pub(crate) proposals: Decisions,
     pub archive: Option<Archive>,
 }
 impl Default for Lifecycle {
@@ -30,7 +30,9 @@ impl Default for Lifecycle {
     }
 }
 impl Lifecycle {
-    pub fn with_timing((notice_blocks, drain_blocks, max_pause, cooldown_blocks): (u32, u32, u32, u32)) -> Self {
+    pub fn with_timing(
+        (notice_blocks, drain_blocks, max_pause, cooldown_blocks): (u32, u32, u32, u32),
+    ) -> Self {
         Self {
             emergency: ActorId::zero(),
             governance: ActorId::zero(),
@@ -139,5 +141,19 @@ impl Lifecycle {
         self.proposals.insert(proposal, ());
         self.notice = Some((next, code, proposal, now, stop, end));
         true
+    }
+}
+
+// One full 32-byte proposal ID per decision. Reuse the existing exact
+// request index in all three ledgers without a second hash tree.
+#[derive(Default, Encode)]
+#[codec(crate=scale_codec)]
+pub(crate) struct Decisions(Store<(ActorId, u128), ()>);
+impl Decisions {
+    pub fn contains_key(&self, key: &Hash) -> bool {
+        self.0.contains_key(&(ActorId::new(*key), 0))
+    }
+    pub fn insert(&mut self, key: Hash, (): ()) {
+        self.0.insert((ActorId::new(key), 0), ());
     }
 }

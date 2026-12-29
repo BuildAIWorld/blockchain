@@ -1,8 +1,38 @@
 use crate::*;
+
+impl assets::Assets {
+    pub fn remaining(&self, id: CoordinateKey, initial: [u32; 2]) -> [u32; 2] {
+        self.ground.get(&id).copied().unwrap_or(initial)
+    }
+
+    fn extract(
+        &mut self,
+        who: TokenId,
+        id: CoordinateKey,
+        initial: [u32; 2],
+        kind: u8,
+        expected: u32,
+        n: u32,
+    ) -> bool {
+        let mut stock = self.remaining(id, initial);
+        let Some(balance) = stock.get_mut(kind as usize) else {
+            return false;
+        };
+        if !(1..=10).contains(&n) || *balance != expected || n > *balance {
+            return false;
+        }
+        *balance -= n;
+        // Zero is a real exhausted deposit. Never fall back to the original.
+        self.ground.insert(id, stock);
+        self.credit_harvest(who, kind as usize, n as u64);
+        true
+    }
+}
+
 impl State {
-    // Evaluate priority at execution, after asynchronous resident authorization.
     pub fn harvest(
         &mut self,
+        facts: &Facts,
         who: TokenId,
         id: CoordinateKey,
         kind: u8,
@@ -10,13 +40,13 @@ impl State {
         n: u32,
         now: u32,
     ) -> bool {
-        let Some(mut p) = self.plot(id) else {
+        let Some((_, _, until, _, initial)) = facts.get(id) else {
             return false;
         };
+        let p = self.title_at(id);
         if who == 0
-            || self.conflicts.contains_key(&id)
-            || (p.owner == 0 && now < self.originals[&id].2)
-            || !p.rights.unlocked(assets::NO_HARVEST)
+            || (p.owner == 0 && now < until)
+            || !p.rights.unlocked(title::NO_HARVEST)
             || (p.owner != 0
                 && who
                     != if p.rights.user != 0 {
@@ -24,21 +54,14 @@ impl State {
                     } else {
                         p.owner
                     })
-            || !matches!(n, 1..=10)
         {
             return false;
         }
-        let stock = match kind {
-            0 => &mut p.wood,
-            1 => &mut p.ore,
-            _ => return false,
-        };
-        if *stock != remaining || n > *stock {
+        let first = !self.titles.contains_key(&id) && !self.assets.ground.contains_key(&id);
+        if !self.assets.extract(who, id, initial, kind, remaining, n) {
             return false;
         }
-        *stock -= n;
-        self.plots.insert(id, p);
-        self.credit_harvest(who, kind as usize, n as u64);
+        self.touched += u64::from(first);
         true
     }
 }
