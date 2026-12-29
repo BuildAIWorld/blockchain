@@ -1,3 +1,4 @@
+import { point } from './foundationWire.js'
 import { tileAt } from './foundationTiles.js'
 import { validPriority } from './foundationLimits.js'
 // A quote is bound to one verified foundation and one finalized snapshot.
@@ -36,7 +37,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
     s.read(
       4,
       'Rounds.Status',
-      '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
+      '(u32,u32,u32,u64,u128,Vec<(i32,i32)>,Option<(u32,Vec<(i32,i32)>,u128)>)',
       encodedToken,
     ) as Promise<Status>,
     rulesAt(s),
@@ -122,9 +123,9 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
         client.target(
           3,
           'Birth.Apply',
-          encode('(u128,u64,Text,u32,u8,u32,u32,(u32,u32),Option<(u32,H256)>)', [
+          encode('(u128,(i32,i32),Text,u32,u8,u32,u32,(u32,u32),Option<(u32,H256)>)', [
             a.nonce,
-            a.tile,
+            point(a.tile),
             literal(a.name),
             a.model,
             a.gender,
@@ -223,10 +224,10 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
           client.target(
             6,
             'Conversation.Say',
-            encode('(u64,u64,u64,u64,u64,u32,Text)', [
+            encode('(u64,u64,(i32,i32),u64,u64,u32,Text)', [
               token,
               a.epoch,
-              a.id,
+              point(a.id),
               a.revision,
               a.previous,
               a.until,
@@ -255,7 +256,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
             4,
             'WorldMobility.QuoteRoute',
             'Option<(u64,u128)>',
-            encode('(u64,(u16,Vec<u8>))', [start, route]),
+            encode('((i32,i32),(u16,Vec<u8>))', [point(start), route]),
           )) as [number, string] | null)
         : [start, 0]
       check(price && price[0] === a.path.at(-1) && BigInt(price[1]!) === a.fare)
@@ -271,7 +272,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
             validPriority(a.priority, n),
         )
         for (const [i, id] of a.ids.entries()) {
-          const encoded = encode('u64', id)
+          const encoded = encode('(i32,i32)', point(id))
           const [title, rows] = await Promise.all([
             s.read(
               5,
@@ -279,14 +280,9 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
               'Option<(i8,u8,u64,u64,u64,u8,u64,u64,u64)>',
               encoded,
             ) as Promise<number[] | null>,
-            s.read(
-              4,
-              'GeographyView.Page',
-              'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>',
-              encoded,
-            ) as Promise<[number, number, number, number][]>,
+            tileAt(s,id),
           ])
-          const cell = rows[0]
+          const cell = rows?.[0]
           check(
             title?.[1] === 1 &&
               cell?.[0] === id &&
@@ -300,16 +296,16 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
             5,
             'Operations.Buy',
             encode(
-              '(u128,u64,Vec<u64>,(u64,u32),u32,Vec<u8>,(u32,u32),((u64,u64),(u16,Vec<u8>),u128))',
+              '(u128,u64,Vec<(i32,i32)>,(u64,u32),u32,Vec<u8>,(u32,u32),(((i32,i32),u64),(u16,Vec<u8>),u128))',
               [
                 a.nonce,
                 token,
-                a.ids,
+                a.ids.map(point),
                 expected,
                 a.until,
                 a.priority,
                 scope,
-                [[start, a.revision], route, a.fare],
+                [[point(start), a.revision], route, a.fare],
               ],
             ),
           ),
@@ -326,9 +322,9 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
               : nextRuleBlock === null || now + rules.window <= nextRuleBlock),
         )
       const params =
-        encode('(u128,u64,(u64,u64))', [a.nonce, token, [start, a.revision]]) +
+        encode('(u128,u64,((i32,i32),u64))', [a.nonce, token, [point(start), a.revision]]) +
         (steps ? encode('(u16,Vec<u8>)', route) : '') +
-        (n ? encode('(u32,Vec<u64>)', [round, a.targets]) : '') +
+        (n ? encode('(u32,Vec<(i32,i32)>)', [round, a.targets.map(point)]) : '') +
         encode('((u64,u32,u16,u8,u32),(u32,u32))', [[a.epoch, version, 1, 1, a.until], scope])
       return tx(
         4,
@@ -356,7 +352,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
           a.remaining <= 0xffffffff,
       )
       const title = (await s.read(
-        5, 'Estate.Title', 'Option<(i8,u8,u64,u64,u64,u8,u64,u64,u64)>', encode('u64', a.id),
+        5, 'Estate.Title', 'Option<(i8,u8,u64,u64,u64,u8,u64,u64,u64)>', encode('(i32,i32)', point(a.id)),
       )) as number[] | null
       check(title && BigInt(title[6]!) === a.revision && !title[8] && !(title[5]! & 4))
       if (title[2]) check((title[4] || title[2]) === token)
@@ -369,10 +365,10 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
         client.target(
           5,
           'Operations.Harvest',
-          encode('(u128,u64,u64,u8,u32,u32,u64,(u64,u32),u32,(u32,u32))', [
+          encode('(u128,u64,(i32,i32),u8,u32,u32,u64,(u64,u32),u32,(u32,u32))', [
             a.nonce,
             token,
-            a.id,
+            point(a.id),
             a.resource,
             a.remaining,
             a.count,
@@ -391,10 +387,10 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
         client.target(
           5,
           'Operations.PrepareLand',
-          encode('(u128,u64,u64,u64,(u64,u32),u32,(u32,u32))', [
+          encode('(u128,u64,(i32,i32),u64,(u64,u32),u32,(u32,u32))', [
             a.nonce,
             token,
-            a.id,
+            point(a.id),
             a.revision,
             expected,
             a.until,

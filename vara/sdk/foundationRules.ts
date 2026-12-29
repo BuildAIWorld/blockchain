@@ -127,7 +127,7 @@ export async function rulesAt(s: Snapshot) {
   const ttl = handovers[4]
   const birth = price(fee)
   const transfer = price(handoverFee)
-  const [terrain, tariff, mode, steps, base, weights] = manifest
+  const [travelVersion, tariff, mode, steps, base, weights] = manifest
   const travel = price(base)
   if (
     ![version, window, ttl, ...(nextRuleBlock === null ? [] : [nextRuleBlock])].every(
@@ -137,7 +137,7 @@ export async function rulesAt(s: Snapshot) {
     surveyLimit !== capacity.round.values.survey ||
     limits[2] !== capacity.round.values.entries ||
     players !== capacity.round.values.players ||
-    terrain !== 6 ||
+    travelVersion !== 6 ||
     tariff !== 1 ||
     mode !== 1 ||
     steps !== capacity.current.values.steps ||

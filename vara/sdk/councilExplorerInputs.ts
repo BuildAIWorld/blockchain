@@ -1,6 +1,7 @@
 import { VARA_LOCAL } from './config.js'
 import type { Foundation } from './foundation.js'
 import type { ExplorerField } from './councilExplorerTypes.js'
+import { point } from './foundationWire.js'
 import { worldPoint } from './worldGrid.js'
 
 function valid(ok: unknown, field: string): asserts ok {
@@ -15,7 +16,10 @@ export function inputs(signature: string): ExplorerField[] {
     .replace(/key: (Key|\(ActorId, u128\))/, 'who: ActorId, nonce: u128')
     .replace('subject: ResidentRef', 'subject: u64')
     .replace('route: (u16, Vec<u8>)', 'route: route')
-    .replace('ids: Vec<Id>', 'ids: plots')
+    .replace('plots: Vec<Point>', 'ids: plots')
+    .replace(/(?:coordinates::)?Point/g,'u64')
+    .replace('scope: (u8, u64)', 'kind: u8, index: u64')
+    .replace('source: Option<MessageId>', 'source: H256')
     .replace('offsets: Vec<u16>', 'offsets: offsets')
     .replace('id: Id', 'plot: u64')
     .replace(
@@ -89,7 +93,7 @@ export function argumentsFor(
           : undefined
       valid(typeof text === 'string', name)
       if (name === 'plot' || (name === 'start' && fields.some((f) => f.type === 'route'))) {
-        return client.encode('u64', plot(text, name))
+        return client.encode('(i32,i32)', point(plot(text, name)))
       }
       if (name === 'subject') {
         const token = integer(text, name, 1n, (1n << 64n) - 1n)
@@ -102,7 +106,7 @@ export function argumentsFor(
       }
       if (type === 'H256') {
         valid(/^0x[0-9a-fA-F]{64}$/.test(text), name)
-        return client.encode(type, text)
+        return name === 'source' ? client.encode('Option<H256>', /^0x0+$/.test(text) ? null : text) : client.encode(type, text)
       }
       if (type === 'Option<u32>') {
         return client.encode(type, text === '' ? null : integer(text, name, 0n, 0xffffffffn))
@@ -122,8 +126,8 @@ export function argumentsFor(
         const ids = text.split(',')
         valid(ids.length <= 256, name)
         return client.encode(
-          'Vec<u64>',
-          ids.map((id) => plot(id.trim(), name)),
+          'Vec<(i32,i32)>',
+          ids.map((id) => point(plot(id.trim(), name))),
         )
       }
       if (type === 'route') {
@@ -139,7 +143,7 @@ export function argumentsFor(
         type === 'i32'
           ? integer(text, name, -2147483648n, 2147483647n)
           : integer(text, name, 0n, (1n << BigInt(type.slice(1))) - 1n)
-      if (name === 'x' || name === 'z') valid(n >= -8192n && n < 8192n, name)
+      if (name === 'x' || name === 'y') valid(n >= -8192n && n < 8192n, name)
       if (/^c[0-3]$/.test(name) || name === 'altitude') valid(n >= -100000n && n <= 100000n, name)
       if (name === 'relief') valid(n >= 0n && n <= 100000n, name)
       if (name === 'water') valid(n <= 3n, name)

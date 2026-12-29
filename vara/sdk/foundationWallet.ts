@@ -16,21 +16,21 @@ export type { NetworkSelection } from './networks.js'
 
 const selection = { environment: 'dev' } as const
 function configuration(options: NetworkSelection) {
-  const { target } = selectedNetwork(options, 'game')
+  const { target, pin } = selectedNetwork(options, 'game')
   if (network.rpc !== target.rpc || !network.local) throw Error('NETWORK_PIN')
-  return target
+  return { target, centers: pin.centers }
 }
 
 export async function createGameClient(options: NetworkSelection, player?: PlayerSession) {
-  const target = configuration(options)
-  const client = await openFoundationGame(target, target.genesis, player)
+  const { target, centers } = configuration(options)
+  const client = await openFoundationGame({ ...target, centers }, target.genesis, player)
   return { ...client, plotGrid, target }
 }
 
 export async function connectWallet(...args: Parameters<typeof connect>) {
   // Ordinary builds still support node login. Direct access requires a verified world.
   if (deployment() || args[3]) {
-    const target = configuration(selection)
+    const { target } = configuration(selection)
     if (args[1] !== target.genesis) throw Error('DEV_CHAIN')
     const client = await createGameClient(selection)
     client.close()
@@ -38,7 +38,7 @@ export async function connectWallet(...args: Parameters<typeof connect>) {
   return connect(...args)
 }
 export function watchNetwork(show: (status: NetworkStatus | null) => void) {
-  const pin = configuration(selection)
+  const { target: pin } = configuration(selection)
   return watchFinality(show, pin.registry, pin.first, pin.world)
 }
 async function unavailable(): Promise<never> {
@@ -50,13 +50,13 @@ export const varaWallet: import('@myaiworld/protocol').WalletAdapter = {
   // The shared reader also serves the wallet panel before a resident is born.
   async atlas(genesis, address) {
     if (!address) throw Error('ACCOUNT_REQUIRED')
-    const pin = configuration(selection)
+    const { target: pin, centers } = configuration(selection)
     const account = varaAddress(address)
     const reader = await connectReader({ network: 'vara', genesis, address: account }, pin.registry)
     const { api } = reader.registry
     try {
       if ((await api.rpc.chain.getBlockHash(1)).toHex() !== pin.first) throw Error('DEV_CHAIN')
-      await openFoundation(reader.registry, pin)
+      await openFoundation(reader.registry, { ...pin, centers })
       return {
         close: reader.close,
         countries: unavailable,

@@ -1,3 +1,4 @@
+import { point } from './foundationWire.js'
 // Public queries on a previously finalized game frame. No wallet is required.
 import type { Foundation, Snapshot } from './foundation.js'
 import type { Neighbor, PublicLine } from './neighborhood.js'
@@ -79,7 +80,7 @@ export function publicViews(client: Foundation, get: ReturnType<typeof frames>['
       6,
       'Conversation.Messages',
       'Vec<(u64,u64,u64,u64,u64,u32,u64,Text)>',
-      encode('(u64,u64)', [plot, before]),
+      encode('((i32,i32),u64)', [point(plot), before]),
     )) as [number, number, number, number, number, number, number, string][]
     if (rows.length > 8) throw Error('PAGE')
     return rows.map(([seq, id, serial, epoch, revision, block, timestamp, text]) => {
@@ -111,7 +112,7 @@ export function publicViews(client: Foundation, get: ReturnType<typeof frames>['
       1,
       'WorldSky.SkyAt',
       'Option<(u32,u64,(i32,i32,u8),u64,u8,u32,u32,bool)>',
-      encode('(u64,Option<u32>)', [id, null]),
+      encode('((i32,i32),Option<u32>)', [point(id), null]),
     )) as Parameters<typeof decodeSky>[0] | null
     if (!row) throw Error('WORLD_SKY')
     return decodeSky(row)
@@ -121,7 +122,7 @@ export function publicViews(client: Foundation, get: ReturnType<typeof frames>['
       1,
       'WorldClimate.RegionalWeather',
       'Option<(u32,u32,(i16,u8,u16,u16,u16,i16,u8))>',
-      encode('(u64,Option<u32>)', [id, null]),
+      encode('((i32,i32),Option<u32>)', [point(id), null]),
     )) as [number, number, Parameters<typeof decodeAir>[0]] | null
     return row ? { height: row[0], slot: row[1], ...decodeAir(row[2]) } : null
   }

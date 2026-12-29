@@ -1,9 +1,11 @@
 // A viewport owns only its last complete frame. Mutable land and account data
 // never enter the immutable cache. The snapshot layer deduplicates same-head reads.
-import { worldId, worldNeighbors, worldPoint, plotLocation } from '@myaiworld/protocol'
+import { worldId, worldNeighbors, worldPoint } from '@myaiworld/protocol'
+import { hexToU8a } from '@polkadot/util'
+import { point, plot, type XY } from './foundationWire.js'
 import type { Snapshot } from './foundation.js'
 
-export const mapAbi = 38
+export const mapAbi = 42
 export type Viewport = { x: number; z: number; radius: number }
 export type Cell = [number, number, number, number, number, [number, number], number]
 type Four = [number, number, number, number]
@@ -17,21 +19,109 @@ const loaded = new WeakMap<Snapshot, Map<number, Tile>>()
 export async function tileAt(s: Snapshot, id: number) {
   const cached = loaded.get(s)?.get(id)
   if (cached) return cached
-  const { x, z } = worldPoint(id)
-  const { chunk, offset } = plotLocation(x, z)
-  const rows = (await s.read(
-    4,
-    'WorldTiles.Cells',
-    cellsType,
-    s.encode('(i32,i32,Vec<u16>)', [chunk.x, chunk.z, [offset]]),
-  )) as Tile[] | null
-  if (rows === null) return null
-  if (rows.length !== 1 || rows[0]?.[0][0] !== id) throw Error('WORLD_TILES')
-  return rows[0]
+  return (await cellsAt(s, [id]))[0] ?? null
 }
 
-export const cellsType =
-  'Option<Vec<((u64,u64,i8,u32,u32,[u32;2],u8),([i32;4],i32,u16,u8,bool,i8,i16,i16),(u8,u8,i16),([i8;4],u8,Option<i16>,Option<(u8,i16)>))>>'
+function scope(x: number, z: number) {
+  return 1 + ((x + 524288) >> 10) + ((z + 524288) >> 10) * 1024
+}
+export async function bitmapAt(s: Snapshot, x: number, z: number) {
+  const rows = await s.storage(
+    scope(x * 64, z * 64),
+    2,
+    'Option<Vec<u64>>',
+    s.encode('(i32,i32)', [x, z]),
+  )
+  if (rows === undefined) return Array<number>(64).fill(0)
+  if (!Array.isArray(rows) || rows.length !== 64) throw Error('WORLD_BITMAP')
+  return rows
+}
+export const cellsType = 'Option<Vec<((i32,i32),[u8;46])>>'
+export function unpackTile(id: number, raw: string): Tile {
+  if (!/^0x[0-9a-f]{92}$/.test(raw)) throw Error('WORLD_TILES')
+  const v = new DataView(hexToU8a(raw).buffer)
+  const i16 = (i: number) => v.getInt16(i, true)
+  const corners = [19, 21, 23, 25].map(i16) as Four
+  const drift = [27, 28, 29, 30].map((i) => v.getInt8(i)) as Four
+  const water = v.getUint8(31),
+    elevation = v.getInt8(18)
+  const mean = Math.floor(corners.reduce((a, b) => a + b, 0) / 4)
+  const relief = Math.max(...corners) - Math.min(...corners)
+  const mixed = corners.some((h) => h > 0 === !!water)
+  const level = i16(41),
+    side = v.getUint8(43),
+    founder = Number(v.getBigUint64(0, true))
+  if (!Number.isSafeInteger(founder)) throw Error('WORLD_TILES')
+  const mask = worldNeighbors(id).reduce((m, n, i) => (n < 0 ? m : m | (1 << i)), 0)
+  return [
+    [
+      id,
+      founder,
+      elevation,
+      v.getUint32(8, true),
+      v.getUint32(12, true),
+      [v.getUint8(16), v.getUint8(17)],
+      mask,
+    ],
+    [corners, mean, relief, water, mixed, elevation, i16(32), i16(34)],
+    [v.getUint8(36), v.getUint8(37), i16(38)],
+    [drift, v.getUint8(40), level === -32768 ? null : level, side === 255 ? null : [side, i16(44)]],
+  ]
+}
+async function cellsAt(s: Snapshot, ids: number[]) {
+  const [x, z] = point(ids[0]!)
+  const data = await s.storage(
+    scope(x, z),
+    1,
+    cellsType,
+    s.encode('Vec<(i32,i32)>', ids.map(point)),
+  )
+  if (data === undefined) return []
+  if (!Array.isArray(data) || data.length > ids.length) throw Error('WORLD_TILES')
+  return (data as [XY, string][]).map(([p, bytes], i) => {
+    const id = plot(p)
+    if (ids[i] !== id) throw Error('WORLD_TILES')
+    return unpackTile(id, bytes)
+  })
+}
+
+// Every revealed component includes a genesis center. Only walk into a
+// neighbouring chunk if the edge facing that chunk has a revealed cell.
+export async function allCells(s: Snapshot, centers: number[], count: number) {
+  const queue = new Map<string, [number, number]>()
+  function add(x: number, z: number) {
+    if (x >= -8192 && x < 8192 && z >= -8192 && z < 8192) queue.set(x + ',' + z, [x, z])
+  }
+  for (const id of centers) {
+    const { x, z } = worldPoint(id)
+    add(x >> 6, z >> 6)
+  }
+  const cells = new Map<number, Tile>()
+  for (const [x, z] of queue.values()) {
+    const bits = (await bitmapAt(s, x, z)).map(word)
+    if (bits[0]) add(x, z - 1)
+    if (bits[63]) add(x, z + 1)
+    const ids: number[] = []
+    bits.forEach((row, j) => {
+      if (row & 1n) add(x - 1, z)
+      if (row >> 63n) add(x + 1, z)
+      for (let i = 0; row; i++, row >>= 1n) if (row & 1n) ids.push(worldId(x * 64 + i, z * 64 + j))
+    })
+    for (let i = 0; i < ids.length; i += 256) {
+      const batch = ids.slice(i, i + 256)
+      const rows = await cellsAt(s, batch)
+      if (rows.length !== batch.length) throw Error('WORLD_TILES')
+      for (const tile of rows) {
+        if (count >= 400000000) tile[0][6] = 0
+        cells.set(tile[0][0], tile)
+      }
+    }
+    if (cells.size > count) throw Error('WORLD_PAGE')
+  }
+  if (cells.size !== count || centers.some((k) => !cells.has(k))) throw Error('WORLD_PAGE')
+  loaded.set(s, cells)
+  return [...cells.values()].map((t) => t[0]).sort((a, b) => a[0] - b[0])
+}
 type Chunk = { bitmap: bigint[]; cells: Map<number, Tile> }
 type Frame = {
   world: string
@@ -90,13 +180,7 @@ export function tileReader() {
         let prior = prev?.chunks.get(key)
         let bitmap = prior && prev?.at === s.at ? prior.bitmap : undefined
         if (!bitmap) {
-          const rows = await s.read(
-            4,
-            'WorldAtlas.Chunk',
-            'Option<Vec<u64>>',
-            s.encode('(i32,i32)', [cx, cz]),
-          )
-          if (!Array.isArray(rows) || rows.length !== 64) throw Error('WORLD_BITMAP')
+          const rows = await bitmapAt(s, cx, cz)
           bitmap = rows.map(word)
         }
         if (prior?.bitmap.some((bits, i) => (bits & bitmap[i]!) !== bits)) prior = undefined
@@ -116,12 +200,7 @@ export function tileReader() {
         }
         for (let i = 0; i < missing.length; i += 64) {
           const offsets = missing.slice(i, i + 64)
-          const result = (await s.read(
-            4,
-            'WorldTiles.Cells',
-            cellsType,
-            s.encode('(i32,i32,Vec<u16>)', [cx, cz, offsets]),
-          )) as Tile[] | null
+          const result = await cellsAt(s, offsets.map(id))
           if (!result || result.length !== offsets.length) throw Error('WORLD_TILES')
           offsets.forEach((n, k) => {
             const row = result[k]!

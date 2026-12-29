@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync, mkdtempSync } fro
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import { deployedCode } from '../dist/foundationHeaders.js'
-import reviewed from './foundation-contracts-v38.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v42-positions.json' with { type: 'json' }
 import manifest from '../package.json' with { type: 'json' }
 import './sdk-bindings.mjs'
 import { reviewedDeployment, source as release } from './sdk-pins.mjs'
@@ -69,7 +69,7 @@ async function bundle(entry, source, direct) {
     legalComments: 'eof',
   })
   const code = result.outputFiles[0].text
-  for (const file of ['game-dev-v29.json', 'game-dev-v30.json', 'game-dev-v30-solo.json', 'game-dev-v31-solo.json', 'game-dev-v32-solo.json', 'game-dev-v37-solo.json']) {
+  for (const file of ['game-dev-v29.json', 'game-dev-v30.json', 'game-dev-v30-solo.json', 'game-dev-v31-solo.json', 'game-dev-v32-solo.json', 'game-dev-v37-solo.json', 'game-dev-v38-solo.json']) {
     const old = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8')).root
     assert(!code.includes(old.address) && !code.includes(old.origin), 'Retired world in ' + entry)
   }
@@ -113,7 +113,7 @@ writeFileSync(
   JSON.stringify(
     {
       name: manifest.name,
-      version: '7.0.0',
+      version: '8.0.0',
       deployment: release,
       description: 'Vara game, council and node clients for My AI World',
       type: 'module',

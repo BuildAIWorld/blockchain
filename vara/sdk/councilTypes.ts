@@ -8,6 +8,8 @@ export type Pin = {
   block: string
   abi: number
   deployment: number
+  centers: [number, number][]
+  partitionCode: string
   root: {
     address: string
     code: string
@@ -24,7 +26,7 @@ export type Pin = {
 }
 export type ReadOnlyPin = Pick<
   Pin,
-  'network' | 'block' | 'abi' | 'deployment' | 'codes' | 'birth'
+  'network' | 'block' | 'abi' | 'deployment' | 'centers' | 'partitionCode' | 'codes' | 'birth'
 > & {
   root: Omit<Pin['root'], 'charter'> & { charter?: never }
 }

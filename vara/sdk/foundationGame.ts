@@ -499,7 +499,7 @@ export function gameClient(
           const [now] = (await snap.read(
             4,
             'Rounds.Status',
-            '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
+            '(u32,u32,u32,u64,u128,Vec<(i32,i32)>,Option<(u32,Vec<(i32,i32)>,u128)>)',
             snap.encode('u64', 0),
           )) as [number, ...unknown[]]
           requireCurrent(now >= receipt.releaseAt)

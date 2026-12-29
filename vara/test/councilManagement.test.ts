@@ -23,8 +23,8 @@ function fixture() {
   const peers = Array.from({ length: 11 }, (_, i) => key(i + 1))
   const charter = { founder: leader, committee: [key(60), key(61)] }
   const pin = {
-    abi: 38,
-    deployment: 38,
+    abi: 42,
+    deployment: 42,
     codes: peers.slice(),
     root: { charter, origin: key(63) },
   } as Pin
@@ -62,6 +62,7 @@ function fixture() {
     snapshot: async (at: string) => ({
       at,
       world: pin.root.origin,
+      storage: async () => [[[-128,-128], '0x'+'00'.repeat(46)]],
       encode,
       read: async (_role: Role, method: string) => {
         assert.ok(Object.hasOwn(reads, method), method)
@@ -367,7 +368,6 @@ test('reject premature action closure and already delivered stock before preview
   await assert.rejects(plan(voter, intent), /NOT_EXPIRED/)
   reads['Recovery.Outstanding'] = [key(1), [1, 2, 3, 4, 120, 10], key(2)]
   assert.equal((await plan(voter, intent)).target, peers[5])
-  reads['GeographyView.Page'] = [[0]]
   reads['Delivery.Receipt'] = [key(5), null]
   await assert.rejects(
     plan(voter, { action: 'deliverStock', point: { x: -128, z: -128 } }),

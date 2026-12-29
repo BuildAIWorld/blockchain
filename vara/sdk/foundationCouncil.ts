@@ -1,3 +1,4 @@
+import { bitmapAt } from './foundationTiles.js'
 // DEV only. Separate reads for the resolution, registry delivery and issuer grant.
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { u8aToHex, hexToU8a, stringToU8a } from '@polkadot/util'
@@ -305,8 +306,8 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
     valid(
       gear >= client.start &&
         count === revealed &&
-        centers.length === 12 &&
-        origins.length === 12 &&
+        centers.length > 0 && centers.length <= 9 &&
+        origins.length === centers.length &&
         origins.reduce((n, m) => n + m, 0) === population,
     )
     const sum = (
@@ -374,12 +375,7 @@ export function councilViews(client: Foundation, reg: Registry, pin: Pin) {
       cx = Math.floor(x / 64),
       cz = Math.floor(z / 64)
     valid(Number.isInteger(round) && round >= 0 && round <= 0xffffffff)
-    const rows = (await s.read(
-      4,
-      'WorldAtlas.Chunk',
-      'Option<Vec<u64>>',
-      s.encode('(i32,i32)', [cx, cz]),
-    )) as number[] | null
+    const rows = await bitmapAt(s,cx,cz) as number[]
     valid(rows)
     const journal = round
       ? ((await s.read(
@@ -449,7 +445,9 @@ export async function open(
   const reg = reader.registry
   try {
     valid((await reg.api.rpc.chain.getBlockHash(1)).toHex() === pin.block)
-    const client = await openFoundation(reg, { registry: pin.root.address, world: pin.root.origin })
+    const client = await openFoundation(reg, {
+      registry: pin.root.address, world: pin.root.origin, centers: pin.centers,
+    })
     return bindCouncil(site, pin, reg, client)
   } catch (error) {
     reader.close()

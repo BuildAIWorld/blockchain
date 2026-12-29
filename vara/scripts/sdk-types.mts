@@ -54,7 +54,7 @@ if (false) {
 Object.defineProperty(globalThis, 'location', { value: { origin: 'http://127.0.0.1:4178' } })
 if (process.execArgv.includes('--conditions=' + directCondition('dev'))) {
   assert.equal(councilTarget(dev).genesis, config.genesis)
-  assert.equal(councilTarget(dev).abi, 38)
+  assert.equal(councilTarget(dev).abi, 42)
   await assert.rejects(createGameClient(dev), /LOCAL_ONLY/)
 } else {
   assert.throws(() => councilTarget(dev), /WORLD_UNCONFIGURED/)

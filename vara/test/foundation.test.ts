@@ -1,3 +1,5 @@
+import { packed } from './partitionRows.js'
+import { plot } from '../sdk/foundationWire.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ApiPromise } from '@polkadot/api'
@@ -37,9 +39,10 @@ function fixture(n: number): Descriptor {
     selector(0, 'Directory.Attest').header,
     selector(1, 'Registration.Grant').header,
     defaultTiming,
+    [1, Array(9).fill([0,0])],
   ]
   const salt = blake2AsHex(
-    u8aConcat(stringToU8a('MAW/World/v4'), codec.createType(specType, spec).toU8a()),
+    u8aConcat(stringToU8a('MAW/World/v5'), codec.createType(specType, spec).toU8a()),
   )
   const actors = codes.map((c) =>
     c === zero
@@ -52,7 +55,8 @@ test('foundation binding checks immutable scope, code, activation and the entire
   for (const n of [6, 7, 8, 10, 11]) {
     const source = fixture(n)
     const pin = { registry: source[2][0]!, world: source[1] }
-    validateFoundation(api, pin, source)
+    validateFoundation(api, { ...pin, centers: [[0, 0]] }, source)
+    assert.throws(() => validateFoundation(api, { ...pin, centers: [[1, 1]] }, source), /WORLD_BINDING/)
     for (const alter of [
       (x: Descriptor) => (x[0][2][1] = zero),
       (x: Descriptor) => (x[0][3] = x[2][1]!),
@@ -91,8 +95,8 @@ test('hidden and undelivered plots cannot fabricate local conditions, and slots 
   const s = {
     encode: () => '',
     peers: fixture(7)[2],
+    storage: async () => surface ? [packed([1])] : [],
     read: async (role: number, key: string) => {
-      if (key === 'WorldTiles.Cells') return surface ? [[[1], surface]] : null
       if (key === 'Estate.Page') return [page]
       if (key === 'WorldSky.SkyAt') return [18]
       if (key === 'WorldClimate.RegionalWeather') return [18, 2]
@@ -121,21 +125,23 @@ test('weather reuses only a validated Land page on its own finalized frame', asy
     ({
       at,
       encode: (_type: string, args: unknown) => JSON.stringify(args),
+      storage: async (_:number,m:number,_t:string,args:string) => m===2
+        ? [3072,...Array(63).fill(0)] : JSON.parse(args).map((p:[number,number])=>packed([plot(p),0,1,0,0,[6,1]])),
       read: async (_role: number, key: string, _type: string, args: string) => {
         switch (key) {
-          case 'GeographyView.Page':
-            return [10, 11].map((id) => [id, 0, 1, 0, 0, [6, 1], 0])
+          case 'GeographyView.Territory': return [256,400000000,2,2,[10]]
+          case 'Estate.Overlay':
+            reads++
+            return JSON.parse(args).map((p:[number,number]) => [null,[plot(p)===10 ? wood : 1,0]])
           case 'Estate.Page':
             reads++
-            return JSON.parse(args).map((id: number) => [0, 1, id === 10 ? wood : 1, 0, false])
+            return [[0,1,wood,0,false]]
           case 'WorldSky.SkyAt':
             return [18]
           case 'WorldClimate.RegionalWeather':
             return [18, 2]
           case 'WorldClimate.ProjectCover':
             return [18, 2]
-          case 'WorldTiles.Cells':
-            return [[[JSON.parse(args)[2][0]], [[0, 0, 0, 0], 0, 0, 0, false]]]
           default:
             throw Error(key)
         }
@@ -198,7 +204,7 @@ function ruleRows(): Record<string, unknown> {
     'Settlement.RuleByVersion': [1,0,zero,zero,[1e10,unit,unit,unit,1e8],[10000,5000,5000,5000,10000],[200,8,600,5,120]],
     'Conversation.Windows': [5,120],
     'Rounds.RoundTerms': [1, 8, null],
-    'Residents.BirthRules': [unit, Array(12).fill(0)],
+    'Residents.BirthRules': [unit, Array(1).fill(0)],
     'Residents.HandoverFee': unit,
     'Residents.Handovers': [0, false, null, [], 600],
     'WorldExploration.SurveyLimits': [3, 20, 64, 8],
@@ -215,13 +221,12 @@ function ruleRows(): Record<string, unknown> {
       .toJSON(),
   }
 }
-test('v4 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
+test('v5 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
-    'GeographyView.Territory': [256, 400000000, 1, 1, Array(12).fill(1)],
-    'GeographyView.Page': [[1, 0, 1, 0, 0, [2, 3], 15]],
-    'Estate.Page': [[0, 0, 2, 3, false]],
+    'GeographyView.Territory': [256, 400000000, 1, 1, Array(1).fill(1)],
+    'Estate.Overlay': [[null,null]],
     'Estate.Totals': [1, 1, 0, [2, 3]],
     'Estate.Inventory': [0, 0, 0],
     'Residents.Census': 0,
@@ -234,6 +239,7 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
     peers,
     at: world,
     encode: () => '',
+    storage: async (_:number,m:number) => m===2 ? [2,...Array(63).fill(0)] : [packed([1,0,1,0,0,[2,3]])],
     read: async (_: number, k: string) => rows[k],
   } as unknown as Snapshot
   const read = mapReader({ world, registry: peers[0] } as Foundation)
@@ -243,7 +249,7 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   assert.equal('sale' in map.plots[0]!, false)
   const territory = rows['GeographyView.Territory']
   for (const [cap, count] of [[39_765_626_880, 1], [400_000_000, 400_000_001]]) {
-    rows['GeographyView.Territory'] = [256, cap, count, 1, Array(12).fill(1)]
+    rows['GeographyView.Territory'] = [256, cap, count, 1, Array(1).fill(1)]
     await assert.rejects(read(snap, undefined, 'all'), /WORLD_RULES/)
   }
   rows['GeographyView.Territory'] = territory
@@ -261,7 +267,7 @@ test('v4 map reads full capacity, verified limits and actual ledger locks on the
   assert.equal(divergent.protocol.rules.buy, BigInt(unit))
   assert.equal(divergent.protocol.rules.capabilities.handover, false)
   rows['Rounds.RoundTerms'] = [2, 9, 80]
-  rows['Residents.BirthRules'] = [0, Array(12).fill(0)]
+  rows['Residents.BirthRules'] = [0, Array(1).fill(0)]
   rows['Residents.HandoverFee'] = 3 * unit
   rows['WorldMobility.TravelManifest'] = [6, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
   const current = await read(snap, undefined, 'all')
@@ -295,6 +301,7 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
     world: peers[0],
     peers,
     at: zero,
+    storage: async () => rows.cell ? [packed(rows.cell as number[])] : [],
     read: async (_r: number, k: string) => rows[k],
     encode: (type: string, input: unknown) =>
       u8aToHex(codec.createType(type, input).toU8a()).slice(2),
@@ -346,17 +353,17 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
   }
   for (let elevation = -2; elevation <= 4; elevation++) {
     title[0] = elevation
-    rows['GeographyView.Page'] = [[45, 2, elevation, 27, 1, [0, 1], 0]]
+    rows.cell = [45, 2, elevation, 27, 1, [0, 1], 0]
     await assert.rejects(gameQuote(c, snap, purchase), /WORLD_QUOTE/)
-    rows['GeographyView.Page'] = [[45, 1, elevation, 27, 1, [0, 1], 0]]
+    rows.cell = [45, 1, elevation, 27, 1, [0, 1], 0]
     assert.equal((await gameQuote(c, snap, { ...purchase, priority: [1] })).value, BigInt(unit))
-    rows['GeographyView.Page'] = [[45, 2, elevation, 26, 1, [0, 1], 0]]
+    rows.cell = [45, 2, elevation, 26, 1, [0, 1], 0]
     assert.equal((await gameQuote(c, snap, purchase)).value, BigInt(unit))
     await assert.rejects(gameQuote(c, snap, { ...purchase, priority: [1] }), /WORLD_QUOTE/)
   }
   title[0] = -2
   const cell = [45, 1, -2, 27]
-  rows['WorldTiles.Cells'] = [[cell]]
+  rows.cell = cell
   await assert.rejects(gameQuote(c, snap, gather), /WORLD_QUOTE/)
   cell[3] = 26
   assert.equal((await gameQuote(c, snap, gather)).program, peers[5])
@@ -618,7 +625,7 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 38: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 42: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
   const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150]]
@@ -675,15 +682,18 @@ test('limit versions, active rounds and concurrent consumption are checked indep
   await assert.rejects(limitStatus(s))
 })
 
-test('ABI 38 validation rejects an earlier release or a mismatched program', async () => {
+test('ABI 42 validation rejects an earlier release or a mismatched program', async () => {
   const { validateDeployment } = await import('../sdk/publicDeployment.js')
   const { readFileSync } = await import('node:fs')
   const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v37-solo.json', import.meta.url), 'utf8'))
   assert.throws(() => validateDeployment(pin, 'game'), /BINDING/)
-  Object.assign(pin, { abi: 38, deployment: 38, codes: deployedCode.map(p => p.codeId) })
+  Object.assign(pin,JSON.parse(readFileSync(new URL('../scripts/game-dev-v42-solo.json', import.meta.url),'utf8')))
   pin.birth = blake2AsHex(u8aConcat(stringToU8a('program_from_user'),hexToU8a(pin.codes[3]),hexToU8a(pin.root.origin)))
   assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
-  for (const bad of [{ abi: 31 }, { deployment: 31 }, { abi: 29 }, { deployment: 29 }, { birth: pin.root.address },
+  for (const bad of [
+    { centers: [] }, { centers: [[1, 1]] }, { centers: [[0, 0], [3, 3]] },
+    { centers: [[0, 0], [524287, 0]] }, { centers: [...pin.centers, [120, 120]] },
+    { partitionCode: zero }, { abi: 38 }, { abi: 31 }, { deployment: 31 }, { abi: 29 }, { deployment: 29 }, { birth: pin.root.address },
     { root: { ...pin.root, address: pin.birth } },
     { root: { ...pin.root, charter: { ...pin.root.charter, bond: [pin.birth, pin.codes[8]] } } }])
     assert.throws(() => validateDeployment({ ...pin, ...bad }, 'game'), /BINDING/)
@@ -699,7 +709,7 @@ test('purchase priority uses all 128 bytes and rejects extra bits and missing by
   assert(!validPriority(Array(129).fill(0), 1025))
 })
 
-test('ABI 38 accepts delayed settlement only with the scheduled future proof', async () => {
+test('ABI 42 accepts delayed settlement only with the scheduled future proof', async () => {
   const { surveyEvidence } = await import('../sdk/foundationRead.js')
   const hash = '0x' + 'ab'.repeat(32)
   const sig = '0x' + '12'.repeat(48)
@@ -721,17 +731,17 @@ test('ABI 38 accepts delayed settlement only with the scheduled future proof', a
   assert.equal((await surveyEvidence(s, 1)).closed?.[4], null)
 })
 
-test('surface 6 reports directed water and rejects a rising outlet or missing port', async () => {
+test('surface 7 reports directed water and rejects a rising outlet or missing port', async () => {
   const rows: Record<string, unknown> = {
-    'WorldTiles.Cells': [[[1,0,-2], [[25,23,25,23],24,2,3,true,-2,-1024,1],
+    'tiles': [[[1,0,-2], [[25,23,25,23],24,2,3,true,-2,-1024,1],
       [2,0,0], [[0,1,-1,0],6,24,[1,23]]]],
   }
-  const s = { encode: () => '', read: (_:number,key:string) => rows[key] } as unknown as Snapshot
+  const s = { encode: () => '', storage: async () => [packed(...rows.tiles[0])] } as unknown as Snapshot
   const c = { peers: Array(11).fill('0x01'), encode: () => '' } as unknown as Foundation
   const v = publicViews(c, () => s)
   assert.deepEqual((await v.surface('head', 1))?.flow.outlet, { side: 1, levelDm: 23 })
   for (const out of [[1, 24], [2, 23], null]) {
-    ;(rows['WorldTiles.Cells'] as unknown[][])[0]![3] = [[0, 1, -1, 0], 6, 24, out]
+    ;(rows['tiles'] as unknown[][])[0]![3] = [[0, 1, -1, 0], 6, 24, out]
     await assert.rejects(v.surface('head', 1), /WORLD_WATERSHED/)
   }
 })
@@ -740,19 +750,20 @@ test('a compact viewport hydrates the same head, refreshes title, and never need
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
-    'GeographyView.Territory': [256, 400000000, 500, 200, Array(12).fill(1)],
-    'Estate.Page': [[0, 1, 2, 3, false]],
+    'GeographyView.Territory': [256, 400000000, 500, 200, Array(1).fill(1)],
+    'Estate.Overlay': [[[0,false,1],null]],
     'Estate.Totals': [500, 1, 0, [2, 3]],
     'Estate.Inventory': [0, 0, 0],
     'Residents.Census': 0,
     'Rounds.Status': [20, 1, 0, 500, 999, [], null],
     'Settlement.Money': [unit, 0, 0, 0, 0, unit, 0],
-    'WorldAtlas.Chunk': [2, ...Array(63).fill(0)],
-    'WorldTiles.Cells': [[[1, 0, 1, 0, 0, [2, 3], 15],
+    'bitmap': [2, ...Array(63).fill(0)],
+    'tiles': [[[1, 0, 1, 0, 0, [2, 3], 15],
       [[4,4,4,4],4,0,0,false,1,0,0], [0,0,0], [[0,0,0,0],0,null,null]]],
   }
   const snap = {
     owner: zero, world, peers, at: world, encode: () => '',
+    storage: async (_:number,i:number) => i===2 ? rows.bitmap : rows.tiles ? [packed(...rows.tiles[0])] : [],
     read: async (_: number, key: string) => rows[key],
   } as unknown as Snapshot
   const client = { world, registry: peers[0], peers, encode: snap.encode } as Foundation
@@ -763,19 +774,19 @@ test('a compact viewport hydrates the same head, refreshes title, and never need
   assert.equal(map.plots.length, 1)
   assert.equal('seed' in map, false)
   assert.equal((await publicViews(client, () => snap).surface(map.at, 1))?.heightDm, 4)
-  const tile = rows['WorldTiles.Cells']
-  rows['WorldTiles.Cells'] = null
-  rows['Estate.Page'] = [[0, 2, 0, 3, true]]
+  const tile = rows['tiles']
+  rows['tiles'] = null
+  rows['Estate.Overlay'] = [[[0,true,2],[0,3]]]
   rows['Rounds.Status'] = [21, 1, 0, 500, 999, [], null]
   const next = { ...snap, at: '0x01' as const }
   assert.equal((await read(next, undefined, view)).plots[0]!.wood, 0)
-  rows['Estate.Page'] = [null]
-  await assert.rejects(read(next, undefined, view), /WORLD_STOCK_PENDING/)
-  rows['Estate.Page'] = [[0, 1, 5, 3, false]]
+  rows['Estate.Overlay'] = []
+  await assert.rejects(read(next, undefined, view), /WORLD_PAGE/)
+  rows['Estate.Overlay'] = [[[0,false,1],[5,3]]]
   await assert.rejects(read(next, undefined, view), /WORLD_STOCK/)
   await assert.rejects(mapReader(client)(snap, undefined, view), /WORLD_TILES/)
-  rows['WorldTiles.Cells'] = tile
-  rows['WorldAtlas.Chunk'] = [4, ...Array(63).fill(0)]
+  rows['tiles'] = tile
+  rows['bitmap'] = [4, ...Array(63).fill(0)]
   await assert.rejects(read(snap, undefined, { ...view, x: -524286 }), /WORLD_TILES/)
 })
 
@@ -802,5 +813,32 @@ test('activity evidence checks both pages, sources, duplicates and cutoff before
     last[key] = bad!
     await assert.rejects(surveyEvidence(s,1),/WORLD_ACTIVITY/)
     last[key] = good
+  }
+})
+
+test('coordinate receipts separate plot positions from non-spatial serials', async () => {
+  const { point, project, responseType } = await import('../sdk/foundationWire.js')
+  const xy: [number, number] = [-1025, 64]
+  const code = plot(xy)
+  assert.deepEqual(point(code), xy)
+  const key = 'Settlement.Receipt'
+  const wire = responseType(key, 'Option<(u8,u8,u32,Vec<u64>,u128,u128,u32)>')
+  const receipt = (kind: number, values: unknown[]) =>
+    codec.createType(wire, [kind, 2, 1, values, 0, 0, 10]).toJSON()
+  assert.deepEqual(project(key, receipt(1, [[xy], []])), [1, 2, 1, [code], 0, 0, 10])
+  assert.deepEqual(project(key, receipt(23, [[], [7]])), [23, 2, 1, [7], 0, 0, 10])
+  assert.throws(() => project(key, receipt(1, [[], [code]])), /WORLD_RECEIPT/)
+  assert.throws(() => project(key, receipt(23, [[xy], []])), /WORLD_RECEIPT/)
+})
+
+test('World and Land history replay exact SCALE records and reject trailing data', async () => {
+  const { archivedOrder } = await import('../sdk/foundationWire.js')
+  const result = [1, 2, 3, [plot([-1, 0]), plot([0, 0])], 100, 5, 123]
+  const receipt = codec.createType('(u8,u8,u32,Vec<u64>,u128,u128,u32)', result).toHex()
+  for (const role of [4, 5]) {
+    const bytes = receipt + (role === 4 ? '00' : '000000')
+    assert.deepEqual(archivedOrder(api, role, bytes, 'Settlement.Receipt'), result)
+    assert.equal(archivedOrder(api, role, bytes, 'Settlement.OrderTerms'), null)
+    assert.throws(() => archivedOrder(api, role, bytes + '00', 'Settlement.Receipt'), /WORLD_ARCHIVE/)
   }
 })

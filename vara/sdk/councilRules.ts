@@ -87,7 +87,7 @@ export function roundsStatus(s: Snapshot) {
   return s.read(
     4,
     'Rounds.Status',
-    '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
+    '(u32,u32,u32,u64,u128,Vec<(i32,i32)>,Option<(u32,Vec<(i32,i32)>,u128)>)',
     s.encode('u64', 0),
   ) as Promise<[number, number, number, number]>
 }

@@ -1,3 +1,4 @@
+import { packed } from './partitionRows.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { TypeRegistry } from '@polkadot/types'
@@ -17,12 +18,14 @@ function fixture() {
     world: zero,
     at: zero,
     encode: (_: string, args: unknown) => JSON.stringify(args),
-    async read(role: number, key: string, type: string, args: string) {
-      assert.equal(role, 4)
-      if (key === 'WorldAtlas.Chunk') return rows
-      assert.equal(key, 'WorldTiles.Cells')
-      assert.equal(type, cellsType)
-      const [cx, cz, offsets] = JSON.parse(args) as [number, number, number[]]
+    async storage(scope: number, method: number, type: string, args: string) {
+      if (method === 2) return rows
+      assert.equal(method,1)
+      assert.equal(type,cellsType)
+      const points = JSON.parse(args)
+      const [cx,cz] = points[0].map((n:number)=>n>>6)
+      const offsets = points.map(([x,z]:number[])=> (x&63)+(z&63)*64)
+      assert.equal(scope,1+(cx+8192>>4)+(cz+8192>>4)*1024)
       assert.ok(offsets.length && offsets.length <= 64)
       assert.deepEqual(
         offsets,
@@ -35,7 +38,7 @@ function fixture() {
         [0, 0, 0],
         [[1, 2, -1, -2], 0, null, null],
       ])
-      const bytes = registry.createType(type, data).toU8a()
+      const bytes = registry.createType(type, data.map(t=>packed(...t))).toU8a()
       return registry.createType(type, bytes).toJSON()
     },
   } as unknown as Snapshot
@@ -48,22 +51,12 @@ function fixture() {
   }
 }
 
-test('ABI 38 compact SCALE and bounded explorer inputs match Rust and stay off the old binding', () => {
-  const [args,result]=signatures['WorldTiles.Cells']
-  assert.equal(result, cellsType)
-  assert.equal(selector(4, 'WorldTiles.Cells').service, 3)
+test('ABI 42 signed point batches and explorer limits match the partition binding', () => {
+  const args = signatures['Estate.Page'][0]
   const encode = (type: string, value: unknown) => registry.createType(type, value).toHex()
-  const run = (offsets: string) =>
-    argumentsFor({ encode } as never, inputs(args!), { cx: '-1', cz: '0', offsets })
-  assert.ok(run('0,4095').endsWith(encode('Vec<u16>', [0, 4095])))
-  for (const bad of [
-    '',
-    '0,0',
-    '2,1',
-    '-1',
-    '4096',
-    Array.from({ length: 65 }, (_, i) => i).join(','),
-  ])
+  const run = (ids: string) => argumentsFor({ encode } as never, inputs(args), { ids })
+  assert.equal(run('0,4095'),encode('Vec<(i32,i32)>',[[-524288,-524288],[-520193,-524288]]))
+  for (const bad of ['', '-1',String(2**40),Array(257).fill('1').join(',')])
     assert.throws(() => run(bad), /EXPLORER_INPUT/)
 })
 
@@ -125,43 +118,20 @@ test('high bits and the outermost cells never wrap, malformed and oversized view
   }
 })
 
-test('ABI 38 SDK and ABI 40 coordinate pages have distinct selectors and equal-width fields', async () => {
-  const { default: lock } = await import('../scripts/foundation-contracts-v38.json', { with: { type: 'json' } })
-  const { mapAbi } = await import('../sdk/foundationTiles.js')
-  const { explorer } = await import('../sdk/councilExplorer.js')
-  const route = selector
-  assert.equal(mapAbi, 38)
-  assert.deepEqual(route(4, 'WorldTiles.Cells'), {
-    header: lock[4].headers['WorldTiles.Cells'],
-    service: 3,
-  })
-  assert.throws(() => route(4, 'WorldPlotNumbers.Number'), /WORLD_BINDING/)
-  const { catalog } = explorer({ peers: lock.map((p: { codeId: string }) => p.codeId) })
-  const method = (key: string) => catalog.find((r: { method: string }) => r.method === key)
-  assert.equal(method('WorldTiles.Cells').kind, 'read')
-  const page = method('GeographyView.Page')
-  assert.equal(page.columns, 'plot discoverer elevation until round initial mask')
-  assert.equal(page.output, 'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>')
-  const { default: xy } = await import('../scripts/foundation-contracts-v40.json', { with: { type: 'json' } })
-  assert(!rustInventory().has('GeographyView.Page'))
-  const output = 'Vec<((i32,i32),u64,i8,u32,u32,[u32;2],u8)>'
-  assert.notEqual(xy[4].headers['GeographyView.Page'], lock[4].headers['GeographyView.Page'])
-
-  const rows = Array.from({ length: 108 }, (_, i) => [
-    worldId(i - 54, 0), 0, 1, 0, 0, [4 + i, 1], 15,
-  ])
-  const encoded = registry.createType(page.output, rows).toU8a()
-  assert.deepEqual(registry.createType(page.output, encoded).toJSON(), rows)
-  const points = rows.map(([, ...data], i) => [[i - 54, 0], ...data])
-  const pairs = registry.createType(output, points).toU8a()
-  assert.equal(pairs.length, encoded.length)
-  assert.notDeepEqual(pairs, encoded)
-  assert.deepEqual(registry.createType(output, pairs).toJSON(), points)
-
-  assert.equal(method('WorldActivity.Record').kind, 'callback')
-  assert.equal(method('WorldAtlas.Origin').output, '(u16,u16,u32,H256,u32)')
-  assert.equal(
-    method('GeographyView.Territory').columns,
-    'side capacity revealed habitable origins',
-  )
+test('ABI 42 replaces central tiles and pages with verified partition routes',async()=>{
+  const {default:lock} = await import('../scripts/foundation-contracts-v42-positions.json',{with:{type:'json'}})
+  const {mapAbi} = await import('../sdk/foundationTiles.js')
+  assert.equal(mapAbi,42)
+  assert.equal(selector(4,'Partitions.Manifest').header,lock[4].headers['Partitions.Manifest'])
+  for(const method of ['WorldTiles.Cells','GeographyView.Page','WorldAtlas.Chunk']) {
+    assert.throws(()=>selector(4,method as never),/WORLD_BINDING/)
+    assert(!rustInventory().has(method))
+  }
+  assert.equal(signatures['WorldAtlas.Origin'][1],'(u16,u16)')
+  assert.equal(signatures['WorldActivity.Record'][1],'')
+  const ids = [-524288,-85,0,85,524287].map(x=>worldId(x,0))
+  const pairs = registry.createType('Vec<(i32,i32)>',ids.map(id=>[id%1048576-524288,0])).toU8a()
+  const encoded = registry.createType('Vec<u64>',ids).toU8a()
+  assert.equal(pairs.length,encoded.length)
+  assert.notDeepEqual(pairs,encoded)
 })

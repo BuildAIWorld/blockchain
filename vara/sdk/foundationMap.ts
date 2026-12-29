@@ -10,7 +10,15 @@ import { amount } from './registry.js'
 import { worldPoint } from './worldGrid.js'
 import { objectKey, worldKey } from './protocol.js'
 import { VARA_LOCAL } from './config.js'
-import { mapAbi, tileReader, territoryAt, type Cell, type Viewport } from './foundationTiles.js'
+import { point } from './foundationWire.js'
+import {
+  allCells,
+  mapAbi,
+  tileReader,
+  territoryAt,
+  type Cell,
+  type Viewport,
+} from './foundationTiles.js'
 
 type Offer = [number, string, string, number, number]
 type Holding = [number, number, number, number, boolean]
@@ -70,38 +78,34 @@ export async function protectionAt(s: Snapshot, id: number) {
   return { revision: BigInt(revision), guard, change, ready }
 }
 export async function mapPage(s: Snapshot, start: number) {
-  const rows = (await s.read(
-    4,
-    'GeographyView.Page',
-    'Vec<(u64,u64,i8,u32,u32,[u32;2],u8)>',
-    s.encode('u64', start),
-  )) as Cell[]
-  if (
-    rows.length > 256 ||
-    rows.some(
-      ([id], i) => !Number.isSafeInteger(id) || id < start || (i > 0 && id <= rows[i - 1]![0]),
-    )
-  )
-    throw Error('WORLD_PAGE')
-  if (!rows.length) return []
-  return withTitles(s, rows)
+  const { centers, count } = await territoryAt(s)
+  const rows = await allCells(s, centers, count)
+  return withTitles(s, rows.filter(([k]) => k >= start).slice(0, 256))
 }
 
 async function withTitles(s: Snapshot, rows: Cell[]) {
-  const holdings = (await s.read(
+  if (!rows.length) return []
+  const changes = (await s.read(
     5,
-    'Estate.Page',
-    'Vec<Option<(u64,u64,u32,u32,bool)>>',
+    'Estate.Overlay',
+    'Vec<(Option<(u64,bool,u64,u64,u64,u8,u64,u64)>,Option<[u32;2]>)>',
     s.encode(
-      'Vec<u64>',
-      rows.map((r) => r[0]),
+      'Vec<(i32,i32)>',
+      rows.map(([id]) => point(id)),
     ),
-  )) as (Holding | null)[]
-  if (holdings.length !== rows.length) throw Error('WORLD_PAGE')
+  )) as [[number, boolean, number, ...number[]] | null, [number, number] | null][]
+  if (changes.length !== rows.length) throw Error('WORLD_PAGE')
+  const holdings: Holding[] = changes.map(([title, stock], i) => [
+    title?.[0] ?? 0,
+    title?.[2] ?? 0,
+    ...(stock ?? rows[i]![5]),
+    title?.[1] ?? false,
+  ])
   const wallet = async (id: number) => {
     if (!id) return
     const who = (await s.read(3, 'Residents.Account', 'Option<H256>', s.encode('u64', id))) as
-      string | null
+      | string
+      | null
     if (!who || who === zero) throw Error('WORLD_HOLDER')
     return who
   }
@@ -137,13 +141,11 @@ async function withTitles(s: Snapshot, rows: Cell[]) {
   )
   return plots
 }
-async function plotsAt(s: Snapshot, count: number) {
-  const plots: Awaited<ReturnType<typeof mapPage>> = []
-  while (plots.length < count) {
-    const page = await mapPage(s, (plots.at(-1)?.id ?? -1) + 1)
-    if (!page.length || plots.length + page.length > count) throw Error('WORLD_PAGE')
-    plots.push(...page)
-  }
+async function plotsAt(s: Snapshot, count: number, centers: number[]) {
+  const cells = await allCells(s, centers, count)
+  const plots: Awaited<ReturnType<typeof withTitles>> = []
+  for (let i = 0; i < cells.length; i += 256)
+    plots.push(...(await withTitles(s, cells.slice(i, i + 256))))
   return plots
 }
 function offer([serial, from, to, ticket, expires]: Offer) {
@@ -185,7 +187,7 @@ export function mapReader(client: Foundation) {
       s.read(
         4,
         'Rounds.Status',
-        '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)',
+        '(u32,u32,u32,u64,u128,Vec<(i32,i32)>,Option<(u32,Vec<(i32,i32)>,u128)>)',
         s.encode('u64', token),
       ) as Promise<Status>,
       token ? residentAt(s, token) : null,
@@ -204,8 +206,9 @@ export function mapReader(client: Foundation) {
     const [, wood, ore] = counts
     if (count !== delivered || revealed !== count) throw Error('WORLD_STOCK_PENDING')
     if (
-      centers.length !== 12 ||
-      originPopulation.length !== 12 ||
+      !centers.length ||
+      centers.length > 9 ||
+      originPopulation.length !== centers.length ||
       originPopulation.reduce((n, m) => n + m, 0) !== population ||
       side < 256 ||
       (nextRuleBlock !== null && nextRuleBlock <= block)
@@ -222,7 +225,7 @@ export function mapReader(client: Foundation) {
       initialSide: 256,
       cap,
       grid: 2,
-      terrain: 6,
+      terrain: 7,
       wood: cap * 16,
       ore: cap * 8,
       catalog: 2,
@@ -270,7 +273,8 @@ export function mapReader(client: Foundation) {
       }
     } else {
       const key = s.at
-      if (cached?.version !== key) cached = { version: key, plots: await plotsAt(s, count) }
+      if (cached?.version !== key)
+        cached = { version: key, plots: await plotsAt(s, count, centers) }
       plots = cached.plots
     }
     const prices = (value: bigint | undefined, n: number) =>

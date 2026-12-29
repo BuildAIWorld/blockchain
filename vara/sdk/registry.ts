@@ -48,7 +48,7 @@ export async function query(
   at: string,
   type: string,
   value = 0,
-  route: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 = 1,
+  route: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 = 1,
 ) {
   const { api, ws, program, owner } = registry
   const reply = await ws.send<{ code: { Success?: string }; payload: string; value: number }>(

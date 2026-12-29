@@ -3,7 +3,11 @@ import assert from 'node:assert/strict'
 import { varaConfig, VaraReader } from '@myaiworld/vara/node'
 import { createGameClient } from '@myaiworld/vara/game'
 import {
-  address, createCouncilClient, councilTarget, permissions, prepareRuleSchedule,
+  address,
+  createCouncilClient,
+  councilTarget,
+  permissions,
+  prepareRuleSchedule,
 } from '@myaiworld/vara/council'
 import { directCondition } from '@myaiworld/vara/networks'
 
@@ -21,14 +25,41 @@ await assert.rejects(
 )
 const game = await createGameClient(selection)
 try {
-  const frame = await game.snapshot()
-  assert(frame.revealed >= 108 && frame.plots.length > 0 && frame.capabilities.travel && frame.capabilities.buy)
+  const frame = await game.snapshot({ x: 0, z: 0, radius: 86 })
+  const plots = new Set(frame.plots.map(({ id }) => id))
+  const coordinates = [-85, 0, 85]
+  const expected = []
+  for (const z of coordinates)
+    for (const x of coordinates) {
+      expected.push([x, z])
+      for (let j = z - 1; j <= z + 1; j++)
+        for (let i = x - 1; i <= x + 1; i++)
+          assert.ok(frame.plots.some((p) => p.x === i && p.z === j))
+    }
+  assert.equal(plots.size, frame.plots.length)
+  assert.deepEqual(
+    frame.centers.map((id) => {
+      const { x, z } = frame.plots.find((p) => p.id === id)
+      return [x, z]
+    }),
+    expected,
+  )
+  assert(
+    frame.revealed >= 81 &&
+      frame.plots.length > 0 &&
+      frame.capabilities.travel &&
+      frame.capabilities.buy,
+  )
   assert.equal(frame.program, game.target.registry)
   assert.equal(game.target.genesis, status.genesisHash)
   assert.equal(frame.cap, 400_000_000)
   assert(frame.plots.every((plot) => !('sale' in plot) && Number.isInteger(plot.until)))
   assert.equal(frame.protocol.grid, 2)
-  assert.equal(frame.protocol.terrain, 6)
+  assert.equal(frame.protocol.terrain, 7)
+  assert.equal(frame.active, frame.cap)
+  assert.equal(frame.centers.length, 9)
+  assert.equal(frame.originPopulation.length, 9)
+  assert(frame.habitable > 0)
   const surface = await game.surface(frame.at, frame.plots[0].id)
   assert.equal(surface.drift.length, 4)
   assert.ok(surface.flow.kind >= 0 && surface.flow.kind <= 6)
@@ -64,12 +95,19 @@ try {
       assert.equal(draft.parent, s.rules.version)
       assert.equal(draft.earliest, Math.max(s.gear + s.rules.notice, s.deadline))
       assert.equal(draft.latest, 0xffffffff - ttl)
-      assert.equal(draft.recommended, draft.earliest + 120 <= draft.latest ? draft.earliest + 120 : null)
+      assert.equal(
+        draft.recommended,
+        draft.earliest + 120 <= draft.latest ? draft.earliest + 120 : null,
+      )
       assert.equal(prepareRuleSchedule(s, ttl, draft).hash, draft.hash)
-      console.log('Rule schedule', { notice: draft.notice, earliest: draft.earliest, recommended: draft.recommended })
+      console.log('Rule schedule', {
+        notice: draft.notice,
+        earliest: draft.earliest,
+        recommended: draft.recommended,
+      })
     }
-    assert.equal(game.target.abi, 38)
-    assert.equal(game.target.revision, 7)
+    assert.equal(game.target.abi, 42)
+    assert.equal(game.target.revision, 8)
     assert.equal(s.capabilities.management, true)
     assert.deepEqual(frame.limits, s.limits)
     assert.deepEqual(s.limits.hard, { survey: 20, entries: 64, players: 8, buy: 1024, steps: 4096 })

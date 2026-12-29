@@ -40,11 +40,13 @@ const forms: Partial<Record<Method, Action[]>> = {
   'Vault.Spend': ['spend'],
 }
 const deployment = new Set<Method>([
+  'WorldAtlas.Begin',
   'Directory.Activate',
   'Directory.Deliver',
   'Registration.Attest',
 ])
 const callbacks: Partial<Record<Method, string>> = {
+  'Distribution.Facts': 'Land',
   'WorldActivity.Record': 'Resident / Land',
   'WorldCatalog.Publish': 'WorldRegistry (namespace 10)',
   'Directory.Attest': 'Registration',
@@ -89,6 +91,7 @@ function kindFor(method: Method, output: string): MethodKind {
   if (callbacks[method]) return 'callback'
   if (output) return 'read'
   if (forms[method]) return 'write'
+  if (/^(Partitions|WorldRecords|Records|Ledger|Positions)\./.test(method)) return 'game'
   if (
     /^(Birth|Residents|ResidentIdentity|WorldMobility|WorldExploration|Rounds|Operations|Trade|Conversation|Craft|Production)\./.test(
       method,
@@ -173,7 +176,7 @@ export function explorer(client: Foundation): Explorer {
       if (snapshot.at !== at || snapshot.peers[row.role] !== row.address)
         throw Error('EXPLORER_BLOCK')
       // The role and method come from the same deployed header object, never from caller data.
-      const read = snapshot.read as (
+      const read = snapshot.raw as (
         role: Role,
         method: Method,
         output: string,

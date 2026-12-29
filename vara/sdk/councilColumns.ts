@@ -1,5 +1,11 @@
 // Labels follow Rust tuple order. For vectors the same columns apply to each row.
 export const columns: Record<string, string> = {
+  'Partitions.Manifest': 'abi storage pending plots vertices sealed head',
+  'WorldRecords.Pending': 'orders visits archived keys sources',
+  'Positions.Pending': 'count tokens',
+  'Estate.Overlay': 'title remaining',
+  'Ledger.Backlog': 'titles stocks accounts scopes',
+  'Records.Pending': 'orders activities archived keys serials',
   'Directory.Descriptor': 'spec world programs mask seen clock',
   'Registration.Descriptor': 'world slot registry clock',
   'Admission.Status': 'decision applied plan seal',
@@ -40,10 +46,8 @@ export const columns: Record<string, string> = {
   'WorldActivity.Summary': 'version open end rule count digest excess conflicts terrain',
   'WorldActivity.Entries': 'sequence source kind message order resident executed accepted result',
   'ActivityLog.Page': 'kind message order resident height result notice',
-  'WorldTiles.Cells': 'cell surface habitat watershed',
   'WorldAtlas.ClosedRound': 'until closed version orders draw',
-  'WorldAtlas.Origin': 'terrain version height seed source',
-  'GeographyView.Page': 'plot discoverer elevation until round initial mask',
+  'WorldAtlas.Origin': 'terrain sampling',
   'GeographyView.Territory': 'side capacity revealed habitable origins',
   'GeographyView.Unallocated': 'wood ore',
   'Placement.Status': 'status token',

@@ -6,6 +6,17 @@ import { blake2AsHex } from '@polkadot/util-crypto'
 import { worldId } from '@myaiworld/protocol'
 import { VARA_LOCAL } from './config.js'
 import { deployedCode } from './foundationHeaders.js'
+import {
+  archivedOrder,
+  partitionCode,
+  project,
+  responseType,
+  roundReply,
+  roundType,
+  unpack,
+  validSites,
+  type ArchivedRound,
+} from './foundationWire.js'
 import { query } from './registry.js'
 
 export const timingType = '(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32)'
@@ -23,7 +34,9 @@ export type Timing = [
 ]
 export const defaultTiming: Timing = [6, 100, 16, 60, 300, 1_000_000_000_000n, 12, 1200, 120, 120]
 export const specType =
-  '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,' + timingType + ')'
+  '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,' +
+  timingType +
+  ',(u8,[(i32,i32);9]))'
 export type Spec = [
   string,
   string,
@@ -34,9 +47,10 @@ export type Spec = [
   string,
   string,
   Timing,
+  [number, [number, number][]],
 ]
 export type Descriptor = [Spec, string, string[], number, number, [number, number]]
-export type FoundationPin = { registry: string; world: string }
+export type FoundationPin = { registry: string; world: string; centers?: [number, number][] }
 export type Connection = {
   api: ApiPromise
   ws: WsProvider
@@ -55,7 +69,7 @@ export function selector<R extends Role>(role: R, key: Method<R>) {
   const { headers, services } = deployedCode[role]
   requireWorld(Object.hasOwn(headers, key))
   const service = (services as readonly string[]).indexOf(key.split('.')[0]!)
-  requireWorld(service > 0 && service <= 14)
+  requireWorld(service > 0 && service <= 16)
   return { header: (headers as Record<string, string>)[key]!, service: service as Route }
 }
 type Route = NonNullable<Parameters<typeof query>[5]>
@@ -97,8 +111,23 @@ export function validateFoundation(api: ApiPromise, pin: FoundationPin, descript
     attest === selector(0, 'Directory.Attest').header &&
       grant === selector(1, 'Registration.Grant').header,
   )
+  const [count, slots] = spec[9] ?? []
+  requireWorld(
+    Number.isInteger(count) &&
+      slots?.length === 9 &&
+      count >= 1 &&
+      count <= 9 &&
+      validSites(slots.slice(0, count)) &&
+      slots.slice(count).every(([x, y]) => x === 0 && y === 0),
+  )
+  if (pin.centers) {
+    requireWorld(
+      count === pin.centers.length &&
+        pin.centers.every(([x, y], i) => slots[i]![0] === x && slots[i]![1] === y),
+    )
+  }
   const salt = blake2AsHex(
-    u8aConcat(stringToU8a('MAW/World/v4'), api.createType(specType, spec).toU8a()),
+    u8aConcat(stringToU8a('MAW/World/v5'), api.createType(specType, spec).toU8a()),
   )
   requireWorld(
     world === salt && !!charter === (codes[7] !== zero) && (charter || codes[8] === zero),
@@ -158,7 +187,7 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
     0,
     directory.service,
   )) as Descriptor
-  validateFoundation(api, { registry, world }, data)
+  validateFoundation(api, pin, data)
   const [spec, , actors, , , [start, timestamp]] = data
   const peers = Object.freeze([...actors])
   const simulate = simulationQueue()
@@ -240,7 +269,7 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
       requireWorld(Number((await view.query.gear!.blockNumber!()).toString()) >= start)
     }
     const cache = new Map<string, ReturnType<typeof query>>()
-    const read = <R extends Role>(role: R, key: Method<R>, type: string, args = '') => {
+    const raw = <R extends Role>(role: R, key: Method<R>, type: string, args = '') => {
       const { program, payload, service } = target(role, key, args)
       const id = JSON.stringify([role, key, args, type])
       let result = cache.get(id)
@@ -251,7 +280,99 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
       }
       return result.then((value) => structuredClone(value))
     }
-    return { at: hash, read, encode, world, peers, owner }
+    const manifest = async () => {
+      const m = (await raw(
+        4,
+        'Partitions.Manifest',
+        '(u16,H256,Vec<(i32,i32)>,u32,u32,u32,H256)',
+      )) as [number, string, unknown[], number, number, number, string]
+      requireWorld(m[0] === 42 && m[1] === partitionCode)
+      return m
+    }
+    const routes = new Map<number, Promise<string | null>>()
+    const child = (program: string, index: number, type: string, args = '') =>
+      simulate(() =>
+        query(
+          { api, ws, owner, program },
+          '0x474d011026025c6a68761e760' + index + '000000' + args,
+          hash,
+          type,
+        ),
+      )
+    const region = async (scope: number) => {
+      const m = await manifest()
+      if (scope < 2 ** 31 && m[2].length) throw Error('WORLD_STOCK_PENDING')
+      const actor = (await raw(4, 'Partitions.Route', 'Option<H256>', encode('u32', scope))) as
+        | string
+        | null
+      if (!actor) return null
+      const vm = await api.at(hash)
+      const record = (await vm.query.gearProgram!.programStorage!(actor)).toJSON() as {
+        active?: { codeId: string; state: { initialized: null } }
+      }
+      requireWorld(
+        record?.active?.codeId === partitionCode && record.active.state.initialized === null,
+      )
+      const d = (await child(actor, 3, '(H256,H256,u32,u32,u32,H256)')) as unknown[]
+      requireWorld(d[0] === peers[4] && d[1] === world && d[2] === scope)
+      return actor
+    }
+    const storage = async (scope: number, index: 1 | 2 | 5, type: string, args: string) => {
+      if (!routes.has(scope)) routes.set(scope, region(scope))
+      const actor = await routes.get(scope)
+      if (!actor) return undefined
+      const rows = await child(actor, index, type, args)
+      requireWorld(rows !== null)
+      return rows
+    }
+    const archive = async (round: number) => {
+      const scope = 2 ** 31 + Math.floor((round - 1) / 128)
+      const data = (await storage(scope, 5, 'Option<(H256,Bytes)>', encode('u32', round))) as
+        | [string, string]
+        | undefined
+      requireWorld(data)
+      const body = unpack(api, roundType, data[1]) as unknown as ArchivedRound
+      requireWorld(body[0] === world && body[1] === round)
+      return body
+    }
+    const rounds = new Map<number, Promise<ArchivedRound>>()
+    const read = async <R extends Role>(role: R, key: Method<R>, type: string, args = '') => {
+      if (
+        role === 4 &&
+        /^(WorldAtlas\.ClosedRound|Rounds\.(Inputs|Activity|Witness)|WorldActivity\.(Summary|Entries))$/.test(
+          key,
+        )
+      ) {
+        const input = hexToU8a('0x' + args)
+        const view = new DataView(input.buffer, input.byteOffset, input.byteLength)
+        const r = view.getUint32(0, true)
+        if (r && r <= (await manifest())[5]) {
+          if (!rounds.has(r)) rounds.set(r, archive(r))
+          return roundReply(
+            (await rounds.get(r))!,
+            key,
+            args.length > 8 ? view.getUint32(4, true) : 0,
+          )
+        }
+      }
+      const wire = responseType(key, type)
+      const result = await raw(role, key, wire, args)
+      if (
+        result === null &&
+        (role === 4 || role === 5) &&
+        /^(Settlement\.(Receipt|OrderTerms|Order)|Operations\.PurchaseResult|WorldExploration\.Exploration)$/.test(
+          key,
+        )
+      ) {
+        const bytes =
+          role === 4
+            ? await raw(4, 'WorldRecords.Lookup', 'Option<Bytes>', args + '00')
+            : await raw(5, 'Records.Lookup', 'Option<Bytes>', args + '0000000000000000')
+        if (typeof bytes === 'string') return archivedOrder(api, role, bytes, key)
+      }
+      return project(key, result)
+    }
+    return { at: hash, read, raw, storage, encode, world, peers, owner }
   }
   return {
     world,

@@ -1,3 +1,4 @@
+import { point } from './foundationWire.js'
 // A Snapshot never fetches a second head. Unknown delivery and absent data are
 // distinct from zero balances, empty seats and a completed decision.
 import { blake2AsHex } from '@polkadot/util-crypto'
@@ -39,11 +40,11 @@ function localHolding(s: Snapshot, id: Id): Promise<(Plot | null)[]> {
     5,
     'Estate.Page',
     'Vec<Option<(u64,u64,u32,u32,bool)>>',
-    s.encode('Vec<u64>', [id]),
+    s.encode('Vec<(i32,i32)>', [point(id)]),
   ) as Promise<(Plot | null)[]>
 }
 export async function conditionsAt(s: Snapshot, plot: Id) {
-  const args = s.encode('(u64,Option<u32>)', [plot, null])
+  const args = s.encode('((i32,i32),Option<u32>)', [point(plot), null])
   const [sky, regional, surface, page] = await Promise.all([
     s.read(
       1,
@@ -66,7 +67,7 @@ export async function conditionsAt(s: Snapshot, plot: Id) {
       1,
       'WorldClimate.ProjectCover',
       'Option<(u32,u32,u8,i16,' + air + ',[u16;5])>',
-      s.encode('(u64,([i32;4],i32,i32,u8,bool),u32)', [plot, surface.slice(0, 5), stock[2]]),
+      s.encode('((i32,i32),([i32;4],i32,i32,u8,bool),u32)', [point(plot), surface.slice(0, 5), stock[2]]),
     )) as Local | null
     if (!local || local[0] !== sky[0] || local[1] !== regional[1]) throw Error('WORLD_COVER')
   }

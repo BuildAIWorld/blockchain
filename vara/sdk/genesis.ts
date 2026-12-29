@@ -97,7 +97,7 @@ export type Action = 'birth' | 'explore' | 'buy' | 'expire' | 'wood' | 'ore' | '
 type LegacyProtocol = Awaited<ReturnType<typeof readProtocol>>
 type GameProtocol = Omit<LegacyProtocol, 'rules' | 'terrain' | 'grid'> & {
   grid: LegacyProtocol['grid'] | 2
-  terrain: LegacyProtocol['terrain'] | 6
+  terrain: LegacyProtocol['terrain'] | 7
   rules: Omit<LegacyProtocol['rules'], 'explore' | 'buy' | 'priority' | 'players' | 'batch'> & { batch: number; players: number } &
     Partial<
       Pick<import('./foundationRules.js').GameRules, 'explore' | 'buy' | 'priority' | 'travel' | 'limits'>

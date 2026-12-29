@@ -1,3 +1,5 @@
+import { tileAt } from './foundationTiles.js'
+import { point } from './foundationWire.js'
 import { account } from './councilFinance.js'
 import { check } from './councilManagement.js'
 import type { Intent } from './councilTypes.js'
@@ -74,7 +76,7 @@ function birth(s: Snapshot, intent: Intent) {
 }
 
 function delivery(s: Snapshot, plot: string) {
-  return s.read(5, 'Delivery.Receipt', signatures['Delivery.Receipt'][1], plot) as Promise<
+  return s.read(5, 'Delivery.Receipt', 'Option<(H256,Option<H256>)>', plot) as Promise<
     [string, string | null] | null
   >
 }
@@ -84,16 +86,10 @@ export async function recoveryTerms(client: Foundation, s: Snapshot, gear: numbe
   if (action === 'deliverStock') {
     check(intent.point, 'POINT')
     const plot = worldId(intent.point.x, intent.point.z)
-    const key = s.encode('u64', plot)
-    const rows = (await s.read(
-      4,
-      'GeographyView.Page',
-      signatures['GeographyView.Page'][1],
-      key,
-    )) as [number][]
-    check(rows[0]?.[0] === plot && !(await delivery(s, key)), 'STOCK')
+    const key = s.encode('(i32,i32)', point(plot))
+    check((await tileAt(s,plot)) && !(await delivery(s, key)), 'STOCK')
     return {
-      call: client.target(4, 'Distribution.Deliver', s.encode('Vec<u64>', [plot])),
+      call: client.target(4, 'Distribution.Deliver', s.encode('Vec<(i32,i32)>', [point(plot)])),
       evidence: { plot },
     }
   }
@@ -111,7 +107,7 @@ export async function recoveryTerms(client: Foundation, s: Snapshot, gear: numbe
     const receipt = (await s.read(
       5,
       'Settlement.Receipt',
-      signatures['Settlement.Receipt'][1],
+      'Option<(u8,u8,u32,Vec<u64>,u128,u128,u32)>',
       key,
     )) as number[] | null
     check(receipt?.[0] === 2 && receipt[1] === 1, 'PURCHASE')
@@ -155,7 +151,7 @@ export async function recoveryEffect(s: Snapshot, intent: Intent) {
       return !!(await payment(s, intent)).message
     case 'deliverStock': {
       const plot = worldId(intent.point!.x, intent.point!.z)
-      const receipt = await delivery(s, s.encode('u64', plot))
+      const receipt = await delivery(s, s.encode('(i32,i32)', point(plot)))
       return !!receipt && !receipt[1]
     }
     case 'resumePurchase':
