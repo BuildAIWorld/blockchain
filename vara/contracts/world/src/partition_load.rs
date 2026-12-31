@@ -250,3 +250,88 @@ fn directory_load() {
         d.actors.encoded_size()
     );
 }
+
+// Fixed consensus samples, actual registration, activity, issuance and packed rows.
+// No Gear messages or signatures are simulated here.
+#[test]
+fn autonomous_full_round() {
+    let world = [5; 32];
+    let sites: Vec<_> = [-80, 0, 80]
+        .into_iter()
+        .flat_map(|y| [-96, 0, 96].map(move |x| (x, y)))
+        .collect();
+    let mut s = Geography::unopened(&sites);
+    assert!(s.start_clock(1));
+    let r = s.sample_mut(0).unwrap();
+    r.first = Some((6, 1, [7; 32]));
+    r.last = Some((9, 1, [8; 32]));
+    let (seed, land, _) = r.finish([0; 32], 0, 10, 8).unwrap();
+    s.generate(land);
+    assert_eq!(s.grid.revealed, 81);
+    // All initial regions have acknowledged in this native fixture.
+    s.deadline = 0;
+    s.round = 1;
+    for i in 1..=4u8 {
+        let actor = ActorId::new([i; 32]);
+        let token = u64::from(i);
+        let (dx, dy) = [(1, 0), (0, 1), (-1, 0), (0, -1)][i as usize - 1];
+        let edge = id(dx, dy);
+        let cells = (2..18).map(|j| id(dx * j, dy * j)).collect();
+        s.travel.birth(token, edge, 1);
+        let now = 19 + u32::from(i);
+        assert_eq!(
+            s.travel_request(
+                (actor, 1),
+                token,
+                (edge, 0),
+                None,
+                Some((1, cells)),
+                (1, 1, mobility::FARE_VERSION, mobility::FOOT, 100),
+                rules::FEE * 16,
+                now,
+                now,
+                MessageId::new([i; 32]),
+                ActorId::new([9; 32])
+            ),
+            Some(1)
+        );
+    }
+    assert_eq!(s.deadline, 24);
+    let r = s.sample_mut(1).unwrap();
+    assert!(r.activity.is_empty());
+    r.first = Some((25, 1, [10; 32]));
+    r.add((MessageId::new([11; 32]), 26, 5, 1, id(0, 1), 100));
+    r.last = Some((28, 1, [12; 32]));
+    let actor = ActorId::new([6; 32]);
+    assert!(r.extra.insert(
+        actor,
+        28,
+        (3, MessageId::new([13; 32]), (actor, 9), 6, 27, [14; 32])
+    ));
+    let (draw, terrain, source) = r.finish(world, 1, 29, 8).unwrap();
+    assert_eq!(
+        s.settle_with_terrain(draw, terrain, source, 29),
+        64 * rules::FEE
+    );
+    assert_eq!(s.grid.revealed, 145);
+    assert_eq!(s.round, 2);
+    for n in 1..=4u8 {
+        assert_eq!(s.receipts[&(ActorId::new([n; 32]), 1)].3.len(), 16);
+    }
+    if std::env::var_os("STDIFF_EXPORT").is_some() {
+        let rows: Rows = s.plots.iter().map(|(&key, _)| (key, s.pack(key))).collect();
+        let bytes = (
+            world,
+            &s.centers,
+            seed,
+            land,
+            s.sample_at(0).unwrap(),
+            s.atlas.journal(1).unwrap(),
+            s.sample_at(1).unwrap(),
+            rows,
+            [s.wood, s.ore],
+        )
+            .encode();
+        println!("Autonomous43 {}", sails_rs::hex::encode(bytes));
+    }
+}

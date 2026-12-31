@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import { TypeRegistry } from '@polkadot/types'
 import { u8aToHex } from '@polkadot/util'
 import { signatures } from '../sdk/councilExplorerAbi.js'
@@ -45,8 +46,28 @@ function fixture(missing = -1) {
 test('ABI 42 explorer matches the released selectors and reviewed Rust views', () => {
   const lock = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v42-positions.json', import.meta.url), 'utf8'))
   assert.deepEqual(deployedCode,lock)
-  assert.deepEqual(new Set(Object.keys(signatures)),new Set(rustInventory().keys()))
-  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi())
+  const published = readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8')
+  assert.equal(createHash('sha256').update(published).digest('hex'),
+    'd69b7e36de99020ceba9c3faccaa9e0de407db2c22359d432b8f88d4c0687c37')
+  const expected = new Map<string, string[]>(Object.entries(signatures).map(([k, v]) => [k, [...v]]))
+  assert.equal(published, renderAbi(expected))
+  // Explicit delta from the pinned public ABI. Every other Rust export must still match.
+  expected.delete('Rounds.Witness')
+  expected.delete('Rounds.Submit')
+  expected.set('Rounds.RoundTerms', ['', '(u32,u32,u32,u32,Option<u32>)'])
+  expected.set('Rounds.Sample', ['round: u32, deadline: u32, last: bool', ''])
+  expected.set('Rounds.Settle', ['round: u32, deadline: u32', ''])
+  expected.set('Directory.Descriptor', ['', signatures['Directory.Descriptor'][1]
+    .replace('[(i32,i32);9]))', '[(i32,i32);9]),(u32,u32,u32))')])
+  for (const method of ['Settlement.RuleStatus', 'Settlement.RuleByVersion']) {
+    const row = expected.get(method)!
+    row[1] = row[1]!.replace('(u32,u32,u32,u32,u32)', '(u32,u32,u32,u32,u32,u32,u32)')
+  }
+  expected.set('Governance.ScheduleWorldRules', [
+    signatures['Governance.ScheduleWorldRules'][0].replace('windows: (u32, u32, u32, u32, u32)',
+      'windows: (u32, u32, u32, u32, u32, u32, u32)'), '',
+  ])
+  assert.deepEqual(rustInventory(), expected)
   assert.equal(signatures['WorldAtlas.Origin'][1], '(u16,u16)')
   assert.equal(signatures['GeographyView.Territory'][1], '(u32,u64,u64,u64,Vec<(i32,i32)>)')
   for(const method of ['WorldTiles.Cells','WorldAtlas.Chunk','GeographyView.Page','WorldSurface.Habitat','Rounds.Evidence'])

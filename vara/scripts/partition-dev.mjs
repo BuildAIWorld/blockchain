@@ -1,4 +1,4 @@
-// ABI 42 public DEV exercise. Separate journals per world.
+// ABI 43 public DEV exercise. Separate journals per world.
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,19 +7,23 @@ import { u8aToHex } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { query } from '../dist/registry.js'
 import { onDev, submit } from './chain.mjs'
-import { artifacts, deployCheck, genesisPath, reader, soloPath, partitionCode } from './contract-release.mjs'
+import { artifacts, deployCheck, candidatePath, reader, candidateSoloPath, partitionCode } from './contract-release.mjs'
 import { genesisSlots } from './foundation-deploy.mjs'
-import { verifier40 as beacon, payload, verify } from './beacon.mjs'
-import { signature } from './relay.mjs'
+import { surveyTiming, checkArchive, genesisEvidence, sampleType } from './survey.mjs'
 import { types, statusType } from './activity-evidence.mjs'
-import base from './game-dev-v38-solo.json' with { type: 'json' }
-import lock from './foundation-contracts-v42-positions.json' with { type: 'json' }
-const version = 42
-const sites = JSON.parse(process.env.WORLD_CENTERS ?? '[[0,0]]')
+import { reviewedDeployment } from './sdk-pins.mjs'
+import lock from './foundation-contracts-v43.json' with { type: 'json' }
+const version = 43
+const base = reviewedDeployment()
+const solo = process.argv[2] === '--inspect-solo'
+const stored = solo ? JSON.parse(readFileSync(candidateSoloPath, 'utf8')) : null
+const survey = surveyTiming(process.env.WORLD_SURVEY ? JSON.parse(process.env.WORLD_SURVEY) : stored?.survey)
+const sites = process.env.WORLD_CENTERS === undefined
+  ? stored?.centers ?? [[0, 0]]
+  : JSON.parse(process.env.WORLD_CENTERS)
 genesisSlots(sites)
 const instance = process.env.WORLD_INSTANCE ?? '1'
-const solo = process.argv[2] === '--inspect-solo'
-const path = solo ? soloPath : genesisPath(sites, instance)
+const path = solo ? candidateSoloPath : candidatePath(sites, instance, survey)
 const codeId = partitionCode
 const prefix = '0x474d011026025c6a68761e76'
 // Normalize the live ABI into the canonical row order used by archive proofs.
@@ -41,7 +45,7 @@ assert(
       '--inspect',
       '--flush',
       '--play',
-      '--expire',
+      '--single',
       '--walk',
       '--seam',
       '--replay',
@@ -60,13 +64,8 @@ await onDev(async (ctx) => {
   const owner = u8aToHex(signer.publicKey)
   if (mode === '--deploy') {
     artifacts(lock)
-    await verify(ctx, beacon)
   }
   const client = await api.at(await api.rpc.chain.getFinalizedHead())
-  assert.equal(
-    (await client.query.gearProgram.programStorage(beacon.address)).toJSON().active.codeId,
-    beacon.codeId,
-  )
   if (mode === '--deploy') {
     const child = readFileSync('contracts/target/wasm32v1-none/release/world_partition.wasm')
     assert.equal(blake2AsHex(child), codeId)
@@ -75,15 +74,16 @@ await onDev(async (ctx) => {
         console.log('Storage code', h),
       )
     assert((await api.query.gearProgram.originalCodeStorage(codeId)).isSome)
-    await deployCheck(ctx, version, sites, instance)
+    await deployCheck(ctx, version, sites, instance, survey)
   }
   const j = JSON.parse(readFileSync(path))
   assert(j.verified && j.first === first && j.pin.network === api.genesisHash.toHex())
   assert.equal(j.pin.abi, version)
+  assert.deepEqual(j.pin.survey, survey)
+  assert.deepEqual(j.pin.codes, j.codes)
   if (solo) {
-    assert.equal(j.pin.control?.creator, base.root.charter.founder)
+    assert(j.pin.control && j.pin.control.creator === j.pin.root.charter.founder)
     assert.deepEqual(j.pin.centers, sites)
-    assert.equal(j.pin.partitionCode, codeId)
   } else {
     assert(!j.pin.control && j.pin.root.charter.founder === u8aToHex(alice.publicKey))
   }
@@ -428,7 +428,7 @@ await onDev(async (ctx) => {
       console.log('Verified history', role, visited.size, totalRows)
     }
   }
-  const replay = { h, centers, total, cap, rows: [], rounds: [] }
+  const replay = { h, centers, total, cap, peers, world: pin.root.origin, survey, rows: [], rounds: [] }
   const groups = Map.groupBy(genesis, scope)
   assert.deepEqual(origins, sites)
   const initialCount = centers.length * 9
@@ -558,55 +558,26 @@ await onDev(async (ctx) => {
       head,
       '0x' + createHash('blake2s256').update(Buffer.from(encoded, 'hex')).digest('hex'),
     )
-    const extra = '((u32,u32,u32),' + types.entries + ',H256,u32,u32,Option<H256>)'
-    const snap = 'Option<(u32,u32,H256)>'
-    const sample =
-      '(' + [extra, 'u64', 'Option<[u8;48]>', types.movement, 'H256', snap, snap].join(',') + ')'
     const inner = (type) => type.slice(7, -1)
     const signed = 'Vec<(' + inner(types.terms) + ',' + inner(types.receipt) + ')>'
     const record = api.createType(
-      '(H256,u32,' + inner(types.closed) + ',' + sample + ',' + signed + ')',
+      '(H256,u32,' + inner(types.closed) + ',' + sampleType + ',' + signed + ')',
       Buffer.from(raw.slice(2), 'hex'),
     )
     assert.equal(record.toHex(), raw)
-    const [
-      ,
-      ,
-      [deadline, closed, , orders, draw],
-      [activity, ms, sig, , motion, first, last],
-      signedOrders,
-    ] = record.toJSON()
-    replay.rounds.push({ r, ms, sig, terrain: activity[5] })
+    const [, , journal, evidence, signedOrders] = record.toJSON()
+    const [deadline, closed, rule, orders] = journal
+    const [activity] = evidence
+    const terms = await world('Settlement.RuleByVersion',
+      'Option<(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32,u32,u32))>',
+      encode('u32', rule), h)
+    assert.equal(terms[0], rule)
+    const windows = terms[6]
+    const timing = [windows[1], windows[5], windows[6]]
+    checkArchive(peers, pin.root.origin, r, journal, evidence, timing)
+    replay.rounds.push({ r, journal, evidence, timing })
     assert.equal(orders.length, signedOrders.length)
-    assert.equal(deadline, activity[0][1])
-    if (draw) {
-      assert.equal(first[0], deadline)
-      assert.equal(last[0], deadline + 2)
-      assert(sig && ms > 0)
-      const hash = (label, body) =>
-        '0x' + createHash('blake2s256').update(label).update(Buffer.from(body, 'hex')).digest('hex')
-      const seed = hash(
-        'MAW/map/37',
-        encode('(H256,u32,H256,H256,H256,[u8;48])', [
-          pin.root.origin,
-          r,
-          motion,
-          first[2],
-          last[2],
-          sig,
-        ]),
-      )
-      assert.deepEqual(draw, [seed, last[1]])
-      assert.equal(activity[5], hash('MAW/terrain/37', encode('(H256,H256)', [seed, activity[2]])))
-    } else assert.deepEqual([sig, activity[5]], [null, null])
-    console.log(
-      'Timing',
-      activity[0][0],
-      deadline,
-      closed,
-      'pulse',
-      sig ? Math.ceil((ms - 1692803367000) / 3000) + 3 : null,
-    )
+    console.log('Timing', deadline, activity[0], closed)
     prior = head
     console.log(
       'Archive',
@@ -705,25 +676,8 @@ await onDev(async (ctx) => {
     assert.equal(final[5] + 1, (await status(h))[1])
     assert.equal(new Set(replay.rows.map(([k]) => k)).size, total)
     const origin = await world('WorldAtlas.Origin', '(u16,u16)', '', h)
-    const zero = '0x' + '00'.repeat(32)
-    const arg = encode('u32', 0)
-    const [n, digest, first, last] = await world('Rounds.Inputs', types.inputs, arg, h)
-    const [ms, pulse, sig] = await world('Rounds.Witness', types.witness, arg, h)
-    const summary = await world('WorldActivity.Summary', types.summary, arg, h)
-    assert.deepEqual(
-      [n, digest, first[0], last[0], pulse],
-      [0, zero, summary[2], summary[2] + 2, Math.ceil((ms - 1692803367000) / 3000) + 3],
-    )
-    assert.deepEqual(summary.slice(3, 8), [0, 0, zero, 0, 0])
-    const hash = (label, bytes) =>
-      '0x' + createHash('blake2s256').update(label).update(Buffer.from(bytes, 'hex')).digest('hex')
-    const seed = hash(
-      'MAW/map/37',
-      encode('(H256,u32,H256,H256,H256,[u8;48])', [zero, 0, zero, first[2], last[2], sig]),
-    )
-    const terrain = hash('MAW/terrain/37', encode('(H256,H256)', [seed, zero]))
-    assert.equal(terrain, summary[8])
-    replay.rounds.unshift({ r: 0, ms, sig, terrain, first, last })
+    assert.deepEqual(origin, [7, 6])
+    replay.rounds.unshift({ r: 0, ...await genesisEvidence({ read, encode }, h, survey) })
     const pool = await world('GeographyView.Unallocated', '[u64;2]', '', h)
     console.log('Replay' + version, JSON.stringify({ ...replay, origin, pool }))
   }
@@ -894,7 +848,7 @@ await onDev(async (ctx) => {
     assert.deepEqual(await snapshot(await at()), before)
     console.log('Replay', JSON.stringify(before))
   }
-  if (seam || mode === '--play' || mode === '--expire' || mode === '--walk') {
+  if (seam || mode === '--play' || mode === '--single' || mode === '--walk') {
     assert.deepEqual(final.slice(2, 5), [[], 0, 0])
     const start = seam
       ? east.find((k) => point(edge(k))[0] !== point(edge(east[0]))[0] && Math.abs(point(k)[1]) <= 17 && !genesis.includes(edge(k) + 1))
@@ -1048,7 +1002,7 @@ await onDev(async (ctx) => {
     }
     const [now, t, deadline, known] = await status()
     const nonce = 100 + t
-    const ids = mode === '--expire' ? [boundary + 1] : [boundary + 1, boundary + 2, boundary + 3]
+    const ids = mode === '--single' ? [boundary + 1] : [boundary + 1, boundary + 2, boundary + 3]
     if (seam) {
       const z = Math.floor(start / 2 ** 20) - 2 ** 19
       ids.length = 1
@@ -1078,24 +1032,15 @@ await onDev(async (ctx) => {
     const [, round, end] = await status()
     assert.equal(round, t)
     assert(end > 0)
-    for (let i = 0; i < 180; i++) {
-      const best = (await api.rpc.chain.getBlockHash()).toHex()
-      const [n, r] = await status(best)
+    const [, , k, d] = await world('Rounds.RoundTerms', '(u32,u32,u32,u32,Option<u32>)')
+    for (let i = 0; ; i++) {
+      const [n, r] = await status()
       if (r !== t) break
-      if (n >= end + 8) {
+      if (n >= end + k + 1 + d) {
         await call(4, 'Rounds.Expire', '(u128,u32)', [1000 + t, t])
-        break
+        throw Error('Missing autonomous settlement. Check the refund and sample heights.')
       }
-      if (n >= end + 2 && mode !== '--expire') {
-        const [, pulse] = await world('Rounds.Witness', types.witness, encode('u32', t), best)
-        const sig = await signature(pulse).catch(() => null)
-        if (!sig) {
-          await wait(350)
-          continue
-        }
-        await send(beacon.address, payload(api, peers[4], t, pulse, sig), 0, 'Quicknet')
-        break
-      }
+      assert(i < 180 + 8 * (survey[0] + k + d), 'Waiting for finality')
       await wait(500)
     }
     const done = await at()
@@ -1109,9 +1054,9 @@ await onDev(async (ctx) => {
         await world('Settlement.Order', types.order, encode('(H256,u128)', [owner, nonce]), done),
       ),
     )
-    assert.deepEqual(receipt[3], mode === '--expire' ? [] : ids)
-    assert.equal(receipt[1], mode === '--expire' ? 3 : 2)
+    assert.deepEqual(receipt[3], ids)
+    assert.equal(receipt[1], 2)
     assert.equal((await status(done))[3], known + receipt[3].length)
-    assert.equal(receipt[5], mode === '--expire' ? fee : 0)
+    assert.equal(receipt[5], 0)
   }
 })

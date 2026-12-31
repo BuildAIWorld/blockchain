@@ -31,6 +31,20 @@ pub fn centers((count, slots): &Centers) -> &[(i32, i32)] {
     }
     &slots[..n]
 }
+pub type SurveyTiming = (u32, u32, u32);
+pub const DEFAULT_SURVEY: SurveyTiming = (4, 4, 8);
+
+pub fn valid_survey((registration, observation, grace): SurveyTiming) -> bool {
+    registration > 0
+        && observation >= 2
+        && grace > 0
+        && registration
+            .checked_add(observation)
+            .and_then(|n| n.checked_add(1))
+            .and_then(|n| n.checked_add(grace))
+            .is_some()
+}
+
 pub type Spec = (
     Hash,
     Hash,
@@ -42,9 +56,10 @@ pub type Spec = (
     Header,
     Timing,
     Centers,
+    SurveyTiming,
 );
 pub const ATTEST: Header = [
-    71, 77, 1, 16, 139, 28, 104, 220, 132, 53, 251, 137, 1, 0, 0, 0,
+    71, 77, 1, 16, 96, 248, 18, 135, 168, 243, 254, 40, 1, 0, 0, 0,
 ];
 pub const GRANT: Header = [
     71, 77, 1, 16, 79, 155, 55, 61, 213, 22, 146, 160, 2, 0, 0, 0,
@@ -79,7 +94,9 @@ pub struct Manifest {
 }
 impl Manifest {
     pub fn derive(spec: Spec) -> Self {
-        let (network, nonce, codes, project, charter, abi, attest, grant, timing, sites) = spec;
+        let (network, nonce, codes, project, charter, abi, attest, grant, timing, sites, survey) =
+            spec;
+        assert!(valid_survey(survey));
         centers(&sites);
         assert!(![network, nonce, abi].contains(&[0; 32]));
         assert!(project != ActorId::zero() && attest == ATTEST && grant == GRANT);
@@ -95,7 +112,7 @@ impl Manifest {
                 && timing.8 > 0
                 && timing.9 > 0
         );
-        let salt: Hash = Blake2b::<U32>::digest((b"MAW/World/v5", spec).encode()).into();
+        let salt: Hash = Blake2b::<U32>::digest((b"MAW/World/v6", spec).encode()).into();
         let mut peers = [ActorId::zero(); 11];
         let mut mask = 0;
         for (index, code) in codes.iter().enumerate() {
@@ -255,6 +272,7 @@ pub fn fixture() -> Spec {
         GRANT,
         DEFAULT_TIMING,
         (1, [(0, 0); 9]),
+        DEFAULT_SURVEY,
     )
 }
 

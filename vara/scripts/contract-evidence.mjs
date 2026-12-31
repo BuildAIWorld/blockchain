@@ -2,32 +2,40 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { blake2AsHex } from '@polkadot/util-crypto'
-import { genesisSlots } from './foundation-deploy.mjs'
+import { genesisSlots, specType } from './foundation-deploy.mjs'
 import { checkOrigin, checkPolicy } from './project-control.mjs'
 import {
-  soloPath,
+  candidateSoloPath,
   verifyOrigins,
-  journalPath,
-  verifyChange,
   defaults,
   hard,
   limitsType,
   reader,
 } from './contract-release.mjs'
-import { beacon as original, verifier40 } from './beacon.mjs'
+import { surveyTiming } from './survey.mjs'
 import { onDev } from './chain.mjs'
-import current from './foundation-contracts-v42-positions.json' with { type: 'json' }
-import historical from './foundation-contracts-v32.json' with { type: 'json' }
+import live from './game-dev-v42-solo.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v43.json' with { type: 'json' }
 
-export async function evidence(ctx, solo = false) {
-  const reviewed = solo ? current : historical
-  const beacon = solo ? verifier40 : original
+async function evidence(ctx) {
   const { api } = ctx
   const count = 11
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
-  const journal = JSON.parse(readFileSync(solo ? soloPath : journalPath, 'utf8'))
-  const { at, pin, peers, abiHash, transitions } = journal
-  assert(journal.verified && pin.block === first && journal.first === first)
+  const journal = JSON.parse(readFileSync(candidateSoloPath, 'utf8'))
+  const { at, abiHash, transitions } = journal
+  const { pin, peers } = journal
+  assert.equal(first, live.block)
+  assert.equal(journal.first, first)
+  assert(journal.verified && pin.control)
+  assert.deepEqual(journal.control, pin.control)
+  assert.deepEqual(pin.codes, journal.codes)
+  assert.deepEqual(pin.survey, surveyTiming(journal.survey))
+  assert.deepEqual(pin.centers, journal.centers)
+  assert.deepEqual(peers, pin.codes.map(code => blake2AsHex(Buffer.concat([
+    Buffer.from('program_from_user'), Buffer.from(code.slice(2) + pin.root.origin.slice(2), 'hex')
+  ]))))
+  assert.equal(pin.block, first)
+  assert.deepEqual(transitions, [])
   assert.equal(pin.network, api.genesisHash.toHex())
   assert.equal(pin.root.address, peers[0])
   assert.equal(pin.codes.length, count)
@@ -44,14 +52,8 @@ export async function evidence(ctx, solo = false) {
   assert(end <= (await api.rpc.chain.getHeader(finalized)).number.toNumber())
   assert.equal((await api.rpc.chain.getBlockHash(end)).toHex(), at)
   const view = await api.at(at)
-  const verifier = (await view.query.gearProgram.programStorage(beacon.address)).toJSON()?.active
-  assert.equal(verifier?.codeId, beacon.codeId)
-  assert.equal(verifier.state.initialized, null)
   const limit = api.consts.gear.schedule.toJSON().limits.codeLen
-  const { read, encode } = reader(ctx, peers, reviewed)
-  const baseSpec =
-    '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32))'
-  const specType = solo ? baseSpec.slice(0, -1) + ',(u8,[(i32,i32);9]))' : baseSpec
+  const { read, encode, usage } = reader(ctx, peers, reviewed)
   const descriptor = await read(
     0,
     'Directory.Descriptor',
@@ -69,10 +71,11 @@ export async function evidence(ctx, solo = false) {
     abiHash,
   ])
   assert.deepEqual([world, registered, required, accepted], [pin.root.origin, peers, 2047, 2047])
-  if (solo) assert.deepEqual(spec[9], genesisSlots(pin.centers))
+  assert.deepEqual(spec[9], genesisSlots(pin.centers))
+  assert.deepEqual(spec[10], pin.survey)
   const body = encode(specType, spec)
   assert.equal(
-    blake2AsHex(Buffer.concat([Buffer.from(solo ? 'MAW/World/v5' : 'MAW/World/v4'), Buffer.from(body, 'hex')])),
+    blake2AsHex(Buffer.concat([Buffer.from('MAW/World/v6'), Buffer.from(body, 'hex')])),
     world,
   )
   assert(clock[0] > 0 && clock[1] > 0)
@@ -110,35 +113,33 @@ export async function evidence(ctx, solo = false) {
   const founder = mandate[0]
   const officers = []
   const initial = [1, 0, 0, '0x' + '00'.repeat(32), defaults]
-  assert.deepEqual(await reader(ctx, peers, reviewed).usage(at), [hard, initial, null, initial, 0, 0])
-  if (solo) {
-    assert.deepEqual(mandate[1], Array(2).fill('0x' + '00'.repeat(32)))
-    assert.equal(pin.control.creator, founder)
-    checkOrigin(api, pin.control)
-    const [rows] = await view.query.proxy.proxies(pin.control.pure)
-    checkPolicy(rows, founder, null, true)
-    for (const role of ['01', '02']) {
-      const office = await read(
-        7,
-        'Offices.Current',
-        'Option<(H256,u32,Option<u64>,u64)>',
-        role,
-        at,
-      )
-      assert.deepEqual(office.slice(0, 3), [founder, 1, null])
-      officers.push(office)
-    }
-    const vault = await read(
-      10,
-      'Vault.Summary',
-      '(H256,u128,u128,u128,u128,u128,u128,u128)',
-      '',
+  assert.deepEqual(await usage(at), [hard, initial, null, initial, 0, 0])
+  assert.deepEqual(mandate[1], Array(2).fill('0x' + '00'.repeat(32)))
+  assert.equal(pin.control.creator, founder)
+  checkOrigin(api, pin.control)
+  const [rows] = await view.query.proxy.proxies(pin.control.pure)
+  checkPolicy(rows, founder, null, true)
+  for (const role of ['01', '02']) {
+    const office = await read(
+      7,
+      'Offices.Current',
+      'Option<(H256,u32,Option<u64>,u64)>',
+      role,
       at,
     )
-    assert.equal(vault[0], founder)
+    assert.deepEqual(office.slice(0, 3), [founder, 1, null])
+    officers.push(office)
   }
+  const vault = await read(
+    10,
+    'Vault.Summary',
+    '(H256,u128,u128,u128,u128,u128,u128,u128)',
+    '',
+    at,
+  )
+  assert.equal(vault[0], founder)
   await denied(
-    solo ? pin.root.project : mandate[1][0],
+    pin.root.project,
     7,
     'Governance.UpdateLimits',
     update([10, 32, 4, 4, 128]),
@@ -158,7 +159,7 @@ export async function evidence(ctx, solo = false) {
     founder.slice(2) + update([10, 32, 4, 4, 128]),
   )
   const uploads = []
-  for (let n = end; n > (solo ? pin.control.block : 0) && uploads.length < count; n--) {
+  for (let n = end; n > pin.control.block && uploads.length < count; n--) {
     const hash = await api.rpc.chain.getBlockHash(n)
     const { block } = await api.rpc.chain.getBlock(hash)
     for (const tx of block.extrinsics) {
@@ -198,48 +199,34 @@ export async function evidence(ctx, solo = false) {
     uploads.map((p) => p.role),
     Array.from({ length: count }, (_, i) => i),
   )
-  assert.equal(pin.abi, solo ? 42 : 32)
+  assert.equal(pin.abi, 43)
   assert.equal(pin.deployment, pin.abi)
   assert.equal(pin.birth, peers[3])
   assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])
-  if (solo) assert.equal(pin.control.pure, pin.root.project)
-  assert.equal(transitions.length, solo ? 0 : 2)
-  for (const [i, item] of transitions.entries()) {
-    const anchor = item.blocks[2]
-    const number = (await api.rpc.chain.getHeader(anchor)).number.toNumber()
-    assert(number <= (await api.rpc.chain.getHeader(finalized)).number.toNumber())
-    assert.equal((await api.rpc.chain.getBlockHash(number)).toHex(), anchor)
-    const expected = await verifyChange(
-      ctx,
-      peers,
-      i + 1,
-      item.next[2],
-      i === 0 ? hard : defaults,
-      anchor,
-    )
-    assert.deepEqual(item, expected)
-  }
+  assert.equal(pin.control.pure, pin.root.project)
   return {
     network: pin.network,
     first,
     at,
     world: pin.root.origin,
-    beacon,
+    survey: pin.survey,
     abi: pin.abi,
     abiHash,
     limit,
     clock,
     mandate,
     uploads,
-    ...(solo ? { officers, signer: founder, control: pin.control, origins: await verifyOrigins({ read, encode }, at, pin.centers) } : {}),
+    officers,
+    signer: founder,
+    control: pin.control,
+    origins: await verifyOrigins({ read, encode }, at, pin.centers, pin.survey),
     transitions,
   }
 }
 if (import.meta.main) {
-  const solo = process.argv[2] === '--solo'
-  assert.equal(process.argv.length, solo ? 3 : 2, 'Use only the shared DEV')
+  assert.deepEqual(process.argv.slice(2), ['--solo'])
   await onDev(async (ctx) => {
-    const game = await evidence(ctx, solo)
+    const game = await evidence(ctx)
     console.log(JSON.stringify({ game }, null, 2))
   })
 }

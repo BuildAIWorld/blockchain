@@ -8,4 +8,4 @@
 
 Directory binds the ordered genesis slots as part of the ABI 41 deployment descriptor. The pre-split registry is available in Git at fa86768.
 
-The ABI 42 Land Trade selector is pinned in permissions.rs and verified by the foundation build.
+ABI 43 pins the updated Governance seal and abort headers in permissions.rs. The Land Trade selector is pinned in permissions.rs and verified by the foundation build.

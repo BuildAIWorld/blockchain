@@ -1,17 +1,17 @@
 # Vara program catalog
 
-[ABI 42](../scripts/foundation-contracts-v42-positions.json) uses the [shared reveal and stock limits](shared/continent.rs). World seals immutable geography and priority evidence. Land fetches facts by signed coordinate and keeps separate title and balance overrides. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
+[ABI 43](../scripts/foundation-contracts-v43.json) uses the [shared reveal and stock limits](shared/continent.rs). World seals immutable geography and priority evidence. Land fetches facts by signed coordinate and keeps separate title and balance overrides. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
 
-[Beacon](beacon/README.md) verifies quicknet signatures independently of the foundation role table. Its address is pinned by World code.
+World schedules two native samples and settlement. [Beacon](beacon/README.md) remains for historical worlds through ABI 42 only.
 
 [Blockchain](../../README.md) · [Contract domains](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/contract-domains.md) · [Long-term interfaces](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/foundations.md)
 
-The active Vara implementation consists of **eleven independent foundation programs**, on-demand [partition programs](partition/README.md) created by World or Land, and a **shared source-only primitive layer**. All eleven active programs derive each other's addresses deterministically from a common creation `Spec` (including genesis `Timing` bounds and 1–9 signed center coordinates) in [shared/manifest.rs](shared/manifest.rs) with no shared global storage and no admin address-wiring step.
+The active Vara implementation consists of **eleven independent foundation programs**, on-demand [partition programs](partition/README.md) created by World or Land, and a **shared source-only primitive layer**. All eleven active programs derive each other's addresses deterministically from a common creation `Spec` (including genesis `Timing` bounds and 1–9 signed center coordinates and survey timing) in [shared/manifest.rs](shared/manifest.rs) with no shared global storage and no admin address-wiring step.
 
 - **Default static game (7 programs)**: `WorldRegistry`, `Environment`, `Catalog`, `Resident`, `World`, `Land`, and `Message`.
 - **Optional governance, treasury, and business extensions (+4 programs)**: `Governance`, `VotingBond`, `Workshop`, and `Treasury`.
 
-Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build the eleven foundation Wasm artifacts and the storage program, and verify [contract headers and code IDs](../scripts/foundation-contracts-v42-positions.json).
+Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build the eleven foundation Wasm artifacts and the storage program, and verify [contract headers and code IDs](../scripts/foundation-contracts-v43.json).
 
 ## Active foundation programs (slots 0–10)
 

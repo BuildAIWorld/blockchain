@@ -223,7 +223,7 @@ fn timeout_preserves_later_position_and_does_not_refund_the_fare() {
         Some(2)
     );
     finish(&mut m, (A, 3), 3);
-    let deadline = m.deadline + WINDOW;
+    let deadline = m.expiry();
     assert_eq!(m.expire_round(1, deadline - 1), None);
     assert_eq!(m.expire_round(2, deadline), None);
     assert_eq!(m.expire_round(1, deadline), Some(vec![(A, 2)]));
@@ -620,7 +620,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
         assert_eq!(m.funds.orders[&(wallet, 2)].terms.4, ids);
     }
     let deadline = m.deadline;
-    let timeout = deadline + WINDOW;
+    let timeout = m.expiry();
     let at = if let Some(draw) = seed {
         let charged = m.settle(draw, 8, deadline);
         assert_eq!(charged, u128::from(slots) * FEE);
@@ -826,4 +826,61 @@ fn travel_keeps_admission_step_limit_across_authorization() {
     assert_eq!(trip(10), None);
     assert_eq!(trip(9), Some(2));
     assert_eq!(m.travel.fares, fare);
+}
+
+#[test]
+fn governance_cannot_move_an_existing_sample_or_refund_height() {
+    let (mut m, c) = base();
+    m.lifecycle.governance = GOV;
+    let effective = 2 + lifecycle::NOTICE;
+    let r = m.rules.at(1);
+    let mut windows = r.windows();
+    windows.1 = 7;
+    windows.5 = 2;
+    windows.6 = 3;
+    assert!(m.schedule_rules(
+        WORLD,
+        GOV,
+        2,
+        [55; 32],
+        r.id,
+        effective,
+        r.prices(),
+        r.burns(),
+        windows
+    ));
+    let opening = effective - r.window;
+    let fare = m.entry_cost(c + 1).unwrap();
+    assert_eq!(
+        m.travel_request(
+            (A, 2),
+            1,
+            (c, 0),
+            Some((1, vec![1])),
+            Some((1, vec![c + 2])),
+            QUOTE,
+            fare + FEE,
+            opening,
+            opening,
+            MessageId::new([5; 32]),
+            GOV
+        ),
+        Some(1)
+    );
+    let expires = effective + 4 + 1 + 8;
+    assert_eq!(m.funds.orders[&(A, 2)].terms.6, expires);
+    assert_eq!(
+        m.sample_at(1).unwrap().extra.terms,
+        (effective + 1, effective + 5, 1)
+    );
+    assert_eq!(m.rules.at(effective).id, 2);
+    assert_eq!(m.round_rules().id, 1);
+    assert!(m.expire_round(1, expires - 1).is_none());
+    assert_eq!(m.expire_round(1, expires), Some(vec![(A, 2)]));
+    finish(&mut m, (A, 2), expires);
+    assert_eq!(m.receipts[&(A, 2)].5, FEE);
+    assert!(m.open_round(expires + 1));
+    assert_eq!(m.round_rules().id, 2);
+    assert_eq!(m.deadline, expires + 8);
+    assert_eq!(m.expiry(), expires + 14);
 }

@@ -1,5 +1,7 @@
 # Resident service
 
+The constructor initializes the shared [rule schedule](../../shared/rules.rs) from Spec.10 to match World. Only World collects observation evidence and samples.
+
 Birth.Apply takes a signed (x,y) point. Census and identity views use [profile::view](profile.rs) for the same pair. The digest and authenticated placement keep the canonical key. Run `cargo test --locked --lib` in the parent directory.
 
 Initiates scoped requests and owns commit decisions and payments. [Shared protocol](../../shared/obligation.rs) contains no global storage. The rehearsal service accepts only the fixed world, sender, recipient and generation. The journal in [decision.rs](decision.rs) retains the payer and decision through retries. [Tests](tests.rs) check both journals together and require all targets to close before a handover. [rehearsal.rs](rehearsal.rs) exports only the isolated test service. See the [program guide](../README.md) for build and test commands.

@@ -33,7 +33,7 @@ const DECISION: Header = 0x474d011061671a72810b729400000000u128.to_be_bytes();
 const PLAN: Header = 0x474d011061671a72810b729402000000u128.to_be_bytes();
 const SCHEDULE_BURN: Header = 0x474d0110c4fc9bd6c38af7bc05000000u128.to_be_bytes();
 const CANCEL_BURN: Header = 0x474d0110c4fc9bd6c38af7bc01000000u128.to_be_bytes();
-const SCHEDULE_RULES: Header = 0x474d0110d88446f2b51e630a07000000u128.to_be_bytes();
+const SCHEDULE_RULES: Header = 0x474d01101e09982f822019e607000000u128.to_be_bytes();
 const SET_WINDOWS: Header = 0x474d0110381b54407a383b6704000000u128.to_be_bytes();
 
 async fn lookup<T: Decode>(target: ActorId, header: Header, arg: impl Encode) -> Option<T> {

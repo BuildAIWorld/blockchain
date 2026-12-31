@@ -436,7 +436,7 @@ impl Governance<'_> {
         start: u32,
         prices: (u128, u128, u128, u128, u128),
         burns: (u16, u16, u16, u16, u16),
-        windows: (u32, u32, u32, u32, u32),
+        windows: (u32, u32, u32, u32, u32, u32, u32),
     ) -> bool {
         self.0.clean();
         let g = self.0.polity.borrow();

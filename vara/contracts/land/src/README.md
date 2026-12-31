@@ -1,5 +1,7 @@
 # Land services
 
+The constructor initializes the shared [rule schedule](../../shared/rules.rs) from Spec.10 to match World. Only World collects observation evidence and samples.
+
 [Ledger](shards.rs) reads sparse overlays through authenticated child replies. Pending versions take precedence. The journal reserves at most 4096 entries across in-flight requests and pending writes. Ledger.Backlog returns pending, reserved, installed transient rows and scopes. Ledger.Route identifies the child by (1, region) or (2, floor((token−1)/1048576)). Anyone can retry Ledger.Flush without value. The caller cannot supply rows or addresses. Actor creation checks available funds after protecting in-flight advances and unpaid and locked amounts. Successful replies evict only the exact acknowledged versions. Estate.Inventory and Estate.Overlay now use async reads. Hold no state borrow across await.
 
 [Delivery](map.rs) accepts a cumulative count and two issued amounts from World. Delayed checkpoints cannot reduce totals. Original data lives in the World partitions. Land decodes request-local facts and checks overlapping responses for conflicts before using them. Only trusted World replies can refresh the checkpoint.

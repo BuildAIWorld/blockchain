@@ -6,7 +6,7 @@ pub const FEE: u128 = 10_000_000_000;
 pub const PRICE: u128 = 1_000_000_000_000;
 pub const TRAVEL_BASE: u128 = 100_000_000;
 pub const PRIORITY: u32 = 200;
-pub const WINDOW: u32 = 8;
+pub const WINDOW: u32 = manifest::DEFAULT_SURVEY.0;
 pub const SPEECH_COOLDOWN: u32 = 5;
 pub const SPEECH_PROOF_TTL: u32 = 120;
 pub const BPS_DENOM: u16 = 10_000;
@@ -16,10 +16,10 @@ pub const MAX_PRICE: u128 = 1_000_000 * PRICE;
 // (0..=10000 bps), and business windows. History is append-only.
 // Prices:  (explore, buy, birth, transfer, travel_base)
 // Burns:   (explore_bps, buy_bps, birth_bps, transfer_bps, travel_bps)
-// Windows: (priority, window, ttl, speech_cooldown, speech_proof_ttl)
+// Windows: (priority, window, ttl, speech_cooldown, speech_proof_ttl, observation, grace)
 pub type Prices = (u128, u128, u128, u128, u128);
 pub type Burns = (u16, u16, u16, u16, u16);
-pub type Windows = (u32, u32, u32, u32, u32);
+pub type Windows = (u32, u32, u32, u32, u32, u32, u32);
 
 pub fn split(amount: u128, burn_bps: u16) -> (u128, u128) {
     let burn = amount.saturating_mul(u128::from(burn_bps)) / u128::from(BPS_DENOM);
@@ -45,6 +45,8 @@ pub struct Version {
     pub travel_burn_bps: u16,
     pub priority: u32,
     pub window: u32,
+    pub observation: u32,
+    pub grace: u32,
     pub ttl: u32,
     pub speech_cooldown: u32,
     pub speech_proof_ttl: u32,
@@ -87,6 +89,8 @@ impl Version {
             self.ttl,
             self.speech_cooldown,
             self.speech_proof_ttl,
+            self.observation,
+            self.grace,
         )
     }
 }
@@ -112,6 +116,8 @@ impl Default for Ledger {
             travel_burn_bps: BPS_DENOM,
             priority: PRIORITY,
             window: WINDOW,
+            observation: manifest::DEFAULT_SURVEY.1,
+            grace: manifest::DEFAULT_SURVEY.2,
             ttl: 600,
             speech_cooldown: SPEECH_COOLDOWN,
             speech_proof_ttl: SPEECH_PROOF_TTL,
@@ -119,6 +125,10 @@ impl Default for Ledger {
     }
 }
 impl Ledger {
+    pub fn configure_survey(&mut self, timing: manifest::SurveyTiming) {
+        let initial = &mut self.0[0];
+        (initial.window, initial.observation, initial.grace) = timing;
+    }
     pub fn at(&self, now: u32) -> Version {
         self.0[self.0.partition_point(|r| r.start <= now) - 1]
     }
@@ -149,7 +159,8 @@ impl State {
         let (explore, buy, birth, transfer, travel) = prices;
         let (explore_burn_bps, buy_burn_bps, birth_burn_bps, transfer_burn_bps, travel_burn_bps) =
             burns;
-        let (priority, window, ttl, speech_cooldown, speech_proof_ttl) = windows;
+        let (priority, window, ttl, speech_cooldown, speech_proof_ttl, observation, grace) =
+            windows;
         if caller == ActorId::zero()
             || caller != self.lifecycle.governance
             || self.lifecycle.phase(now) != 0
@@ -176,7 +187,8 @@ impl State {
             ]
             .iter()
             .any(|&bps| bps > BPS_DENOM)
-            || [priority, window, ttl, speech_cooldown, speech_proof_ttl]
+            || !manifest::valid_survey((window, observation, grace))
+            || [priority, ttl, speech_cooldown, speech_proof_ttl]
                 .iter()
                 .any(|&w| w == 0)
         {
@@ -184,7 +196,7 @@ impl State {
         }
         let digest = Blake2s256::digest(
             (
-                b"vara-world-rules-v2",
+                b"vara-world-rules-v3",
                 world,
                 proposal,
                 parent,
@@ -214,6 +226,8 @@ impl State {
             travel_burn_bps,
             priority,
             window,
+            observation,
+            grace,
             ttl,
             speech_cooldown,
             speech_proof_ttl,

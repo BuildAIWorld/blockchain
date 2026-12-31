@@ -150,23 +150,12 @@ mod tests {
                     w.pending.insert(player as u64 + 1, cells);
                 }
                 let mut record = sampling::Record {
-                    sealed_ms: sampling::GENESIS,
-                    first: Some((8, 1, [seed + 17; 32])),
-                    last: Some((10, 2, [seed + 1; 32])),
+                    first: Some((6, 1, [seed + 17; 32])),
+                    last: Some((9, 2, [seed + 1; 32])),
                     ..Default::default()
                 };
-                let (draw, terrain, source) = record
-                    .finish(
-                        [5; 32],
-                        w.round,
-                        8,
-                        3,
-                        [[9; 16]; 3],
-                        10,
-                        8,
-                        sampling::GENESIS + 6000,
-                    )
-                    .unwrap();
+                record.extra.terms = (6, 10, 1);
+                let (draw, terrain, source) = record.finish([5; 32], w.round, 10, 8).unwrap();
                 if std::env::var_os("STDIFF_EXPORT").is_some() {
                     println!(
                         "seeds {seed} {} {} {}",

@@ -74,7 +74,11 @@ if (import.meta.main) {
     const { default: positions } = await import('./foundation-contracts-v42-positions.json', {
       with: { type: 'json' },
     })
-    checkMetadata(builds, positions)
+    const { default: autonomous } = await import('./foundation-contracts-v43.json', {
+      with: { type: 'json' },
+    })
+    checkMetadata(builds, autonomous)
+    checkAutonomous(positions, autonomous)
     for (const [role, old] of ledger.entries()) {
       const next = positions[role]
       if (![3,4,5].includes(role)) {
@@ -314,4 +318,22 @@ export function checkAllTerrain(previous, current) {
   expected[5].headers['Delivery.Accept'] = '0x474d0110c5e4c0e6ce8f5ed500000000'
   expected[5].headers['Delivery.Receipt'] = '0x474d0110c5e4c0e6ce8f5ed501000000'
   assert.deepEqual(current, expected)
+}
+
+// All eleven constructors bind the new Spec. Service positions are stable.
+export function checkAutonomous(previous, current) {
+  assert.equal(current.length, 11)
+  const changed = new Set(['Directory', 'Settlement', 'Rounds', 'Governance'])
+  for (const [i, old] of previous.entries()) {
+    const next = current[i]
+    assert.equal(next.pkg, old.pkg)
+    assert.deepEqual(next.services, old.services)
+    assert.notEqual(next.codeId, old.codeId)
+    const keys = Object.keys(old.headers).filter(k => k !== 'Rounds.Witness' && k !== 'Rounds.Submit')
+    assert.deepEqual(Object.keys(next.headers), keys)
+    for (const key of keys) {
+      assert.equal(next.headers[key].slice(-8), old.headers[key].slice(-8), key)
+      assert.equal(next.headers[key] !== old.headers[key], changed.has(key.split('.')[0]), key)
+    }
+  }
 }

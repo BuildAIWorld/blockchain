@@ -131,7 +131,12 @@ test('ABI 32 changes only World survey and surface services', () => {
   }
 })
 
-test('solo genesis checks one to nine complete rings, birth, delivery and pools at one block', async () => {
+test('ABI 43 solo genesis checks one to nine complete rings, birth, delivery and pools at one block', async () => {
+  const { surveySeeds } = await import('../scripts/survey.mjs')
+  const zero = '0x' + '00'.repeat(32)
+  const first = [5, 1, '0x' + '07'.repeat(32)]
+  const last = [8, 1, '0x' + '08'.repeat(32)]
+  const [, terrain] = surveySeeds(zero, 0, zero, first, last, zero)
   const { verifyOrigins, partitionCode } = await import('../scripts/contract-release.mjs')
   const { genesisSlots } = await import('../scripts/foundation-deploy.mjs')
   for (const sites of [[], [[1, 0]], [[0, 0], [0, 3]], [[0, 0], [524287, 0]]])
@@ -145,8 +150,9 @@ test('solo genesis checks one to nine complete rings, birth, delivery and pools 
       'Estate.Page': page,
       'Estate.Totals': [cells, 0, 0, [cells * 8, cells]],
       'GeographyView.Unallocated': [6400000000 - cells * 8, 3200000000 - cells],
-      'Partitions.Manifest': [42, partitionCode, []],
-      'Rounds.Witness': [1692803367000, 3, '0x' + 'ab'.repeat(48)],
+      'Partitions.Manifest': [43, partitionCode, []],
+      'Rounds.Inputs': [0, zero, first, last],
+      'WorldActivity.Summary': [3, 5, 9, 1, 0, zero, 0, 0, terrain],
     }
     const read = async (_, key, type, args, at) => {
       assert.equal(at, 'activation')
@@ -166,4 +172,37 @@ test('solo genesis checks one to nine complete rings, birth, delivery and pools 
     rows['GeographyView.Territory'][3] = 0
     await assert.rejects(check(), /No birth site/)
   }
+})
+
+test('ABI 43 isolates windows and reproduces Rust seed bytes without any signature', async () => {
+  const { surveyTiming, surveySeeds, checkArchive } = await import('../scripts/survey.mjs')
+  const { candidatePath, genesisPath } = await import('../scripts/contract-release.mjs')
+  const hash = n => '0x' + n.toString(16).padStart(2, '0').repeat(32)
+  assert.deepEqual(surveyTiming(), [4, 4, 8])
+  for (const invalid of [[1,1,2], [0,2,2], [1,2,0], [1,2,3.4], [0xffffffff,2,1], [1,3]]) {
+    assert.throws(() => surveyTiming(invalid))
+  }
+  const path = candidatePath([[0,0]], '1')
+  assert.notEqual(path, candidatePath([[0,0]], '1', [7,2,3]))
+  assert.notEqual(path, genesisPath([[0,0]], '1'))
+  const first = [8,0,hash(7)], last = [10,0,hash(8)]
+  const [draw, terrain] = surveySeeds(hash(1), 1, hash(0), first, last, hash(0))
+  assert.equal(draw, '0x3f0c8ad52c8ae28fd1a5022f5e67e17c86196a539920074fd83416ebbc01273f')
+  assert.equal(terrain, '0xbac9905d3e0e074078ec8950920971415a9101e3539e2ecdd53456535bc4cf0f')
+  const activity = [[8,11,1], [], hash(0), 0, 0, terrain]
+  const sample = [activity, [], hash(0), first, last]
+  const journal = [7,11,1,[],[draw,0]]
+  const audit = () => checkArchive([], hash(1), 1, journal, sample, [4,3,8])
+  audit()
+  first[0]++
+  assert.throws(audit)
+  first[0]--
+  journal[1] = 19
+  assert.throws(audit)
+  journal[4] = null
+  activity[5] = null
+  sample[4] = null
+  audit()
+  journal[1]--
+  assert.throws(audit)
 })

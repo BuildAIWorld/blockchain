@@ -115,6 +115,7 @@ impl Land {
     pub fn new(spec: Spec) -> Self {
         let binding = Binding::new(spec, LAND);
         let mut state = State::default();
+        state.rules.configure_survey(spec.10);
         state.lifecycle.configure(
             binding.manifest.peers[manifest::GOVERNANCE],
             binding.manifest.lifecycle_timing(),

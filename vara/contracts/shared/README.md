@@ -8,7 +8,7 @@ Source-level modules included by the active foundation programs via `#[path = ".
 
 | Module | Responsibility |
 | --- | --- |
-| [manifest.rs](manifest.rs) | Deterministic 11-slot address derivation (`Blake2b`), genesis `Spec` with signed center slots and World/v5 salt, `Binding`, and `Registration` |
+| [manifest.rs](manifest.rs) | Deterministic 11-slot address derivation (`Blake2b`), genesis `Spec` with signed center slots, survey timing and World/v6 salt, `Binding`, and `Registration` |
 | [calls.rs](calls.rs) | Strict async Sails reply framing and complete SCALE decoding (`ask`) |
 | [obligation.rs](obligation.rs) | Cross-program authorization ticket wire format and route validation |
 | [permits.rs](permits.rs) | Scoped permit helpers shared by Resident and World protocol tests |
@@ -16,7 +16,7 @@ Source-level modules included by the active foundation programs via `#[path = ".
 | [funds.rs](funds.rs) | Per-ledger payment accounting, revenue splitting, and idempotent refunds (`Settlement`). ABI 42 returns order targets as point pairs and splits receipt references into (points, other serials). Archive bytes keep the original unsigned keys. OrderTerms ends with a byte vector containing the full purchase mask or the original single flag byte for other actions |
 | [land_policy.rs](land_policy.rs) | Pure priority deadline, purchase eligibility and preparation class checks used by World and Land |
 | [limits.rs](limits.rs) | Hard ceilings and validity checks for survey size, round entries, participants, purchase targets and travel steps |
-| [rules.rs](rules.rs) | Append-only fee and window schedules. Settlement.RuleStatus reads active terms and the next height. RuleByVersion reads a specific version, including pending terms, or None. Records retain the proposal, digest, prices, burn basis points and block windows. |
+| [rules.rs](rules.rs) | Append-only fee and window schedules. Settlement.RuleStatus reads active terms and the next height. RuleByVersion reads a specific version, including pending terms, or None. Windows members 1, 5 and 6 (zero-based) are registration, observation and grace. The initial values come from Spec.10. |
 | [lifecycle.rs](lifecycle.rs) | Pause, drain and stop-condition checks plus proposal reuse protection. No independent succession announcement endpoint |
 | [archive.rs](archive.rs) | Per-coordinator history heads, exact-key reads, rollover, admission and verified writes for World and Land |
 | [store.rs](store.rs) / [log.rs](log.rs) | Paged key-indexed storage and append-only record logs |

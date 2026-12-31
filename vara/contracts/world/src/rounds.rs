@@ -23,44 +23,89 @@ impl Geography {
         action::release(b, o.source, r.0, o.terms.2, o.terms.1)
     }
     pub fn open_round(&mut self, now: u32) -> bool {
+        if self.round == 0 || self.deadline != 0 || !self.start_clock(now) {
+            return false;
+        }
+        self.round_capacity = self.capacity_at(now).0;
+        true
+    }
+
+    pub(crate) fn start_clock(&mut self, now: u32) -> bool {
         let r = self.rules.at(now);
         let Some(end) = now.checked_add(r.window) else {
             return false;
         };
-        if self.round == 0
-            || self.deadline != 0
-            || end.checked_add(r.window + r.priority).is_none()
+        let Some(reveal) = end
+            .checked_add(r.observation)
+            .and_then(|h| h.checked_add(1))
+        else {
+            return false;
+        };
+        if reveal
+            .checked_add(r.grace)
+            .and_then(|h| h.checked_add(r.priority))
+            .is_none()
             || self.rules.pending(now).is_some_and(|start| start < end)
         {
             return false;
         }
         self.deadline = end;
         self.round_version = r.id;
-        let mut sample = sampling::Record::default();
-        sample.extra.terms = (now, end, r.id);
-        self.samples.push((self.round, sample));
-        self.round_capacity = self.capacity_at(now).0;
+        let mut record = sampling::Record::default();
+        // Half-open observation interval [H+1, T). The last sample does not
+        // cut off other messages executing later in that same block.
+        record.extra.terms = (end + 1, reveal, r.id);
+        if self.round == 0 {
+            self.samples.clear();
+        }
+        self.samples.push((self.round, record));
         true
+    }
+
+    pub fn expiry(&self) -> u32 {
+        let r = self.round_rules();
+        self.deadline + r.observation + 1 + r.grace
+    }
+
+    pub fn schedule_round(&self) {
+        let r = self.round_rules();
+        let last = r.window + r.observation;
+        for (header, delay, gas) in [
+            (SAMPLE, r.window + 1, 12_000_000_000),
+            (SAMPLE, last, 12_000_000_000),
+            (
+                SETTLE,
+                last + 1,
+                if self.round == 0 {
+                    180_000_000_000
+                } else {
+                    // Eight position flushes and releases alone reserve 368B.
+                    // Leave room for stock, region delivery, archive and execution.
+                    580_000_000_000
+                },
+            ),
+        ] {
+            msg::send_bytes_with_gas_delayed(
+                exec::program_id(),
+                if header == SAMPLE {
+                    (header, self.round, self.deadline, delay == last).encode()
+                } else {
+                    (header, self.round, self.deadline).encode()
+                },
+                gas,
+                0,
+                delay,
+            )
+            .expect("schedule");
+        }
     }
     pub fn round_rules(&self) -> Version {
         self.rules.get(self.round_version).expect("round version")
     }
 }
 // Match the exported Sails selectors in the build gate.
-const SAMPLE: [u8; 16] = 0x474d0110f053e9283e06efa604000000u128.to_be_bytes();
-const SETTLE: [u8; 16] = 0x474d0110f053e9283e06efa605000000u128.to_be_bytes();
-pub fn schedule(round: u32, window: u32) {
-    for (header, delay) in [(SAMPLE, window), (SETTLE, window + 2)] {
-        msg::send_bytes_with_gas_delayed(
-            exec::program_id(),
-            (header, round).encode(),
-            12_000_000_000,
-            0,
-            delay,
-        )
-        .expect("schedule");
-    }
-}
+const SAMPLE: [u8; 16] = 0x474d01106aed6a8a386ad86404000000u128.to_be_bytes();
+const SETTLE: [u8; 16] = 0x474d01106aed6a8a386ad86405000000u128.to_be_bytes();
 pub struct Rounds<'a>(pub &'a World);
 #[service]
 impl Rounds<'_> {
@@ -100,7 +145,7 @@ impl Rounds<'_> {
         )
     }
     #[export]
-    pub fn round_terms(&self) -> (u32, u32, Option<u32>) {
+    pub fn round_terms(&self) -> (u32, u32, u32, u32, Option<u32>) {
         let s = self.0.state.borrow();
         let now = exec::block_height();
         let r = if s.deadline == 0 {
@@ -108,7 +153,7 @@ impl Rounds<'_> {
         } else {
             s.round_rules()
         };
-        (r.id, r.window, s.rules.pending(now))
+        (r.id, r.window, r.observation, r.grace, s.rules.pending(now))
     }
     #[export]
     pub fn inputs(
@@ -140,70 +185,56 @@ impl Rounds<'_> {
             .unwrap_or_default()
     }
     #[export]
-    pub fn witness(&self, round: u32) -> Option<(u64, u32, Option<[[u8; 16]; 3]>)> {
-        let s = self.0.state.borrow();
-        let r = s.sample_at(round)?;
-        Some((r.sealed_ms, sampling::target(r.sealed_ms)?, r.signature))
-    }
-    #[export]
-    pub fn sample(&mut self, round: u32) {
+    pub fn sample(&mut self, round: u32, deadline: u32, last: bool) {
         assert!(msg::source() == exec::program_id());
         require_zero_value();
         let mut s = self.0.state.borrow_mut();
-        let Some(row) = take_sample(&s, round, 0) else {
+        if !s.matches_clock(round, deadline) {
             return;
+        }
+        let record = s.sample_mut(round).unwrap();
+        let (start, reveal, _) = record.extra.terms;
+        let now = exec::block_height();
+        let (slot, at, subject) = if last {
+            (
+                &mut record.last,
+                reveal - 1,
+                *b"MAW/survey/43/last..............",
+            )
+        } else {
+            (
+                &mut record.first,
+                start,
+                *b"MAW/survey/43/first.............",
+            )
         };
-        let r = s.sample_mut(round).unwrap();
-        if r.first.is_none() {
-            r.first = Some(row);
-            r.sealed_ms = exec::block_timestamp();
+        if now == at
+            && slot.is_none()
+            && let Ok((seed, source)) = exec::random(subject)
+            && seed != [0; 32]
+        {
+            *slot = Some((now, source, seed));
         }
     }
-    // H+2 freezes the second runtime input. Only the verifier can close the round.
     #[export]
-    pub fn settle(&mut self, round: u32) {
+    pub fn settle(&mut self, round: u32, deadline: u32) {
         assert!(msg::source() == exec::program_id());
         require_zero_value();
         let mut s = self.0.state.borrow_mut();
-        let Some(row) = take_sample(&s, round, 2) else {
-            return;
-        };
-        if let Some(record) = s.sample_mut(round) {
-            record.last.get_or_insert(row);
-        }
-    }
-    #[export]
-    pub fn submit(&mut self, round: u32, pulse: u32, signature: [[u8; 16]; 3]) {
-        // Deterministic address of the stateless quicknet verifier.
-        const BEACON: [u8; 32] = [
-            13, 112, 3, 23, 75, 119, 119, 242, 218, 42, 216, 5, 138, 69, 212, 160, 99, 218, 111,
-            177, 129, 0, 223, 245, 202, 52, 246, 241, 31, 84, 118, 57,
-        ];
-        assert!(msg::source() == ActorId::new(BEACON));
-        require_zero_value();
-        let mut s = self.0.state.borrow_mut();
-        if s.round != round || s.deadline == 0 {
+        if !s.matches_clock(round, deadline) {
             return;
         }
         let now = exec::block_height();
-        let end = s.deadline;
-        let window = s.round_rules().window;
-        let Some((seed, terrain, h)) = s.sample_mut(round).and_then(|r| {
-            r.finish(
-                if round == 0 {
-                    [0; 32]
-                } else {
-                    self.0.binding.manifest.salt
-                },
-                round,
-                end,
-                pulse,
-                signature,
-                now,
-                window,
-                exec::block_timestamp(),
-            )
-        }) else {
+        let grace = s.round_rules().grace;
+        let world = if round == 0 {
+            [0; 32]
+        } else {
+            self.0.binding.manifest.salt
+        };
+        let Some((seed, terrain, h)) = s
+            .sample_mut(round)
+            .and_then(|r| r.finish(world, round, now, grace))
+        else {
             return;
         };
         if round == 0 {
@@ -262,16 +293,62 @@ impl Rounds<'_> {
     }
 }
 
-fn take_sample(s: &Geography, round: u32, offset: u32) -> Option<sampling::Sample> {
-    let now = exec::block_height();
-    if s.round != round || s.deadline == 0 || now != s.deadline + offset {
-        return None;
+impl Geography {
+    fn matches_clock(&self, round: u32, deadline: u32) -> bool {
+        self.round == round && deadline != 0 && self.deadline == deadline
     }
-    let subject = match offset {
-        0 => *b"MAW/survey/37/first.............",
-        2 => *b"MAW/survey/37/last..............",
-        _ => return None,
-    };
-    let (seed, height) = exec::random(subject).ok()?;
-    (seed != [0; 32]).then_some((now, height, seed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locked_windows_include_the_last_block_after_sampling() {
+        for (r, k, d) in [(4, 4, 8), (7, 2, 3)] {
+            let mut s = Geography::create([7; 32]);
+            s.rules.configure_survey((r, k, d));
+            assert!(!s.open_round(u32::MAX - r - k));
+            assert!(s.open_round(100));
+            let h = 100 + r;
+            let t = h + k + 1;
+            let n = s.round;
+            assert!(s.matches_clock(n, h));
+            assert!(!s.matches_clock(n, h + 1));
+            assert!(!s.matches_clock(n + 1, h));
+            assert_eq!(s.expiry(), t + d);
+            let record = s.sample_mut(n).unwrap();
+            assert_eq!(record.extra.terms, (h + 1, t, 1));
+            record.first = Some((h + 1, 1, [1; 32]));
+            record.last = Some((t - 1, 1, [2; 32]));
+            for at in [h, h + 1, t - 1, t] {
+                s.movement_event((MessageId::new([at as u8; 32]), at, 1, 3, 4, 0));
+            }
+            let record = s.sample_mut(n).unwrap();
+            assert_eq!(
+                record.activity.iter().map(|e| e.1).collect::<Vec<_>>(),
+                [h + 1, t - 1]
+            );
+            assert!(record.finish([0; 32], n, t - 1, d).is_none());
+            assert!(record.finish([0; 32], n, t, d).is_some());
+            assert!(record.finish([0; 32], n, t + 1, d).is_none());
+        }
+    }
+
+    #[test]
+    fn genesis_windows_are_bound_and_missed_samples_only_restart_after_observation() {
+        for timing in [(0, 4, 8), (4, 1, 8), (4, 4, 0), (u32::MAX, 2, 1)] {
+            assert!(!manifest::valid_survey(timing));
+        }
+        let mut a = manifest::fixture();
+        let initial = manifest::Manifest::derive(a);
+        a.10 = (7, 2, 3);
+        let custom = manifest::Manifest::derive(a);
+        assert_ne!(initial.salt, custom.salt);
+        let mut s = Geography::unopened(&[(0, 0)]);
+        s.rules.configure_survey(a.10);
+        assert!(s.start_clock(100));
+        assert_eq!(s.sample_at(0).unwrap().extra.terms, (108, 110, 1));
+        assert_eq!(s.expiry(), 113);
+    }
 }

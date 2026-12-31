@@ -19,22 +19,16 @@ impl Atlas {
 
 impl Geography {
     fn begin_genesis(&mut self, now: u32) -> bool {
-        if self.round != 0 || self.grid.revealed != 0 || now > u32::MAX - 10 {
+        if self.round != 0 || self.grid.revealed != 0 {
             return false;
         }
-        if self.samples.is_empty() {
-            self.samples.push((0, Default::default()));
+        if self.deadline != 0 {
+            let r = &self.samples[0].1;
+            if now < r.extra.terms.1 || (r.first.is_some() && r.last.is_some()) {
+                return false;
+            }
         }
-        let r = &mut self.samples[0].1;
-        if self.deadline != 0
-            && (now <= self.deadline + 2 || (r.first.is_some() && r.last.is_some()))
-        {
-            return false;
-        }
-        self.deadline = now + 8;
-        *r = Default::default();
-        r.extra.terms = (now, self.deadline, 0);
-        true
+        self.start_clock(now)
     }
     // Persist pointers to the original signed orders, never the current
     // wallet. Expiration and successful settlement have the same audit trail.
@@ -78,7 +72,7 @@ impl WorldAtlas<'_> {
     }
     #[export]
     pub fn origin(&self) -> (u16, u16) {
-        (7, 5)
+        (7, 6)
     }
 
     #[export]
@@ -93,7 +87,7 @@ impl WorldAtlas<'_> {
         {
             return false;
         }
-        rounds::schedule(0, 8);
+        self.0.state.borrow().schedule_round();
         true
     }
 }
@@ -131,27 +125,15 @@ fn only_missing_samples_can_restart_genesis() {
     let mut s = Geography::unopened(&[(0, 0)]);
     assert!(!s.open_round(2));
     assert!(s.begin_genesis(2));
-    assert!(!s.begin_genesis(12));
+    assert!(!s.begin_genesis(10));
     assert_eq!(s.expire_round(0, 100), None);
     assert!(s.begin_genesis(13));
     let r = s.sample_mut(0).unwrap();
-    r.first = Some((21, 18, [7; 32]));
-    r.last = Some((23, 20, [8; 32]));
-    r.sealed_ms = sampling::GENESIS + 3000;
+    r.first = Some((18, 16, [7; 32]));
+    r.last = Some((21, 16, [8; 32]));
     assert!(!s.begin_genesis(24));
     let r = s.sample_mut(0).unwrap();
-    let proof = |r: &mut sampling::Record| {
-        r.finish(
-            [0; 32],
-            0,
-            21,
-            4,
-            [[9; 16]; 3],
-            200,
-            8,
-            sampling::GENESIS + 12000,
-        )
-    };
+    let proof = |r: &mut sampling::Record| r.finish([0; 32], 0, 200, 8);
     let (_, seed, _) = proof(r).unwrap();
     assert!(proof(r).is_none());
     s.generate(seed);

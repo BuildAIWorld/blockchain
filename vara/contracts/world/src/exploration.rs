@@ -32,7 +32,7 @@ impl Geography {
         if round == 0
             || self.round != round
             || self.deadline == 0
-            || now < self.deadline + self.round_rules().window
+            || now < self.expiry()
         {
             return None;
         }

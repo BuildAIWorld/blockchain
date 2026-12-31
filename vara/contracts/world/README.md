@@ -1,6 +1,6 @@
 # World
 
-ABI 42 accepts 1–9 signed centers in Spec. WorldAtlas.Begin seals round zero after registry activation. The [verifier](../beacon/README.md) authenticates the future Quicknet pulse. Only missing runtime samples allow another schedule. All 9–81 cells count toward 400,000,000 and have no discoverer or priority. Birth and surveys wait for every [region](../partition/README.md) and Land acknowledgement. A world with no eligible plains needs a new deployment.
+ABI 43 accepts 1–9 signed centers in Spec. WorldAtlas.Begin seals round zero after registry activation. World schedules its own future runtime samples and settlement. Only missing runtime samples allow another schedule. All 9–81 cells count toward 400,000,000 and have no discoverer or priority. Birth and surveys wait for every [region](../partition/README.md) and Land acknowledgement. A world with no eligible plains needs a new deployment.
 
 [Geography and terrain](src/README.md) maintain the coordinate domain, immutable original stocks and discovery index. First grant comes from the committed registry. The rehearsal profile (`--features rehearsal`) exports only an isolated delivery fixture and is mutually exclusive with the game build.
 
@@ -10,10 +10,10 @@ The game build includes placement, signed routes, district activity, exploration
 
 World records survey inputs and closed rounds for replay. Its `WorldMobility.Visit` service uses the Land order opening height to enforce both purchase count and step limits, commits a journey once and returns the arrival decision to Land. The [service guide](src/README.md) distinguishes ordinary travel, survey registration and purchases.
 
-World accepts bound activity notifications while registration is open. Only the terrain draw includes these new inputs. The explorer and capacity draws keep their sealed seed. See the [service guide](src/README.md) and [type export](examples/README.md).
+World accepts bound activity notifications during the observation window after registration closes. Only the terrain draw includes these new inputs. The explorer and capacity draws keep their sealed seed. See the [service guide](src/README.md) and [type export](examples/README.md).
 
 Use Partitions.Manifest and Route, then Storage.Chunk and Storage.Cells at the same finalized block. The canonical coordinate is the only plot key. See [generation and tile reads](src/README.md) and [offline replay](../../scripts/README.md#abi-42-partitioned-world).
 
-The program uses Grid 2. GeographyView.Territory returns side, capacity, revealed, habitable and centers. WorldAtlas.Origin returns surface version 7 and sampling version 5. Rounds.Inputs, Rounds.Witness and WorldActivity.Summary retain the genesis proof at round zero. Read recent evidence from WorldAtlas.ClosedRound and WorldActivity.Summary and Entries until archived. Storage.Record returns the original encoded evidence and resulting digest for a sealed round. Read closed orders through WorldRecords.Lookup and journeys through WorldMobility.Journey.
+The program uses Grid 2. GeographyView.Territory returns side, capacity, revealed, habitable and centers. WorldAtlas.Origin returns surface version 7 and sampling version 6. Rounds.Inputs and WorldActivity.Summary retain the genesis evidence at round zero. Read recent evidence from WorldAtlas.ClosedRound and WorldActivity.Summary and Entries until archived. Storage.Record returns the original encoded evidence and resulting digest for a sealed round. Read closed orders through WorldRecords.Lookup and journeys through WorldMobility.Journey.
 
-ABI 42 [WorldRecords](src/README.md) offloads closed receipts, journey revisions and Land visit decisions. Positions are stored by subject in independent vaults. The district membership index remains local.
+ABI 43 [WorldRecords](src/README.md) offloads closed receipts, journey revisions and Land visit decisions. Positions are stored by subject in independent vaults. The district membership index remains local.

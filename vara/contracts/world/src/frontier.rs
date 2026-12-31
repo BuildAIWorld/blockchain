@@ -174,7 +174,7 @@ impl Geography {
                 ids,
                 if accepted { self.deadline } else { now },
                 if accepted {
-                    self.deadline + terms.window
+                    self.expiry()
                 } else {
                     now
                 },
@@ -289,7 +289,7 @@ impl World {
         };
         if status == REGISTERED {
             if first {
-                rounds::schedule(s.round, s.round_rules().window);
+                s.schedule_round();
             }
         } else {
             s.disburse_to(key, self.binding.manifest.peers[manifest::TREASURY]);

@@ -241,7 +241,7 @@ impl Partitions<'_> {
     pub fn manifest(&self) -> (u16, Digest32, Vec<Point>, u32, u32, u32, Digest32) {
         let s = self.0.state.borrow();
         (
-            42,
+            43,
             CODE,
             to_points(&s.regions.pending),
             s.plots.len() as u32,

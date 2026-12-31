@@ -7,13 +7,13 @@ import { VARA_LOCAL } from '@myaiworld/vara'
 import { meter, record } from './measure.mjs'
 import { size, uploadGas } from './budget.mjs'
 import { setTimeout as wait } from 'node:timers/promises'
-import { verifier40, payload } from './beacon.mjs'
+import { surveyTiming } from './survey.mjs'
 import { query } from '../dist/registry.js'
 
 const zero = '0x' + '00'.repeat(32)
 const defaultTiming = [6, 100, 16, 60, 300, 1_000_000_000_000n, 12, 1200, 120, 120]
-const specType =
-  '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32),(u8,[(i32,i32);9]))'
+export const specType =
+  '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32),(u8,[(i32,i32);9]),(u32,u32,u32))'
 export function genesisSlots(sites) {
   assert(Array.isArray(sites) && sites.length >= 1 && sites.length <= 9)
   if (sites.length === 1) assert.deepEqual(sites[0], [0, 0])
@@ -111,7 +111,8 @@ export async function deploy(
   if (partial) for (const role of [3, 5]) codes[role] = blake2AsHex('missing-' + role)
   const head = (role, key) => candidates.get(role).headers[key]
   const sites = persistent?.centers ?? [[0, 0]]
-  assert(head(4, 'WorldAtlas.Begin'), 'ABI 41 required')
+  assert(head(4, 'WorldAtlas.Begin') && !head(4, 'Rounds.Submit'), 'ABI 43 required')
+  const timing = surveyTiming(persistent?.survey)
   const spec = [
     api.genesisHash.toHex(),
     persistent?.nonce ?? rehearsal?.nonce ?? u8aToHex(randomBytes(32)),
@@ -123,10 +124,11 @@ export async function deploy(
     head(1, 'Registration.Grant'),
     persistent?.timing ?? defaultTiming,
     genesisSlots(sites),
+    timing,
   ]
   const bytes = encode(specType, spec)
   const salt = hexToU8a(
-    blake2AsHex(Buffer.concat([Buffer.from('MAW/World/v5'), Buffer.from(bytes, 'hex')])),
+    blake2AsHex(Buffer.concat([Buffer.from('MAW/World/v6'), Buffer.from(bytes, 'hex')])),
   )
   const address = (role) =>
     blake2AsHex(Buffer.concat([Buffer.from('program_from_user'), hexToU8a(codes[role]), salt]))
@@ -271,7 +273,6 @@ export async function deploy(
       10,
     )
   const genesis = encode('u32', 0)
-  const witness = () => read(4, 'Rounds.Witness', 'Option<(u64,u32,Option<[u8;48]>)>', genesis, 10)
   const inputs = () =>
     read(
       4,
@@ -283,53 +284,22 @@ export async function deploy(
   const [now, round, end, known] = await status()
   if (!known) {
     assert.equal(round, 0)
-    if (!end || (now > end + 2 && (await inputs()).slice(2).includes(null)))
-      await batch('genesis-seal', call(4, 'WorldAtlas.Begin', '', 0, 50000000000))
+    const [registration, observation, grace] = timing
+    if (!end || (now > end + observation && (await inputs()).slice(2).includes(null))) {
+      await batch('genesis-seal', call(4, 'WorldAtlas.Begin', '', 0, 260000000000))
+    }
     const deadline = (await status())[2]
     assert(deadline > 0)
-    for (let i = 0; (await status())[0] < deadline + 2; i++) {
-      assert(i < 180, 'pending genesis samples')
+    const reveal = deadline + observation + 1
+    for (let i = 0; ; i++) {
+      const [height, , , total] = await status()
+      if (total) break
+      assert(height < reveal + grace && i < 180 + 4 * (registration + observation + grace),
+        'Genesis pending or missing a sample. Inspect the same journal before retrying.')
       await wait(1000)
     }
     const [count, digest, first, last] = await inputs()
-    assert.deepEqual(
-      [count, digest, first?.[0], last?.[0]],
-      [0, zero, deadline, deadline + 2],
-      'sampling missed, resume same journal',
-    )
-    const [ms, pulse, signed] = await witness()
-    assert.equal(pulse, Math.ceil((ms - 1692803367000) / 3000) + 3)
-    if (!signed) {
-      const { signature } = await import('./relay.mjs')
-      let sig
-      for (let i = 0; i < 20 && !sig; i++) {
-        sig = await signature(pulse).catch(() => null)
-        if (!sig) await wait(1000)
-      }
-      assert(sig, 'resume this pulse later')
-      const body = payload(api, address(4), 0, pulse, sig)
-      const gas = await ws.send('gear_calculateGasForHandle', [
-        owner,
-        verifier40.address,
-        body,
-        0,
-        true,
-      ])
-      const limit = api.consts.gearGas.blockGasLimit.toNumber()
-      assert(gas.min_limit > 0 && gas.min_limit <= limit)
-      console.log('Genesis samples', deadline, deadline + 2, pulse, gas)
-      await batch(
-        'genesis-proof',
-        api.tx.gear.sendMessage(
-          verifier40.address,
-          body,
-          Math.min(limit, Math.ceil(gas.min_limit * 1.5)),
-          0,
-          true,
-        ),
-      )
-      assert.equal((await witness())[2], sig)
-    }
+    assert.deepEqual([count, digest, first?.[0], last?.[0]], [0, zero, deadline + 1, reveal - 1])
   }
   const [, cap, revealed, habitable, centers] = await read(
     4,

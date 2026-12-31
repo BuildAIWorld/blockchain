@@ -79,6 +79,7 @@ impl Resident {
         let binding = Binding::new(spec, RESIDENT);
         let mut state = State::default();
         state.people.origins = vec![0; spec.9.0 as usize];
+        state.rules.configure_survey(spec.10);
         state.lifecycle.configure(
             binding.manifest.peers[manifest::GOVERNANCE],
             binding.manifest.lifecycle_timing(),

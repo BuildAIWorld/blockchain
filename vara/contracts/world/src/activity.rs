@@ -4,7 +4,7 @@ use sampling::Hash;
 type Notice = (u8, MessageId, Key, u64, u32, Hash);
 pub(crate) type Entry = (u32, ActorId, u8, MessageId, Key, u64, u32, u32, Hash);
 type Summary = (u8, u32, u32, u32, u32, Hash, u32, u32, Option<Hash>);
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 const LIMIT: usize = 64;
 
 #[derive(Default, Encode)]
@@ -15,7 +15,7 @@ pub(crate) struct Activity {
     digest: Hash,
     excess: u32,
     conflicts: u32,
-    terrain: Option<Hash>,
+    pub(crate) terrain: Option<Hash>,
 }
 impl Activity {
     fn summary(&self) -> Summary {
@@ -91,7 +91,7 @@ impl Activity {
         true
     }
     pub fn derive(&mut self, draw: Hash) -> Hash {
-        let seed = Blake2s256::digest((b"MAW/terrain/37", draw, self.digest).encode()).into();
+        let seed = Blake2s256::digest((b"MAW/terrain/43", draw, self.digest).encode()).into();
         self.terrain = Some(seed);
         seed
     }
@@ -120,7 +120,7 @@ impl WorldActivity<'_> {
         let mut s = self.0.state.borrow_mut();
         let t = s.round;
         t != 0
-            && now < s.deadline
+            && s.deadline != 0
             && s.sample_mut(t)
                 .is_some_and(|r| r.extra.insert(source, now, notice))
     }

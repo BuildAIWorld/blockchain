@@ -411,26 +411,13 @@ fn activity_and_prior_boundary_change_only_their_own_inputs() {
             for i in 1..=count {
                 let source = ActorId::new([3; 32]);
                 let order = (ActorId::new([4; 32]), u128::from(i));
-                let notice = (3, MessageId::new([i; 32]), order, 3, 4, [i; 32]);
-                assert!(record.extra.insert(source, 5, notice));
-                assert!(!record.extra.insert(source, 6, notice));
+                let notice = (3, MessageId::new([i; 32]), order, 3, 7, [i; 32]);
+                assert!(record.extra.insert(source, 8, notice));
+                assert!(!record.extra.insert(source, 9, notice));
             }
-            // Synthetic verifier callback, with no signature verification in World.
-            record.first = Some((10, 1, [7; 32]));
-            record.last = Some((12, 1, [8; 32]));
-            record.sealed_ms = sampling::GENESIS;
-            let (seed, terrain, source) = record
-                .finish(
-                    [5; 32],
-                    1,
-                    10,
-                    3,
-                    [[9; 16]; 3],
-                    12,
-                    8,
-                    sampling::GENESIS + 6000,
-                )
-                .unwrap();
+            record.first = Some((7, 1, [7; 32]));
+            record.last = Some((10, 1, [8; 32]));
+            let (seed, terrain, source) = record.finish([5; 32], 1, 11, 8).unwrap();
             let sample = Draw::new(Domain::Terrain, terrain).at(key);
             if boundary == 0 {
                 assert!(draws.iter().all(|&(l, r)| terrain != l && sample != r));
@@ -460,7 +447,8 @@ fn activity_and_prior_boundary_change_only_their_own_inputs() {
         }
     }
     let interactions = check_contributions(&data);
-    assert_eq!(interactions.len(), 11);
+    // ABI 43 fixed activity vectors: free corners, surface metrics, stocks and habitat.
+    assert_eq!(interactions, [34, 35, 38, 39, 40, 41, 42, 43, 45, 46, 80, 81]);
     assert!(
         interactions.iter().all(|&column| column >= 32),
         "the boundary cannot change R"

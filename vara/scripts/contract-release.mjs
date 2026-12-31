@@ -1,7 +1,7 @@
-// Solo uses ABI 42. Each test ABI has its own resumable journal on the same DEV.
-import { verifier, verifier40 } from './beacon.mjs'
+// ABI 43 candidate. Never reuse a published DEV journal.
+import { surveyTiming, genesisEvidence } from './survey.mjs'
 import { onDev } from './chain.mjs'
-import previous from './game-dev-v29.json' with { type: 'json' }
+import live from './game-dev-v42-solo.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import {
   closeSync,
@@ -30,20 +30,20 @@ import {
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy, genesisSlots } from './foundation-deploy.mjs'
-import current from './foundation-contracts-v42-positions.json' with { type: 'json' }
 import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
+import current from './foundation-contracts-v43.json' with { type: 'json' }
 
 const rule =
-  '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))'
+  '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32,u32,u32))'
 const zero = '0x' + '00'.repeat(32)
-const original = [
+const initialRules = ([r, k, d]) => [
   1,
   0,
   zero,
   zero,
   [1e10, 1e12, 1e12, 1e12, 1e8],
   [10000, 5000, 5000, 5000, 10000],
-  [200, 8, 600, 5, 120],
+  [200, r, 600, 5, 120, k, d],
 ]
 
 export function artifacts(lock = reviewed) {
@@ -65,25 +65,12 @@ export function artifacts(lock = reviewed) {
   return builds
 }
 
-async function inspect(ctx, pin, at, expected = original, pending = null, windows = [5, 120], lock = reviewed) {
-  const { api, ws, alice } = ctx
-  const view = await api.at(at)
-  const owner = u8aToHex(alice.publicKey)
-  const read = (i, name, type, params = '') => {
-    const { headers, services } = lock[i]
-    const service = services.indexOf(name.split('.')[0])
-    assert(service > 0 && headers[name])
-    return query(
-      { api, ws, owner, program: pin.peers[i] },
-      headers[name] + params,
-      at,
-      type,
-      0,
-      service,
-    )
-  }
+async function inspect(ctx, pin, at) {
+  const original = initialRules(pin.survey)
+  const view = await ctx.api.at(at)
+  const { read, encode } = reader(ctx, pin.peers, current)
   for (const [i, codeId] of pin.codes.entries()) {
-    assert.equal(codeId, lock[i].codeId)
+    assert.equal(codeId, current[i].codeId)
     const active = (await view.query.gearProgram.programStorage(pin.peers[i])).toJSON()?.active
     assert.equal(active?.codeId, codeId)
     assert.equal(active.state.initialized, null)
@@ -94,17 +81,17 @@ async function inspect(ctx, pin, at, expected = original, pending = null, window
         role,
         'Settlement.RuleByVersion',
         'Option<' + rule + '>',
-        u8aToHex(api.createType('u32', id).toU8a()).slice(2),
+        encode('u32', id),
+        at,
       )
-    const status = await read(role, 'Settlement.RuleStatus', '(' + rule + ',Option<u32>)')
-    assert.deepEqual(status, [expected, pending])
+    const status = await read(role, 'Settlement.RuleStatus', '(' + rule + ',Option<u32>)', '', at)
+    assert.deepEqual(status, [original, null])
     assert.deepEqual(await byId(1), original)
-    assert.deepEqual(await byId(expected[0]), expected)
     assert.equal(await byId(0), null)
     assert.equal(await byId(4294967295), null)
   }
-  assert.deepEqual(await read(6, 'Conversation.Windows', '(u32,u32)'), windows)
-  console.log('Verified rules', at, expected[0], pending, windows)
+  assert.deepEqual(await read(6, 'Conversation.Windows', '(u32,u32)', '', at), [5, 120])
+  console.log('Verified rules', at, original[0])
 }
 
 export const limitsType = '(u8,u8,u8,u16,u16)'
@@ -113,10 +100,10 @@ export const usageType =
   '(' + limitsType + ',' + recordType + ',Option<' + recordType + '>,' + recordType + ',u8,u8)'
 export const hard = [20, 64, 8, 1024, 4096]
 export const defaults = [20, 64, 8, 12, 256]
-export const parallelPath = '.local/check-38-' + previous.block + '.json'
-export const diffusionPath = '.local/check-37-' + previous.block + '.json'
-export const activityPath = '.local/check-33-' + previous.block + '.json'
-export const journalPath = '.local/check-32-' + previous.block + '.json'
+export const parallelPath = '.local/check-38-' + live.block + '.json'
+export const diffusionPath = '.local/check-37-' + live.block + '.json'
+export const activityPath = '.local/check-33-' + live.block + '.json'
+export const journalPath = '.local/check-32-' + live.block + '.json'
 
 export function reader({ api, ws, alice }, peers, lock = reviewed) {
   const owner = u8aToHex(alice.publicKey)
@@ -218,26 +205,20 @@ function loadSigner(expected) {
 export function genesisPath(centers, instance) {
   assert(/^[0-9]{1,8}$/.test(instance))
   const digest = blake2AsHex(JSON.stringify(centers)).slice(2, 18)
-  return '.local/check-42-positions-' + previous.block + '-' + digest + '-' + instance + '.json'
+  return '.local/check-42-positions-' + live.block + '-' + digest + '-' + instance + '.json'
 }
-export async function deployCheck(ctx, version, centers, instance) {
-  assert.equal(version, 42, 'Use the original Git revision for historical deployments')
-  const { default: lock } = await import('./foundation-contracts-v42-positions.json', {
-    with: { type: 'json' },
-  })
-  const path = genesisPath(centers, instance)
-  const expected = verifier40
+export function candidatePath(centers, instance, survey) {
+  assert(/^[0-9]{1,8}$/.test(instance))
+  const digest = blake2AsHex(JSON.stringify([centers, surveyTiming(survey)])).slice(2, 18)
+  return '.local/check-43-' + live.block + '-' + digest + '-' + instance + '.json'
+}
+export async function deployCheck(ctx, version, centers, instance, survey = surveyTiming()) {
+  assert.equal(version, 43, 'Use the original Git revision for historical deployments')
+  const path = candidatePath(centers, instance, survey)
   const { api, alice, aurora, operator, solara } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
-  assert.equal(first, previous.block)
-  verifier(expected)
-  const finalizedView = await ctx.api.at(await ctx.api.rpc.chain.getFinalizedHead())
-  const verifierState = (
-    await finalizedView.query.gearProgram.programStorage(expected.address)
-  ).toJSON()?.active
-  assert.equal(verifierState?.codeId, expected.codeId)
-  assert.equal(verifierState.state.initialized, null)
-  const builds = artifacts(lock)
+  assert.equal(first, live.block)
+  const builds = artifacts(current)
   const codes = [...builds.values()].map((p) => p.codeId)
   const id = (pair) => u8aToHex(pair.publicKey)
   const founder = id(alice)
@@ -245,16 +226,17 @@ export async function deployCheck(ctx, version, centers, instance) {
   const project = id(aurora)
   if (!existsSync(path)) {
     const nonce = u8aToHex(randomBytes(32))
-    writeFileSync(path, JSON.stringify({ nonce, codes, first, centers }), { flag: 'wx' })
+    writeFileSync(path, JSON.stringify({ nonce, codes, first, centers, survey }), { flag: 'wx' })
   }
   const journal = JSON.parse(readFileSync(path, 'utf8'))
   assert.deepEqual([journal.first, journal.codes], [first, codes])
   assert.match(journal.nonce, /^0x[0-9a-f]{64}$/)
   assert.deepEqual(journal.centers, centers)
+  assert.deepEqual(journal.survey, survey)
   if (journal.verified) return
   const session = await deploy(ctx, builds, {
     charter: [founder, committee],
-    persistent: { nonce: journal.nonce, project, centers },
+    persistent: { nonce: journal.nonce, project, centers, survey },
   })
   const peers = session.start[2]
   const at = await session.at()
@@ -263,6 +245,8 @@ export async function deployCheck(ctx, version, centers, instance) {
     block: first,
     abi: version,
     deployment: version,
+    survey,
+    centers,
     codes,
     birth: peers[3],
     root: {
@@ -272,9 +256,9 @@ export async function deployCheck(ctx, version, centers, instance) {
       charter: { founder, committee, bond: [peers[8], codes[8]] },
     },
   }
-  await inspect(ctx, { ...pin, peers }, at, original, null, [5, 120], lock)
+  await inspect(ctx, { ...pin, peers }, at)
   const initial = [1, 0, 0, zero, defaults]
-  assert.deepEqual(await reader(ctx, peers, lock).usage(at), [hard, initial, null, initial, 0, 0])
+  assert.deepEqual(await reader(ctx, peers, current).usage(at), [hard, initial, null, initial, 0, 0])
   save(path, {
     ...journal,
     at,
@@ -287,11 +271,13 @@ export async function deployCheck(ctx, version, centers, instance) {
   console.log('Verified test world', version, pin.root.origin)
 }
 
-export const historicalSoloPath = '.local/solo-32-' + previous.block + '.json'
-export const solo38Path = '.local/solo-38-' + previous.block + '.json'
-export const soloPath = '.local/solo-42-' + previous.block + '.json'
+export const historicalSoloPath = '.local/solo-32-' + live.block + '.json'
+export const solo38Path = '.local/solo-38-' + live.block + '.json'
+export const soloPath = '.local/solo-42-' + live.block + '.json'
 
-export async function verifyOrigins({ read, encode }, at, sites) {
+export const candidateSoloPath = '.local/solo-43-' + live.block + '.json'
+
+export async function verifyOrigins({ read, encode }, at, sites, survey = surveyTiming()) {
   genesisSlots(sites)
   const [, cap, revealed, habitable, centers] = await read(
     4, 'GeographyView.Territory', '(u32,u64,u64,u64,Vec<(i32,i32)>)', '', at,
@@ -315,16 +301,12 @@ export async function verifyOrigins({ read, encode }, at, sites) {
   assert.deepEqual(await read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', at), [revealed, 0, 0, stock])
   const remaining = await read(4, 'GeographyView.Unallocated', '[u64;2]', '', at)
   assert.deepEqual(remaining, [cap * 16 - stock[0], cap * 8 - stock[1]])
-  const [, storage, pending] = await read(
+  const [abi, storage, pending] = await read(
     4, 'Partitions.Manifest', '(u16,H256,Vec<(i32,i32)>,u32,u32,u32,H256)', '', at,
   )
-  assert.deepEqual([storage, pending], [partitionCode, []])
-  const [time, pulse, signature] = await read(
-    4, 'Rounds.Witness', 'Option<(u64,u32,Option<[u8;48]>)>', encode('u32', 0), at,
-  )
-  assert.equal(pulse, Math.ceil((time - 1692803367000) / 3000) + 3)
-  assert.match(signature, /^0x[0-9a-f]{96}$/)
-  return { cap, revealed, habitable, centers, stock, remaining, storage, time, pulse, signature }
+  assert.deepEqual([abi, storage, pending], [43, partitionCode, []])
+  const evidence = await genesisEvidence({ read, encode }, at, survey)
+  return { cap, revealed, habitable, centers, stock, remaining, storage, ...evidence }
 }
 
 export const partitionCode = '0x0953dbec5de2728890f1c36289d9cfcd6ba0ca4083798807145498f3149ec818'
@@ -338,17 +320,12 @@ export function checkSolo(journal, first, charter, codes) {
 }
 
 async function release(ctx, signer, expected) {
-  verifier(verifier40)
   const finalizedView = await ctx.api.at(await ctx.api.rpc.chain.getFinalizedHead())
-  const verifierState = (
-    await finalizedView.query.gearProgram.programStorage(verifier40.address)
-  ).toJSON()?.active
-  assert.equal(verifierState?.codeId, verifier40.codeId)
-  assert.equal(verifierState.state.initialized, null)
+  const survey = surveyTiming(JSON.parse(process.env.WORLD_SURVEY ?? '[4,4,8]'))
   const builds = artifacts(current)
   const { api } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
-  assert.equal(first, previous.block)
+  assert.equal(first, live.block)
   assert.equal(api.registry.chainTokens[0], 'TVARA')
   assert.equal(api.registry.chainDecimals[0], 12)
   const charter = soloCharter(signer, expected)
@@ -357,37 +334,39 @@ async function release(ctx, signer, expected) {
   assert((await finalizedView.query.gearProgram.originalCodeStorage(partitionCode)).isSome)
   assert.equal(blake2AsHex(readFileSync('contracts/target/wasm32v1-none/release/world_partition.wasm')), partitionCode)
   const codes = [...builds.values()].map((p) => p.codeId)
-  const fresh = !existsSync(soloPath)
+  const fresh = !existsSync(candidateSoloPath)
   const journal = fresh
-    ? { first, nonce: u8aToHex(randomBytes(32)), charter, codes, centers }
-    : JSON.parse(readFileSync(soloPath, 'utf8'))
+    ? { first, nonce: u8aToHex(randomBytes(32)), charter, codes, centers, survey }
+    : JSON.parse(readFileSync(candidateSoloPath, 'utf8'))
   if (fresh) {
     // Never automatically repeat a createPure with an unknown outcome.
-    writeFileSync(soloPath, JSON.stringify(journal), { flag: 'wx', mode: 0o600 })
+    writeFileSync(candidateSoloPath, JSON.stringify(journal), { flag: 'wx', mode: 0o600 })
     const events = await dispatch(api, api.tx.proxy.createPure('Any', DELAY, 0), signer)
     journal.control = await creationProof(api, events, charter[0])
-    save(soloPath, journal)
+    save(candidateSoloPath, journal)
   }
   assert.deepEqual(journal.centers, centers)
+  assert.deepEqual(journal.survey, survey)
   checkSolo(journal, first, charter, codes)
   const { control, nonce } = journal
   checkOrigin(api, control)
   const { pure } = control
   const [rows] = await (await finalized(api)).view.query.proxy.proxies(pure)
   checkPolicy(rows, charter[0], null, true)
-  if (journal.verified) return console.log('Already verified', soloPath)
+  if (journal.verified) return console.log('Already verified', candidateSoloPath)
   // The shared foundation harness calls its deployment signer "alice".
   const deployment = { api, ws: ctx.ws, alice: signer }
   if (!journal.pin) {
     const session = await deploy(deployment, builds, {
       charter,
-      persistent: { nonce, project: pure, centers },
+      persistent: { nonce, project: pure, centers, survey },
     })
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
-      abi: 42,
-      deployment: 42,
+      abi: 43,
+      deployment: 43,
+      survey,
       centers,
       partitionCode,
       root: {
@@ -414,14 +393,14 @@ async function release(ctx, signer, expected) {
       abiHash: session.abi,
       transitions: [],
     })
-    save(soloPath, journal)
+    save(candidateSoloPath, journal)
   }
   const { pin, peers, at } = journal
   assert.deepEqual(pin.codes, codes)
-  await inspect(deployment, { ...pin, peers }, at, original, null, [5, 120], current)
+  await inspect(deployment, { ...pin, peers }, at)
   const initial = [1, 0, 0, zero, defaults]
   const snapshot = reader(deployment, peers, current)
-  await verifyOrigins(snapshot, at, centers)
+  await verifyOrigins(snapshot, at, centers, survey)
   assert.deepEqual(await snapshot.usage(at), [hard, initial, null, initial, 0, 0])
   // Endow partition creation independently of player funds. Resume after a finalized transfer.
   const ed = api.consts.balances.existentialDeposit.toBigInt()
@@ -432,7 +411,7 @@ async function release(ctx, signer, expected) {
     if (amount > 0n) deposits.push(api.tx.balances.transferKeepAlive(peers[role], amount))
   }
   if (deposits.length) await dispatch(api, api.tx.utility.batchAll(deposits), signer)
-  save(soloPath, { ...journal, verified: true })
+  save(candidateSoloPath, { ...journal, verified: true })
   console.log('Verified solo DEV deployment', pin.root.origin)
 }
 
