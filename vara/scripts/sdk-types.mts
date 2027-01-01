@@ -40,9 +40,17 @@ await assert.rejects(createCouncilClient({ environment: 'test' }), /WORLD_UNCONF
 if (false) {
   const active = await createGameClient(dev)
   const frame = await active.snapshot()
+  const terrain: 8 = frame.protocol.terrain
+  const generated: number = frame.generated.wood + frame.generated.ore
+  assert.equal(typeof (terrain + generated + frame.wood + frame.ore), 'number')
+  // @ts-expect-error ABI 44 no longer has a world wood budget.
+  void frame.protocol.wood
+  // @ts-expect-error ABI 44 no longer has a world ore budget.
+  void frame.protocol.ore
+  await active.services(frame)
   const expiry: number | undefined = frame.surveyTiming?.expiryBlock
   const record = await active.evidence(frame.at, 1)
-  // @ts-expect-error ABI 43 has no external randomness witness.
+  // @ts-expect-error ABI 44 has no external randomness witness.
   void record.witness
   assert.equal(typeof frame.observation, 'number')
   assert.equal(typeof frame.grace, 'number')
@@ -63,7 +71,7 @@ if (false) {
 Object.defineProperty(globalThis, 'location', { value: { origin: 'http://127.0.0.1:4178' } })
 if (process.execArgv.includes('--conditions=' + directCondition('dev'))) {
   assert.equal(councilTarget(dev).genesis, config.genesis)
-  assert.equal(councilTarget(dev).abi, 43)
+  assert.equal(councilTarget(dev).abi, 44)
   await assert.rejects(createGameClient(dev), /LOCAL_ONLY/)
 } else {
   assert.throws(() => councilTarget(dev), /WORLD_UNCONFIGURED/)

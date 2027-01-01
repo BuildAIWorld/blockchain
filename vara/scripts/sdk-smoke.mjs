@@ -56,7 +56,7 @@ try {
   assert.equal(frame.cap, 400_000_000)
   assert(frame.plots.every((plot) => !('sale' in plot) && Number.isInteger(plot.until)))
   assert.equal(frame.protocol.grid, 2)
-  assert.equal(frame.protocol.terrain, 7)
+  assert.equal(frame.protocol.terrain, 8)
   assert.equal(frame.active, frame.cap)
   assert.equal(frame.centers.length, 9)
   assert.equal(frame.originPopulation.length, 9)
@@ -78,6 +78,27 @@ try {
     assert.equal(s.hash, frame.at)
     assert.equal(s.gear, frame.block)
     assert.equal(s.count, frame.revealed)
+    assert(!('wood' in frame.protocol || 'ore' in frame.protocol))
+    const [origin, generated, resources, supply] = await Promise.all(
+      ['world:WorldAtlas.Origin', 'world:GeographyView.Generated', 'land:Estate.Resources', 'land:Estate.Supply']
+        .map((id) => council.inspect(s.hash, id, {})),
+    )
+    assert.deepEqual(origin, [8, 6])
+    assert.deepEqual(generated, [String(frame.generated.wood), String(frame.generated.ore)])
+    assert.equal(resources.length, 2)
+    assert.equal(supply.length, 2)
+    for (const i of [0, 1]) {
+      assert.equal(resources[i].length, 5)
+      assert.equal(resources[i][0], i)
+      assert.equal(supply[i].length, 7)
+      const [id, confirmed, ...balances] = supply[i]
+      assert.equal(id, i)
+      assert.equal(confirmed, generated[i])
+      assert.equal(balances.reduce((sum, v) => sum + BigInt(v), 0n), BigInt(confirmed))
+      if (plots.size === frame.revealed)
+        assert.equal(frame.plots.reduce((sum, p) => sum + p.initial[i], 0), Number(confirmed))
+    }
+    console.log('Terrain and generated stock', origin, generated)
     assert.equal(s.rules.version, frame.protocol.rules.version)
     const comparison = await council.ruleComparison(s.hash, s.rules.version)
     assert.equal(comparison.at, s.hash)
@@ -107,8 +128,8 @@ try {
         recommended: draft.recommended,
       })
     }
-    assert.equal(game.target.abi, 43)
-    assert.equal(game.target.revision, 9)
+    assert.equal(game.target.abi, 44)
+    assert.equal(game.target.revision, 10)
     assert.equal(s.capabilities.management, true)
     assert.deepEqual(frame.limits, s.limits)
     assert.deepEqual(s.limits.hard, { survey: 20, entries: 64, players: 8, buy: 1024, steps: 4096 })

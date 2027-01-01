@@ -222,12 +222,13 @@ function ruleRows(): Record<string, unknown> {
       .toJSON(),
   }
 }
-test('ABI 43 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
+test('ABI 44 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
     'GeographyView.Territory': [256, 400000000, 1, 1, Array(1).fill(1)],
     'Estate.Overlay': [[null,null]],
+    'GeographyView.Generated': [2, 3],
     'Estate.Totals': [1, 1, 0, [2, 3]],
     'Estate.Inventory': [0, 0, 0],
     'Residents.Census': 0,
@@ -246,6 +247,21 @@ test('ABI 43 map reads full capacity, verified limits and actual ledger locks on
   const read = mapReader({ world, registry: peers[0] } as Foundation)
   const map = await read(snap, undefined, 'all')
   assert.equal(map.surveyTiming, null)
+  assert.equal(map.protocol.terrain, 8)
+  assert(!('wood' in map.protocol || 'ore' in map.protocol))
+  assert.deepEqual(map.generated, { wood: 2, ore: 3 })
+  assert.deepEqual([map.wood, map.ore], [0, 0])
+  rows['Estate.Totals'] = [0, 0, 0, [0, 0]]
+  await assert.rejects(read(snap), /WORLD_STOCK_PENDING/)
+  rows['Estate.Totals'] = [1, 1, 0, [2, 4]]
+  await assert.rejects(read(snap), /WORLD_STOCK$/)
+  for (const pair of [[34, 0], [0, 21], [-1, 0], [1.5, 0], [0]]) {
+    rows['GeographyView.Generated'] = pair
+    rows['Estate.Totals'] = [1, 1, 0, pair]
+    await assert.rejects(read(snap), /WORLD_STOCK$/)
+  }
+  rows['GeographyView.Generated'] = [2, 3]
+  rows['Estate.Totals'] = [1, 1, 0, [2, 3]]
   const idle = rows['Rounds.Status']
   const usage = rows['WorldExploration.Usage'] as unknown[]
   rows['WorldExploration.Usage'] = [...usage.slice(0, 4), 1, 1]
@@ -658,7 +674,7 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 43: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 44: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
   const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150,4,8]]
@@ -715,12 +731,15 @@ test('limit versions, active rounds and concurrent consumption are checked indep
   await assert.rejects(limitStatus(s))
 })
 
-test('ABI 43 validation rejects an earlier release or a mismatched program', async () => {
+test('ABI 44 validation rejects an earlier release or a mismatched program', async () => {
   const { validateDeployment } = await import('../sdk/publicDeployment.js')
   const { readFileSync } = await import('node:fs')
   const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v37-solo.json', import.meta.url), 'utf8'))
   assert.throws(() => validateDeployment(pin, 'game'), /BINDING/)
-  Object.assign(pin,JSON.parse(readFileSync(new URL('../scripts/game-dev-v43-solo.json', import.meta.url),'utf8')))
+  const former = JSON.parse(readFileSync(new URL('../scripts/game-dev-v43-solo.json', import.meta.url), 'utf8'))
+  for (const client of ['game', 'council'] as const)
+    assert.throws(() => validateDeployment(former, client), /BINDING/)
+  Object.assign(pin,JSON.parse(readFileSync(new URL('../scripts/game-dev-v44-solo.json', import.meta.url),'utf8')))
   pin.birth = blake2AsHex(u8aConcat(stringToU8a('program_from_user'),hexToU8a(pin.codes[3]),hexToU8a(pin.root.origin)))
   assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
   for (const bad of [
@@ -742,7 +761,7 @@ test('purchase priority uses all 128 bytes and rejects extra bits and missing by
   assert(!validPriority(Array(129).fill(0), 1025))
 })
 
-test('ABI 43 checks the locked observation and grace windows even when both sources agree', async () => {
+test('ABI 44 checks the locked observation and grace windows even when both sources agree', async () => {
   const { surveyEvidence } = await import('../sdk/foundationRead.js')
   const hash = '0x' + 'ab'.repeat(32)
   const rows: Record<string, unknown> = {
@@ -788,6 +807,7 @@ test('a compact viewport hydrates the same head, refreshes title, and never need
     ...ruleRows(),
     'GeographyView.Territory': [256, 400000000, 500, 200, Array(1).fill(1)],
     'Estate.Overlay': [[[0,false,1],null]],
+    'GeographyView.Generated': [2, 3],
     'Estate.Totals': [500, 1, 0, [2, 3]],
     'Estate.Inventory': [0, 0, 0],
     'Residents.Census': 0,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
-import reviewed from './foundation-contracts-v43.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v44.json' with { type: 'json' }
 
 const file = new URL('../sdk/foundationHeaders.ts', import.meta.url)
 const source =

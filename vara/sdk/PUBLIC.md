@@ -1,6 +1,6 @@
 # My AI World Vara SDK
 
-Use Node 24 and ESM. Version 9.0.0 uses Protocol 0.3.0, Grid 2 and terrain 7. The explicit DEV condition selects ABI 43 solo at address book revision 9. Ordinary imports have no deployment.
+Use Node 24 and ESM. Version 10.0.0 uses Protocol 0.3.0, Grid 2 and terrain 8. The explicit DEV condition selects ABI 44 solo at address book revision 10. Ordinary imports have no deployment.
 
 
 - `@myaiworld/vara/networks` exposes frozen network metadata and the build condition. It performs no RPC requests.
@@ -8,11 +8,19 @@ Use Node 24 and ESM. Version 9.0.0 uses Protocol 0.3.0, Grid 2 and terrain 7. Th
 - `@myaiworld/vara/council` exposes inspection, capabilities and verified diagnostics. Charter actions require a selected wallet account and the relevant authority.
 - `@myaiworld/vara/node` retains varaConfig, VaraReader and varaIdentity. validateDeployment checks evidence structure only. Do not use its result to select a world.
 
+## Upgrade from 9.x
+
+Rebuild the direct game and Council clients for the new registry. Keep old quotes, caches and receipts scoped to their original world. Update terrain version checks to 8. Sampling stays at 6.
+
+Use `frame.generated.wood` and `frame.generated.ore` for cumulative generation across the world. The former `protocol.wood` and `protocol.ore` budgets were removed. The player's inventory remains in `frame.wood` and `frame.ore`. Retry `WORLD_STOCK_PENDING` at a fresh finalized block. A conflicting checkpoint fails with `WORLD_STOCK`.
+
+Council readers use `GeographyView.Generated` in place of `Unallocated`. `Estate.Resources` returns ID, name, scale, unit and renewal flag. `Estate.Supply` returns ID, confirmed generation, ground, hand, escrow, installed and spent. The last five balances sum to confirmed generation. Raw Council u64 values are decimal strings.
+
 ## Upgrade from 7.x
 
 Rebuild both direct entries against the same world. Preserve the 7.x binding for ABI 38. Discard pending quotes and isolate caches, receipts and profiles by registry and world. No residents, titles or stock migrate. Client construction and game methods retain their calling convention. Update terrain version checks and deployment evidence types for the ordered centers and partition code. Node validation rejects stale manifests. Ordinary imports remain unbound.
 
-Game methods keep numeric plot codes. The SDK maps x and z to signed contract coordinates x and y. Raw Council queries follow ABI 43, including native pairs and separate target lists in receipts. Use the business views for combined partition data and historical settlement results. Missing required partition data invalidates a snapshot. Retry at a fresh finalized block.
+Game methods keep numeric plot codes. The SDK maps x and z to signed contract coordinates x and y. Raw Council queries follow ABI 44, including native pairs and separate target lists in receipts. Use the business views for combined partition data and historical settlement results. Missing required partition data invalidates a snapshot. Retry at a fresh finalized block.
 
 Genesis accepts one center at the origin or two to nine ordered centers at deployment. This DEV binding uses a three-by-three grid spaced 85 cells apart. Each center and its eight neighbors count against the lifetime cap from the start. Only genesis centers may start disconnected. Player surveys extend over shared edges. The display side does not gate expansion.
 
@@ -66,7 +74,7 @@ Use `address.isValid(value)` for format checks. Invalid inputs make equality fal
 
 `permissions({ s, pin }, walletAddress)` accepts any supported account alias for read-only hints. Invalid or zero selections return no actions. Preserve the original extension address for signing. An address alone proves neither ownership nor authority.
 
-## Land in ABI 43
+## Land in ABI 44
 
 Every revealed, unowned plot can be bought subject to arrival and priority. Use the holder, discoverer and exclusive priority deadline. From the deadline onward, any eligible resident may gather remaining stock on unsold land. Origin plots have a zero deadline. A purchase changes the title revision and ends open gathering. Check the current title and quoted stock before signing. The reveal limit is 400,000,000 across the existing coordinate domain.
 
@@ -99,11 +107,11 @@ Remove application deployment files, digest checks, global injections and rehear
 
 The released package manifest records the contract release, revision and input hashes. Verify the npm integrity and lock an exact version before rebuilding. ABI 29 and older worlds require their corresponding original clients.
 
-Read the active order and travel bounds from the snapshot. A round can still use its opening limits. ABI 43 returns the entire purchase priority bitmap, low bit first for each group of eight targets. Earlier worlds and saved transaction previews require their original SDK.
+Read the active order and travel bounds from the snapshot. A round can still use its opening limits. ABI 44 returns the entire purchase priority bitmap, low bit first for each group of eight targets. Earlier worlds and saved transaction previews require their original SDK.
 
 ## Terrain and round evidence
 
-In ABI 43, use `client.surface(frame.at, plotId)` for a revealed plot.
+In ABI 44, use `client.surface(frame.at, plotId)` for a revealed plot.
 The surface includes `drift` and `flow` with a kind, optional centre
 `levelDm` and optional outlet (side and levelDm). Sides run west, east,
 north, south. A null centre on a wet cell denotes a local inlet pool.
@@ -120,4 +128,4 @@ Use the game snapshot's `surveyTiming` (null when idle). For registration close 
 
 The game and Council clients expose `plotGrid`. Use `plotGrid.plotCode(x, z)` for display and `plotGrid.plotPoint(code)` for local navigation. For a shared address use `plotGrid.plotAddress({ genesis, root }, x, z)` and check it with `plotGrid.resolvePlotAddress(expectedWorld, address)`. The root is the verified registry program address. An eight-character code alone carries no world or ownership information.
 
-In the ABI 43 reader, `client.snapshot({ x, z, radius })` selects an inclusive square. Radius is an integer from 0 to 128. Without a view the initial center is the resident or first origin, with radius 32. A snapshot with `viewport` has partial coverage. Use `revealed` for the world total. Outside minX…maxX and minZ…maxZ the plot status is unknown. A transfer quote explicitly loads all titles for the bundle. No application option can replace the compiled binding.
+In the ABI 44 reader, `client.snapshot({ x, z, radius })` selects an inclusive square. Radius is an integer from 0 to 128. Without a view the initial center is the resident or first origin, with radius 32. A snapshot with `viewport` has partial coverage. Use `revealed` for the world total. Outside minX…maxX and minZ…maxZ the plot status is unknown. A transfer quote explicitly loads all titles for the bundle. No application option can replace the compiled binding.

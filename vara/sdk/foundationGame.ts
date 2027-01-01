@@ -122,7 +122,7 @@ export function gameClient(
     return rows[0]
   }
   async function quoteTravel(
-    displayed: Parameters<GenesisClient['quoteTravel']>[0] & { block?: number },
+    displayed: Pick<GenesisSnapshot, 'person' | 'position' | 'protocol' | 'round'> & { block?: number },
     route: readonly number[],
     fare: bigint,
     selection: readonly number[] = [],
@@ -230,7 +230,7 @@ export function gameClient(
     ids: number[],
     round: number,
     profile?: Appearance,
-    displayed?: Parameters<GenesisClient['quote']>[4],
+    displayed?: Pick<GenesisSnapshot, 'protocol' | 'block'>,
   ) {
     const now = await snapshot()
     if (action === 'birth' || action === 'buy' || action === 'explore') requireCurrent(displayed)
@@ -533,8 +533,11 @@ export function gameClient(
         n,
         recent()?.nonce === BigInt(n) ? recent()?.role : undefined,
       ),
-  } satisfies Partial<Omit<GenesisClient, 'snapshot'>> & {
+  } satisfies Partial<Omit<GenesisClient, 'snapshot' | 'services' | 'quote' | 'quoteTravel'>> & {
     snapshot: (view?: Viewport) => Promise<GenesisSnapshot>
+    services: (map: GenesisSnapshot, lookup?: string) => ReturnType<GenesisClient['services']>
+    quote: (...args: Parameters<typeof quote>) => ReturnType<GenesisClient['quote']>
+    quoteTravel: (...args: Parameters<typeof quoteTravel>) => ReturnType<GenesisClient['quoteTravel']>
     resumePurchase: unknown
     limitVersion: unknown
   }

@@ -42,20 +42,15 @@ function fixture(missing = -1) {
   return { ...explorer(client as unknown as Foundation), calls, snapshots: () => snapshots }
 }
 
-test('ABI 43 explorer stays pinned while ABI 44 changes exactly three resource signatures', () => {
-  const lock = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v43.json', import.meta.url), 'utf8'))
+test('ABI 44 explorer matches the released selectors and reviewed Rust views', () => {
+  const lock = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v44.json', import.meta.url), 'utf8'))
   assert.deepEqual(deployedCode,lock)
-  const released = new Map(Object.entries(signatures).map(([key, row]) => [key, [...row]] as [string, string[]]))
-  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi(released))
-  assert.deepEqual(released.get('GeographyView.Unallocated'), ['', '[u64;2]'])
-  assert.deepEqual(released.get('Estate.Resources'), ['', 'Vec<(u8,Text,u8,Text,u64,bool)>'])
-  assert.deepEqual(released.get('Estate.Supply'), ['', 'Vec<(u8,u64,u64,u64,u64,u64,u64,u64)>'])
-  const candidate = new Map(released)
-  candidate.delete('GeographyView.Unallocated')
-  candidate.set('GeographyView.Generated', ['', '[u64;2]'])
-  candidate.set('Estate.Resources', ['', 'Vec<(u8,Text,u8,Text,bool)>'])
-  candidate.set('Estate.Supply', ['', 'Vec<(u8,u64,u64,u64,u64,u64,u64)>'])
-  assert.deepEqual(rustInventory(), candidate)
+  assert.deepEqual(new Set(Object.keys(signatures)),new Set(rustInventory().keys()))
+  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi())
+  assert(!('GeographyView.Unallocated' in signatures))
+  assert.deepEqual(signatures['GeographyView.Generated'], ['', '[u64;2]'])
+  assert.deepEqual(signatures['Estate.Resources'], ['', 'Vec<(u8,Text,u8,Text,bool)>'])
+  assert.deepEqual(signatures['Estate.Supply'], ['', 'Vec<(u8,u64,u64,u64,u64,u64,u64)>'])
   assert.equal(signatures['WorldAtlas.Origin'][1], '(u16,u16)')
   assert.equal(signatures['GeographyView.Territory'][1], '(u32,u64,u64,u64,Vec<(i32,i32)>)')
   for(const method of ['WorldTiles.Cells','WorldAtlas.Chunk','GeographyView.Page','WorldSurface.Habitat','Rounds.Evidence'])
@@ -68,6 +63,10 @@ test('catalog matches every deployed header and only public immutable methods re
     catalog.map((r) => r.id),
     deployedCode.flatMap((c) => Object.keys(c.headers).map((k) => `${c.pkg}:${k}`)),
   )
+  const columns = (method: string) => catalog.find((row) => row.method === method)?.columns
+  assert.equal(columns('GeographyView.Generated'), 'wood ore')
+  assert.equal(columns('Estate.Resources'), 'id name scale unit renewable')
+  assert.equal(columns('Estate.Supply'), 'id generated ground hand escrow installed spent')
   const sample: Record<string, string> = { H256: hash, bool: 'false', route: 'wens', plots: '0,1' }
   for (const row of catalog) {
     if (row.output && row.method !== 'Access.Witness') {

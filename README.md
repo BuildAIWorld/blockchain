@@ -6,9 +6,9 @@ My AI World models each blockchain network as a continent. This repository imple
 
 > **Development networks only.** The [local foundation clients](vara/README.md#local-foundation-clients) share eleven programs on the existing DEV node on 9944. Council reads the verified charter and checks current roles before signing. The [v23 and v26 snapshots](vara/scripts/foundations.json) are historical references.
 
-Local [ABI 44](vara/scripts/README.md#abi-44-partitioned-world) uses delayed World messages and native sampling. It requires an independent deployment.
+The [ABI 44 DEV world](vara/scripts/game-dev-v44-solo.json) uses delayed World messages, native sampling and per-cell resource generation. The [10.0.0 SDK](vara/sdk/PUBLIC.md) reads confirmed totals at the same finalized block.
 
-The published [ABI 43 deployment](vara/scripts/game-dev-v43-solo.json) uses two runtime samples and in-game events with the [9.0.0 SDK](vara/sdk/PUBLIC.md). Version 8.0.0 stays bound to ABI 42. Version 7.0.0 keeps its ABI 38 binding.
+The published [ABI 43 deployment](vara/scripts/game-dev-v43-solo.json) uses two runtime samples and in-game events with the 9.0.0 SDK. Version 8.0.0 stays bound to ABI 42. Version 7.0.0 keeps its ABI 38 binding.
 
 ## Quick start
 

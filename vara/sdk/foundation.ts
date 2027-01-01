@@ -5,6 +5,7 @@ import { hexToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { worldId } from '@myaiworld/protocol'
 import { VARA_LOCAL } from './config.js'
+import { mapAbi } from './foundationTiles.js'
 import { deployedCode } from './foundationHeaders.js'
 import {
   archivedOrder,
@@ -290,7 +291,7 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
         'Partitions.Manifest',
         '(u16,H256,Vec<(i32,i32)>,u32,u32,u32,H256)',
       )) as [number, string, unknown[], number, number, number, string]
-      requireWorld(m[0] === 43 && m[1] === partitionCode)
+      requireWorld(m[0] === mapAbi && m[1] === partitionCode)
       return m
     }
     const routes = new Map<number, Promise<string | null>>()

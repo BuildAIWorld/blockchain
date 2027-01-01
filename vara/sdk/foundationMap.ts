@@ -167,6 +167,7 @@ export function mapReader(client: Foundation) {
     if (!Number.isSafeInteger(token) || token < 0) throw Error('WORLD_ID')
     const [
       territory,
+      generated,
       totals,
       population,
       schedule,
@@ -178,6 +179,7 @@ export function mapReader(client: Foundation) {
       counts,
     ] = await Promise.all([
       territoryAt(s),
+      s.read(4, 'GeographyView.Generated', '[u64;2]') as Promise<[number, number]>,
       s.read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])') as Promise<
         [number, number, number, [number, number]]
       >,
@@ -198,13 +200,22 @@ export function mapReader(client: Foundation) {
       >,
     ])
     const { side, active: cap, count, habitable, centers } = territory
-    const [delivered, sales] = totals
+    const [delivered, sales, , confirmed] = totals
     const { origins: originPopulation, nextRuleBlock, rules, handovers, surveyLimit } = schedule
     const [revision, minted, current, inbox, ttl] = handovers
     const { window, observation, grace } = rules
     const [block, round, deadline, revealed, , pending, last] = status
     const [, wood, ore] = counts
     if (count !== delivered || revealed !== count) throw Error('WORLD_STOCK_PENDING')
+    // Same checkpoint on both programs. Bounds match Land's per-cell validation.
+    if (
+      generated.length !== 2 ||
+      confirmed.length !== 2 ||
+      generated.some((n, i) => !Number.isSafeInteger(n) || n < 0 || n !== confirmed[i]) ||
+      generated[0] > count * 33 ||
+      generated[1] > count * 20
+    )
+      throw Error('WORLD_STOCK')
     if (
       !centers.length ||
       centers.length > 9 ||
@@ -225,9 +236,7 @@ export function mapReader(client: Foundation) {
       initialSide: 256,
       cap,
       grid: 2,
-      terrain: 7,
-      wood: cap * 16,
-      ore: cap * 8,
+      terrain: 8,
       catalog: 2,
       models: 24,
       rules,
@@ -327,6 +336,7 @@ export function mapReader(client: Foundation) {
       side,
       active: cap,
       revealed: count,
+      generated: { wood: generated[0], ore: generated[1] },
       viewport,
       cap,
       plots,

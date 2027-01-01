@@ -117,7 +117,9 @@ type GameProtocol = Omit<LegacyProtocol, 'rules' | 'terrain' | 'grid'> & {
 }
 export type GenesisClient = Awaited<ReturnType<typeof openGenesis>>
 type HistoricalFrame = Awaited<ReturnType<GenesisClient['snapshot']>>
-export type GenesisSnapshot = Omit<HistoricalFrame, 'seed' | 'plots'> & {
+export type GenesisSnapshot = Omit<HistoricalFrame, 'seed' | 'plots' | 'protocol'> & {
+  protocol: Omit<GameProtocol, 'wood' | 'ore' | 'terrain'> & { terrain: 8 }
+  generated: { wood: number; ore: number }
   plots: Omit<HistoricalFrame['plots'][number], 'sale'>[]
 }
 export async function openGenesis(
