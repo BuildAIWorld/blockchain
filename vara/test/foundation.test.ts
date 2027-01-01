@@ -40,9 +40,10 @@ function fixture(n: number): Descriptor {
     selector(1, 'Registration.Grant').header,
     defaultTiming,
     [1, Array(9).fill([0,0])],
+    [4, 4, 8],
   ]
   const salt = blake2AsHex(
-    u8aConcat(stringToU8a('MAW/World/v5'), codec.createType(specType, spec).toU8a()),
+    u8aConcat(stringToU8a('MAW/World/v6'), codec.createType(specType, spec).toU8a()),
   )
   const actors = codes.map((c) =>
     c === zero
@@ -200,10 +201,10 @@ import { u8aToHex } from '@polkadot/util'
 const unit = 1_000_000_000_000
 function ruleRows(): Record<string, unknown> {
   return {
-    'Settlement.RuleStatus': [[1,0,zero,zero,[1e10,unit,unit,unit,1e8],[10000,5000,5000,5000,10000],[200,8,600,5,120]],null],
-    'Settlement.RuleByVersion': [1,0,zero,zero,[1e10,unit,unit,unit,1e8],[10000,5000,5000,5000,10000],[200,8,600,5,120]],
+    'Settlement.RuleStatus': [[1,0,zero,zero,[1e10,unit,unit,unit,1e8],[10000,5000,5000,5000,10000],[200,8,600,5,120,4,8]],null],
+    'Settlement.RuleByVersion': [1,0,zero,zero,[1e10,unit,unit,unit,1e8],[10000,5000,5000,5000,10000],[200,8,600,5,120,4,8]],
     'Conversation.Windows': [5,120],
-    'Rounds.RoundTerms': [1, 8, null],
+    'Rounds.RoundTerms': [1, 8, 4, 8, null],
     'Residents.BirthRules': [unit, Array(1).fill(0)],
     'Residents.HandoverFee': unit,
     'Residents.Handovers': [0, false, null, [], 600],
@@ -221,7 +222,7 @@ function ruleRows(): Record<string, unknown> {
       .toJSON(),
   }
 }
-test('v5 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
+test('ABI 43 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
@@ -244,6 +245,17 @@ test('v5 map reads full capacity, verified limits and actual ledger locks on the
   } as unknown as Snapshot
   const read = mapReader({ world, registry: peers[0] } as Foundation)
   const map = await read(snap, undefined, 'all')
+  assert.equal(map.surveyTiming, null)
+  const idle = rows['Rounds.Status']
+  const usage = rows['WorldExploration.Usage'] as unknown[]
+  rows['WorldExploration.Usage'] = [...usage.slice(0, 4), 1, 1]
+  rows['Rounds.Status'] = [22, 1, 30, 1, 999, [], null]
+  const active = await read(snap, undefined, 'all')
+  assert.deepEqual(active.surveyTiming, {
+    firstSample: 31, lastSample: 34, revealBlock: 35, expiryBlock: 43,
+  })
+  rows['Rounds.Status'] = idle
+  rows['WorldExploration.Usage'] = usage
   assert.equal(map.active, map.cap)
   assert.equal(map.cap, 400_000_000)
   assert.equal('sale' in map.plots[0]!, false)
@@ -266,7 +278,7 @@ test('v5 map reads full capacity, verified limits and actual ledger locks on the
   assert.equal(divergent.handoverShare, undefined)
   assert.equal(divergent.protocol.rules.buy, BigInt(unit))
   assert.equal(divergent.protocol.rules.capabilities.handover, false)
-  rows['Rounds.RoundTerms'] = [2, 9, 80]
+  rows['Rounds.RoundTerms'] = [2, 9, 4, 8, 80]
   rows['Residents.BirthRules'] = [0, Array(1).fill(0)]
   rows['Residents.HandoverFee'] = 3 * unit
   rows['WorldMobility.TravelManifest'] = [6, 1, 1, 256, 0, '0x0a0f1e321e3250050f']
@@ -286,6 +298,27 @@ test('v5 map reads full capacity, verified limits and actual ledger locks on the
   rows['WorldExploration.SurveyLimits'] = [2, 10, 31, 8]
   await assert.rejects(read(snap), /WORLD_RULES/)
 })
+test('expiry quotes respect the locked windows, including custom grace and the first eligible block', async () => {
+  const owner = blake2AsHex('payer')
+  const world = blake2AsHex('world')
+  const rows = ruleRows()
+  const snap = {
+    owner, world, encode: () => '', read: async (_: number, method: string) => rows[method],
+  } as unknown as Snapshot
+  const client = { owner, world, target: (_: number, method: string) => ({ payload: method }) } as unknown as Foundation
+  const quote = () => gameQuote(client, snap, { kind: 'expire', nonce: 1n, round: 3 })
+  for (const [observation, grace] of [[4, 8], [2, 1], [7, 6]] as const) {
+    rows['Rounds.RoundTerms'] = [1, 8, observation, grace, null]
+    const first = 100 + observation + 1 + grace
+    rows['Rounds.Status'] = [first - 1, 3, 100, 1, 0, [], null]
+    await assert.rejects(quote(), /WORLD_QUOTE/)
+    rows['Rounds.Status'] = [first, 3, 100, 1, 0, [], null]
+    assert.equal((await quote()).payload, 'Rounds.Expire')
+    rows['Rounds.Status'] = [first, 3, 0, 1, 0, [], null]
+    await assert.rejects(quote(), /WORLD_QUOTE/)
+  }
+})
+
 test('quotes bind literal text, rule, location, controller and expiry', async () => {
   const peers = fixture(7)[2],
     owner = blake2AsHex('payer')
@@ -403,10 +436,10 @@ test('quotes bind literal text, rule, location, controller and expiry', async ()
   }
   rows['WorldMobility.QuoteRoute'] = [46, 200]
   assert.equal((await gameQuote(c, snap, trip, rules)).value, 10_000_000_200n)
-  rows['Rounds.RoundTerms'] = [1, 8, 32]
+  rows['Rounds.RoundTerms'] = [1, 8, 4, 8, 32]
   await assert.rejects(gameQuote(c, snap, trip, rules), /QUOTE_CHANGED/)
-  rows['Rounds.RoundTerms'] = [2, 8, null]
-  rows['Settlement.RuleStatus'] = [[2,20,owner,owner,[1e10,unit,unit,unit,200],[10000,5000,5000,5000,10000],[200,8,600,5,120]],null]
+  rows['Rounds.RoundTerms'] = [2, 8, 4, 8, null]
+  rows['Settlement.RuleStatus'] = [[2,20,owner,owner,[1e10,unit,unit,unit,200],[10000,5000,5000,5000,10000],[200,8,600,5,120,4,8]],null]
   rows['WorldMobility.TravelManifest'] = [6, 1, 1, 256, 200, '0x0a0f1e321e3250050f']
   assert.equal((await gameQuote(c, snap, trip)).value, 10_000_000_200n)
   const move = { ...trip, targets: [] }
@@ -625,12 +658,12 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 42: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 43: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
-  const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150]]
+  const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150,4,8]]
   const ledgers: Record<number, unknown> = {3:[next,null],4:[next,null],5:[initial,null]}
-  rows['Rounds.RoundTerms']=[2,8,null]
+  rows['Rounds.RoundTerms']=[2,8, 4, 8,null]
   rows['Conversation.Windows']=[7,120]
   const snap = {
     owner:zero,encode:()=>'',read:async(role:number,key:string)=> key==='Settlement.RuleStatus'?ledgers[role]:rows[key],
@@ -682,12 +715,12 @@ test('limit versions, active rounds and concurrent consumption are checked indep
   await assert.rejects(limitStatus(s))
 })
 
-test('ABI 42 validation rejects an earlier release or a mismatched program', async () => {
+test('ABI 43 validation rejects an earlier release or a mismatched program', async () => {
   const { validateDeployment } = await import('../sdk/publicDeployment.js')
   const { readFileSync } = await import('node:fs')
   const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v37-solo.json', import.meta.url), 'utf8'))
   assert.throws(() => validateDeployment(pin, 'game'), /BINDING/)
-  Object.assign(pin,JSON.parse(readFileSync(new URL('../scripts/game-dev-v42-solo.json', import.meta.url),'utf8')))
+  Object.assign(pin,JSON.parse(readFileSync(new URL('../scripts/game-dev-v43-solo.json', import.meta.url),'utf8')))
   pin.birth = blake2AsHex(u8aConcat(stringToU8a('program_from_user'),hexToU8a(pin.codes[3]),hexToU8a(pin.root.origin)))
   assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
   for (const bad of [
@@ -709,25 +742,28 @@ test('purchase priority uses all 128 bytes and rejects extra bits and missing by
   assert(!validPriority(Array(129).fill(0), 1025))
 })
 
-test('ABI 42 accepts delayed settlement only with the scheduled future proof', async () => {
+test('ABI 43 checks the locked observation and grace windows even when both sources agree', async () => {
   const { surveyEvidence } = await import('../sdk/foundationRead.js')
   const hash = '0x' + 'ab'.repeat(32)
-  const sig = '0x' + '12'.repeat(48)
   const rows: Record<string, unknown> = {
-    'Rounds.Inputs': [0, hash, [10, 1, hash], [12, 1, hash]],
+    ...ruleRows(),
+    'Rounds.Inputs': [0, hash, [11, 1, hash], [14, 1, hash]],
     'WorldAtlas.ClosedRound': [10, 15, 1, [], [hash, 1]],
-    'WorldActivity.Summary': [2, 2, 10, 1, 0, zero, 0, 0, hash],
-    'Rounds.Witness': [1692803367001, 4, sig],
+    'WorldActivity.Summary': [3, 11, 15, 1, 0, zero, 0, 0, hash],
   }
   const s = { at: hash, encode: () => '', read: (_: number, key: string) => rows[key] } as unknown as Snapshot
-  assert.deepEqual((await surveyEvidence(s, 1)).witness, rows['Rounds.Witness'])
-  for (const w of [null, [1692803367001, 3, sig], [1692803367001, 4, null], [1692803367001, 4, hash]]) {
-    rows['Rounds.Witness'] = w
-    await assert.rejects(surveyEvidence(s, 1), /WORLD_WITNESS|WORLD_SAMPLE/)
+  assert.deepEqual((await surveyEvidence(s, 1)).last, [14, 1, hash])
+  for (const block of [14, 23]) {
+    rows['WorldAtlas.ClosedRound'] = [10, block, 1, [], [hash, 1]]
+    await assert.rejects(surveyEvidence(s, 1), /WORLD_SAMPLE/)
   }
-  rows['WorldActivity.Summary'] = [2, 2, 10, 1, 0, zero, 0, 0, null]
-  rows['WorldAtlas.ClosedRound'] = [10, 18, 1, [], null]
-  rows['Rounds.Witness'] = [1692803367001, 4, null]
+  rows['WorldAtlas.ClosedRound'] = [10, 22, 1, [], [hash, 1]]
+  for (const last of [null, [13, 1, hash], [14, 1, zero], [14, 2, hash]]) {
+    rows['Rounds.Inputs'] = [0, hash, [11, 1, hash], last]
+    await assert.rejects(surveyEvidence(s, 1), /WORLD_SAMPLE/)
+  }
+  rows['WorldActivity.Summary'] = [3, 11, 15, 1, 0, zero, 0, 0, null]
+  rows['WorldAtlas.ClosedRound'] = [10, 23, 1, [], null]
   assert.equal((await surveyEvidence(s, 1)).closed?.[4], null)
 })
 
@@ -798,7 +834,8 @@ test('activity evidence checks both pages, sources, duplicates and cutoff before
   ])
   const rows: Record<string,unknown> = {
     'Rounds.Inputs': [0,zero,null,null],
-    'WorldActivity.Summary': [2,2,10,1,33,hash,0,0,null],
+    ...ruleRows(),
+    'WorldActivity.Summary': [3,6,10,1,33,hash,0,0,null],
   }
   const s = { peers: [zero,zero,zero,zero,zero,hash], encode: (_:string,v:unknown) => JSON.stringify(v),
     read: (_:number,k:string,args:string,input:string) => {

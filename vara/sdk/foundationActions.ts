@@ -193,7 +193,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
         ),
       )
     case 'expire':
-      check(a.round === round)
+      check(a.round === round && deadline > 0 && now >= deadline + rules.observation + 1 + rules.grace)
       return tx(4, client.target(4, 'Rounds.Expire', encode('(u128,u32)', [a.nonce, round])))
     case 'buy':
     case 'travel':

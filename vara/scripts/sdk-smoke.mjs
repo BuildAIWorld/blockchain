@@ -52,6 +52,7 @@ try {
   )
   assert.equal(frame.program, game.target.registry)
   assert.equal(game.target.genesis, status.genesisHash)
+  assert.deepEqual([frame.window, frame.observation, frame.grace], [4, 4, 8])
   assert.equal(frame.cap, 400_000_000)
   assert(frame.plots.every((plot) => !('sale' in plot) && Number.isInteger(plot.until)))
   assert.equal(frame.protocol.grid, 2)
@@ -65,9 +66,9 @@ try {
   assert.ok(surface.flow.kind >= 0 && surface.flow.kind <= 6)
   const first = await game.evidence(frame.at, 1)
   if (first.closed?.[4]) {
-    assert.ok(first.witness[2] && first.summary[8])
+    assert.ok(first.summary[0] === 3 && first.summary[8])
     assert.equal(first.entries.length, first.summary[4])
-    assert.equal(first.last[0], first.first[0] + 2)
+    assert.equal(first.last[0], first.summary[2] - 1)
   }
   globalThis.location = { origin: 'http://127.0.0.1:4178' }
   assert.deepEqual(councilTarget(selection), game.target)
@@ -106,8 +107,8 @@ try {
         recommended: draft.recommended,
       })
     }
-    assert.equal(game.target.abi, 42)
-    assert.equal(game.target.revision, 8)
+    assert.equal(game.target.abi, 43)
+    assert.equal(game.target.revision, 9)
     assert.equal(s.capabilities.management, true)
     assert.deepEqual(frame.limits, s.limits)
     assert.deepEqual(s.limits.hard, { survey: 20, entries: 64, players: 8, buy: 1024, steps: 4096 })

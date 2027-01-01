@@ -1,10 +1,10 @@
 # Vara transactions and queries
 
-The ABI 42 reader verifies the [release manifest](../scripts/foundation-contracts-v42-positions.json), ordered genesis centers, partition code, scope, owning World and world salt and the 400,000,000-cell cap. [Quotes](foundationActions.ts) check priority on all terrain and title, restrictions and timing for harvest. [Package staging](../scripts/sdk-package.mjs) injects the reviewed solo binding only for direct game and Council exports. The ABI 37 deployment records remain separate.
+The ABI 43 reader verifies the [release manifest](../scripts/foundation-contracts-v43.json), initial survey windows, ordered genesis centers, partition code, scope, owning World and world salt and the 400,000,000-cell cap. [Quotes](foundationActions.ts) check priority on all terrain and title, restrictions and timing for harvest. [Package staging](../scripts/sdk-package.mjs) injects the reviewed solo binding only for direct game and Council exports. The ABI 37 deployment records remain separate.
 
 [The private DEV adapter](diffusionDev.ts) checks a separately verified ABI 37 multi-account journal against the connected first block, directory, code catalog, ABI hash, grid and peer addresses. It exposes the existing Foundation snapshot and transaction methods to the local experiment only. It is excluded from public npm entry points and does not relax the public single-wallet checks.
 
-[Viewport reads](foundationTiles.ts) read 64-row bitmaps and 46-byte cells from verified partitions at a single finalized hash. The last viewport caches only immutable cells. [Wire decoding](foundationWire.ts) converts signed pairs to SDK keys, separates non-spatial serials and restores archived orders and sealed rounds. The raw Council inspector displays native contract results. [Map assembly](foundationMap.ts) verifies the global count, reads matching titles and resolves holders. [Surface queries](foundationViews.ts) reuse batch results. Changing the compiled schema requires the corresponding reviewed deployment and code list. [Grid codec](plotGrid.ts) delegates to the installed Protocol implementation. Version 8.0.0 uses Protocol 0.3.0 and [ABI 42 solo](../scripts/game-dev-v42-solo.json). Older worlds require their original clients. See [public API](PUBLIC.md#plot-addresses-and-map-coverage).
+[Viewport reads](foundationTiles.ts) read 64-row bitmaps and 46-byte cells from verified partitions at a single finalized hash. The last viewport caches only immutable cells. [Wire decoding](foundationWire.ts) converts signed pairs to SDK keys, separates non-spatial serials and restores archived orders and sealed rounds. The raw Council inspector displays native contract results. [Map assembly](foundationMap.ts) verifies the global count, reads matching titles and resolves holders. [Surface queries](foundationViews.ts) reuse batch results. Changing the compiled schema requires the corresponding reviewed deployment and code list. [Grid codec](plotGrid.ts) delegates to the installed Protocol implementation. Version 9.0.0 uses Protocol 0.3.0 and [ABI 43 solo](../scripts/game-dev-v43-solo.json). Older worlds require their original clients. See [public API](PUBLIC.md#plot-addresses-and-map-coverage).
 
 Adapt messages, SCALE codecs, wallets, finalized snapshots, and receipts. Use shared coordinate and route encodings with a user-confirmed path. Frontier selection, route search, and terrain simulation belong outside this SDK. Generate call headers from program metadata.
 
@@ -14,7 +14,7 @@ In [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/v
 
 ## Single-founder DEV
 
-Address book revision 8 selects the same ABI 42 deployment for both direct entries. Published 7.0.0 remains on revision 7 and ABI 38. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
+Address book revision 9 selects the same ABI 43 deployment for both direct entries. Published 7.0.0 remains on revision 7 and ABI 38. [Finance](councilFinance.ts) recognizes the single delegate only when the reviewed founder created the Pure, both seats are vacant, there is no multisig roster, and the live proxy policy matches. Without a reviewed roster, [permissions](councilCapabilities.ts) omits new group assignments. Run the installed [smoke check](../scripts/sdk-smoke.mjs) against the original DEV before any office changes.
 
 ## Council rule history
 
@@ -109,7 +109,4 @@ Read Settlement.RuleStatus on Resident, World and Land, Conversation.Windows on 
 The five limits are survey, entries, players, buy and steps. Purchase and travel use two little-endian bytes each. [Receipts](foundationReceipt.ts) retain the full bitmap and reject extra bits or missing bytes. [Actions](foundationActions.ts) compare the route against the live step limit before signing.
 
 [Views](foundationViews.ts) expose surface 6 and directed outlets.
-[Round evidence](foundationRead.ts) checks the sealed quicknet pulse
-and permits later delivery of that same proof. Verify finalized histories
-with [round-audit](../scripts/round-audit.mjs) and
-[replay](../scripts/foundation-replay.mjs) with game-core 0.6.0.
+[Round evidence](foundationRead.ts) checks version 3 activity, historical rule windows, both scheduled samples and the settlement or expiry block. [Wire decoding](foundationWire.ts) restores the same shape from sealed records. See the [migration guide](PUBLIC.md#migrating-from-8x) for the seven Council windows and removal of external witness fields. Replay the independent data with [the partition audit](../scripts/partition-audit.mjs).

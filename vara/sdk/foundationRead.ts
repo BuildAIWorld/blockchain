@@ -1,3 +1,4 @@
+import { ruleByVersion } from './foundationRules.js'
 import { point } from './foundationWire.js'
 // A Snapshot never fetches a second head. Unknown delivery and absent data are
 // distinct from zero balances, empty seats and a completed decision.
@@ -219,7 +220,7 @@ export async function surveyEvidence(s: Snapshot, round: number) {
   type Sample = [number, number, string]
   type Event = [string, number, number, number, number, Id]
   type Closed = [number, number, number, [number, string, Id][], [string, number] | null]
-  const [[count, digest, first, last], closed, witness] = await Promise.all([
+  const [[count, digest, first, last], closed] = await Promise.all([
     s.read(
       4,
       'Rounds.Inputs',
@@ -232,9 +233,6 @@ export async function surveyEvidence(s: Snapshot, round: number) {
       'Option<(u32,u32,u32,Vec<(u64,H256,u128)>,Option<(H256,u32)>)>',
       args,
     ) as Promise<Closed | null>,
-    s.read(4, 'Rounds.Witness', 'Option<(u64,u32,Option<[u8;48]>)>', args) as Promise<
-      [number, number, string | null] | null
-    >,
   ])
   const activity: Event[] = []
   const journeys = new Set<string>()
@@ -247,34 +245,12 @@ export async function surveyEvidence(s: Snapshot, round: number) {
     )) as Event[]
     if (!page.length || page.length > 32 || activity.length + page.length > count)
       throw Error('WORLD_ACTIVITY')
-    for (const [message, height] of page) {
-      if (journeys.has(message) || (closed && height >= closed[0])) throw Error('WORLD_ACTIVITY')
+    for (const [message] of page) {
+      if (journeys.has(message)) throw Error('WORLD_ACTIVITY')
       journeys.add(message)
     }
     activity.push(...page)
   }
-  if (witness) {
-    const [sealed, pulse, signature] = witness
-    if (
-      !first ||
-      !Number.isSafeInteger(sealed) ||
-      sealed < 1692803367000 ||
-      pulse !== Math.ceil((sealed - 1692803367000) / 3000) + 3 ||
-      (signature !== null && (!/^0x[0-9a-f]{96}$/.test(signature) || !closed?.[4]))
-    )
-      throw Error('WORLD_WITNESS')
-  }
-  if (
-    closed?.[4] &&
-    (!first ||
-      !last ||
-      first[0] !== closed[0] ||
-      last[0] !== closed[0] + 2 ||
-      last[0] > closed[1] ||
-      !witness?.[2] ||
-      closed[4][1] !== last[1])
-  )
-    throw Error('WORLD_SAMPLE')
   type Entry = [number, string, number, string, [string, Id], Id, number, number, string]
   const summary = (await s.read(
     4,
@@ -285,12 +261,21 @@ export async function surveyEvidence(s: Snapshot, round: number) {
   const entries: Entry[] = []
   if (summary) {
     const [version, open, end, rule, size, , , , terrain] = summary
+    const locked = await ruleByVersion(s, 4, rule)
+    if (!locked || end - open !== locked.windows[5] || open < 2) throw Error('WORLD_WINDOW')
+    const expires = end + locked.windows[6]
     if (
-      version !== 2 ||
-      open >= end ||
+      (first && (first[0] !== open || first[2] === zero)) ||
+      (last && (last[0] !== end - 1 || last[2] === zero)) ||
+      (closed && (closed[4]
+        ? !first || !last || closed[1] < end || closed[1] >= expires || closed[4][1] !== last[1]
+        : closed[1] < expires))
+    ) throw Error('WORLD_SAMPLE')
+    if (
+      version !== 3 ||
       size > 64 ||
       activity.some((row) => row[1] < open || row[1] >= end) ||
-      (closed && (closed[0] !== end || closed[2] !== rule)) ||
+      (closed && (closed[0] + 1 !== open || closed[2] !== rule)) ||
       !!terrain !== !!closed?.[4]
     )
       throw Error('WORLD_ACTIVITY')
@@ -329,5 +314,5 @@ export async function surveyEvidence(s: Snapshot, round: number) {
       }
     }
   } else if (closed || first || last || count) throw Error('WORLD_ACTIVITY')
-  return { at: s.at, round, first, last, activity, digest, closed, witness, summary, entries }
+  return { at: s.at, round, first, last, activity, digest, closed, summary, entries }
 }

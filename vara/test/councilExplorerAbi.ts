@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { deployedCode } from '../sdk/foundationHeaders.js'
-// The local Rust constructor has one more field than the published ABI 42 SDK.
-const specType = '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,(u32,u32,u32,u32,u32,u128,u32,u32,u32,u32),(u8,[(i32,i32);9]),(u32,u32,u32))'
+import { specType } from '../sdk/foundation.js'
 
 // Check the browser allowlist against the actual Sails receiver and signature,
 // not just header names (which don't distinguish queries from commands).

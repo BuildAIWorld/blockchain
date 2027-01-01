@@ -1,3 +1,4 @@
+import { validSurvey } from './foundationWire.js'
 import { limitStatus } from './foundationLimits.js'
 import type { Snapshot } from './foundation.js'
 import { amount, unit } from './registry.js'
@@ -17,9 +18,9 @@ function price(raw: Price) {
 }
 
 type Five<T> = [T, T, T, T, T]
-type RecordData = [number, number, string, string, Five<Price>, Five<number>, Five<number>]
+type RecordData = [number, number, string, string, Five<Price>, Five<number>, [...Five<number>, number, number]]
 const recordType =
-  '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))'
+  '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32,u32,u32))'
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 0xffffffff
 function decode(data: unknown) {
   if (!Array.isArray(data) || data.length !== 7) return
@@ -31,7 +32,9 @@ function decode(data: unknown) {
       (x) => /^0x[0-9a-f]{64}$/.test(x) && (BigInt(x) === 0n) === (version === 1),
     ) ||
     (version === 1) !== (start === 0) ||
-    ![prices, burns, windows].every((a) => Array.isArray(a) && a.length === 5) ||
+    !Array.isArray(windows) || windows.length !== 7 ||
+    !validSurvey([windows[1], windows[5], windows[6]]) ||
+    ![prices, burns].every((a) => Array.isArray(a) && a.length === 5) ||
     !burns.every((n) => Number.isInteger(n) && n >= 0 && n <= 10000) ||
     !windows.every(positive)
   )
@@ -96,7 +99,7 @@ export async function offerAt(s: Snapshot, serial: number, ticket: bigint) {
 
 export async function rulesAt(s: Snapshot) {
   const [
-    [version, window, nextRuleBlock],
+    [version, window, observation, grace, nextRuleBlock],
     [fee, origins],
     handoverFee,
     manifest,
@@ -104,8 +107,8 @@ export async function rulesAt(s: Snapshot) {
     capacity,
     handovers,
   ] = await Promise.all([
-    s.read(4, 'Rounds.RoundTerms', '(u32,u32,Option<u32>)') as Promise<
-      [number, number, number | null]
+    s.read(4, 'Rounds.RoundTerms', '(u32,u32,u32,u32,Option<u32>)') as Promise<
+      [number, number, number, number, number | null]
     >,
     s.read(3, 'Residents.BirthRules', '(u128,Vec<u64>)') as Promise<[Price, number[]]>,
     s.read(3, 'Residents.HandoverFee', 'u128') as Promise<Price>,
@@ -130,6 +133,7 @@ export async function rulesAt(s: Snapshot) {
   const [travelVersion, tariff, mode, steps, base, weights] = manifest
   const travel = price(base)
   if (
+    !validSurvey([window, observation, grace]) ||
     ![version, window, ttl, ...(nextRuleBlock === null ? [] : [nextRuleBlock])].every(
       (n) => Number.isSafeInteger(n) && n > 0 && n <= 0xffffffff,
     ) ||
@@ -154,7 +158,8 @@ export async function rulesAt(s: Snapshot) {
     >,
   ])
   const round =
-    world?.version === version && world.windows[1] === window && world.next === nextRuleBlock
+    world?.version === version && world.windows[1] === window &&
+    world.windows[5] === observation && world.windows[6] === grace && world.next === nextRuleBlock
       ? world
       : undefined
   const local =
@@ -194,6 +199,8 @@ export async function rulesAt(s: Snapshot) {
     },
     ledgers: { resident, world, land },
     window,
+    observation,
+    grace,
     stepLimit: steps,
     limits: capacity,
     batch: capacity.current.values.buy,

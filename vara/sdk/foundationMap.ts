@@ -201,7 +201,7 @@ export function mapReader(client: Foundation) {
     const [delivered, sales] = totals
     const { origins: originPopulation, nextRuleBlock, rules, handovers, surveyLimit } = schedule
     const [revision, minted, current, inbox, ttl] = handovers
-    const { window } = rules
+    const { window, observation, grace } = rules
     const [block, round, deadline, revealed, , pending, last] = status
     const [, wood, ore] = counts
     if (count !== delivered || revealed !== count) throw Error('WORLD_STOCK_PENDING')
@@ -334,6 +334,14 @@ export function mapReader(client: Foundation) {
       ore,
       developer: client.project,
       window,
+      observation,
+      grace,
+      surveyTiming: deadline ? {
+        firstSample: deadline + 1,
+        lastSample: deadline + observation,
+        revealBlock: deadline + observation + 1,
+        expiryBlock: deadline + observation + 1 + grace,
+      } : null,
       nextRuleBlock,
       batch: rules.batch,
       priority: rules.priority,
@@ -348,6 +356,9 @@ export function mapReader(client: Foundation) {
       handoverShare: outgoing ? outgoing.share : burnAmount(rules.transfer, rules.transferBurnBps),
     } satisfies GenesisSnapshot & {
       viewport: typeof viewport
+      observation: number
+      grace: number
+      surveyTiming: { firstSample: number; lastSample: number; revealBlock: number; expiryBlock: number } | null
       revealed: number
       limits: LimitStatus
       surveyAvailable: number

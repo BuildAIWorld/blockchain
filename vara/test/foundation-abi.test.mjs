@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { blake2AsHex } from '@polkadot/util-crypto'
 import { checkAllTerrain, checkGrid2, checkTiles, checkCompactWorld, checkMetadata } from '../scripts/foundation-abi.mjs'
 import previous from '../scripts/foundation-contracts-v31.json' with { type: 'json' }
 import reviewed from '../scripts/foundation-contracts-v32.json' with { type: 'json' }
@@ -11,6 +12,32 @@ import tiles from '../scripts/foundation-contracts-v36.json' with { type: 'json'
 import grid2 from '../scripts/foundation-contracts-v37.json' with { type: 'json' }
 
 import allTerrain from '../scripts/foundation-contracts-v38.json' with { type: 'json' }
+
+test('ABI 43 evidence and the historical ABI 42 relay cannot share a journal', async () => {
+  const { reviewedDeployment, reviewedJournal, legacyJournal } = await import('../scripts/sdk-pins.mjs')
+  const pin = reviewedDeployment()
+  const peers = pin.codes.map((code) =>
+    blake2AsHex('0x' + Buffer.from('program_from_user').toString('hex') + code.slice(2) + pin.root.origin.slice(2)),
+  )
+  const row = { verified: true, first: pin.block, pin, peers }
+  assert.throws(() => legacyJournal(row))
+  assert.deepEqual(reviewedJournal(row), { pin, peers })
+  const { default: old } = await import('../scripts/game-dev-v38-solo.json', { with: { type: 'json' } })
+  for (const mutate of [
+    (j) => { j.verified = false },
+    (j) => { j.first = pin.network },
+    (j) => { j.pin = old },
+    (j) => { j.pin.root.origin = old.root.origin },
+    (j) => { j.pin.centers.reverse() },
+    (j) => { j.peers[0] = old.root.address },
+    (j) => { j.peers[4] = peers[5] },
+    (j) => { j.peers.pop() },
+  ]) {
+    const changed = structuredClone(row)
+    mutate(changed)
+    assert.throws(() => reviewedJournal(changed))
+  }
+})
 
 test('ABI 38 changes World and Land together and keeps other routes pinned', () => {
   checkAllTerrain(grid2, allTerrain)

@@ -1,3 +1,4 @@
+import { validSurvey } from './foundationWire.js'
 import { u8aToHex } from '@polkadot/util'
 import { account } from './councilFinance.js'
 import type { Intent, Pin, PreparedRuleSchedule, RuleSchedule, World } from './councilTypes.js'
@@ -31,12 +32,12 @@ function u64(value?: string) {
   )
   return BigInt(value)
 }
-function five(values: unknown) {
+function tuple(values: unknown, length = 5) {
   return (
     Array.isArray(values) &&
-    values.length === 5 &&
-    Object.keys(values).length === 5 &&
-    [0, 1, 2, 3, 4].every((i) => Object.hasOwn(values, i))
+    values.length === length &&
+    Object.keys(values).length === length &&
+    Array.from(values).every((_, i) => Object.hasOwn(values, i))
   )
 }
 
@@ -51,9 +52,9 @@ function ruleStartBounds(world: World, notice: number, transferTtl: number) {
 }
 
 function checkRuleTerms(burns?: number[], windows?: number[]) {
-  check(burns && windows && five(burns) && five(windows), 'RULES')
+  check(burns && windows && tuple(burns) && tuple(windows, 7), 'RULES')
   check(burns.every((n) => u32(n) && n <= 10000), 'BPS')
-  check(windows.every((n) => u32(n, 1)), 'WINDOW')
+  check(windows.every((n) => u32(n, 1)) && validSurvey([windows[1], windows[5], windows[6]]), 'WINDOW')
 }
 
 /** Prepare a draft locally. Only the ledgers can enforce uniqueness at execution. */
@@ -98,21 +99,23 @@ export async function scheduledRules(
   id: string,
   rules?: RuleSchedule,
 ) {
-  check(rules && five(rules.prices), 'RULES')
+  check(rules && tuple(rules.prices), 'RULES')
   const { parent, start, burns, windows } = rules
   checkRuleTerms(burns, windows)
   const prices = rules.prices.map((text) => parseValue(text, true))
   check(prices.every((n) => n <= 1000000n * unit) && prices[4]! % 10n === 0n, 'PRICE')
   const schedule = client.timing
-  const [version, window, pending] = (await s.read(
+  const [version, window, observation, grace, pending] = (await s.read(
     4,
     'Rounds.RoundTerms',
-    '(u32,u32,Option<u32>)',
-  )) as [number, number, number | null]
+    '(u32,u32,u32,u32,Option<u32>)',
+  )) as [number, number, number, number, number | null]
   check(
     u32(parent, 1) &&
       parent < maxBlock &&
       parent === version &&
+      world.rules.windows?.[1] === window &&
+      world.rules.windows[5] === observation && world.rules.windows[6] === grace &&
       !pending &&
       world.rules.version === parent &&
       !world.rules.next,
@@ -131,7 +134,7 @@ export async function scheduledRules(
   )
   return {
     args: s.encode(
-      '(H256,u32,u32,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32))',
+      '(H256,u32,u32,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32,u32,u32))',
       [id, parent, start, prices, burns, windows],
     ),
     evidence: { rules: world.rules, window, notice: schedule[6] },

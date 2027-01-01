@@ -13,6 +13,14 @@ export function point(id: number | string): XY {
 export function plot(p: XY) {
   return worldId(p[0], p[1])
 }
+export type Survey = [number, number, number]
+export function validSurvey(values: unknown): values is Survey {
+  if (!Array.isArray(values) || values.length !== 3) return false
+  const [window, observation, grace] = values
+  return [window, observation, grace].every((n) => Number.isInteger(n) && n > 0) &&
+    observation >= 2 && window + observation + 1 + grace <= 0xffffffff
+}
+
 export function validSites(sites: XY[]) {
   return (
     Array.isArray(sites) &&
@@ -41,7 +49,7 @@ const extra =
 const sample =
   '(' +
   extra +
-  ',u64,Option<[u8;48]>,Vec<(H256,u32,u64,u64,u64,u128)>,H256,Option<(u32,u32,H256)>,Option<(u32,u32,H256)>)'
+  ',Vec<(H256,u32,u64,u64,u64,u128)>,H256,Option<(u32,u32,H256)>,Option<(u32,u32,H256)>)'
 export const roundType =
   '(H256,u32,' + journal + ',' + sample + ',Vec<(' + terms + ',' + receipt + ')>)'
 export function unpack(api: ApiPromise, type: string, bytes: string) {
@@ -93,8 +101,6 @@ export type ArchivedRound = [
   unknown,
   [
     [[number, number, number], unknown[], string, number, number, string | null],
-    number,
-    string | null,
     unknown[],
     string,
     unknown,
@@ -103,7 +109,7 @@ export type ArchivedRound = [
   unknown[],
 ]
 export function roundReply(
-  [, , closed, [extra, ms, sig, moves, digest, first, last]]: ArchivedRound,
+  [, , closed, [extra, moves, digest, first, last]]: ArchivedRound,
   method: string,
   start: number,
 ) {
@@ -112,12 +118,10 @@ export function roundReply(
       return closed
     case 'Rounds.Inputs':
       return [moves.length, digest, first, last]
-    case 'Rounds.Witness':
-      return ms ? [ms, Math.ceil((ms - 1692803367000) / 3000) + 3, sig] : null
     case 'Rounds.Activity':
       return moves.slice(start, start + 32)
     case 'WorldActivity.Summary':
-      return [2, ...extra[0], extra[1].length, ...extra.slice(2)]
+      return [3, ...extra[0], extra[1].length, ...extra.slice(2)]
     case 'WorldActivity.Entries':
       return extra[1].slice(start, start + 32)
     default:

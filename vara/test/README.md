@@ -1,6 +1,6 @@
 # Vara adapter tests
 
-Run `npm test` from blockchain for [territory, purchase and harvest quotes](foundation.test.ts) and the [ABI 42 tile layout](foundationTiles.test.ts). These tests use local snapshots without a signer.
+Run `npm test` from blockchain for [territory, purchase and harvest quotes](foundation.test.ts) and the [ABI 43 tile layout](foundationTiles.test.ts). These tests use local snapshots without a signer.
 
 [Contract review](foundation-abi.test.mjs) checks the ABI 32–38 manifests and ABI 43 timing, seed and archive vectors and the deployment gates for one to nine rings, title defaults, resource conservation and birth eligibility. [Explorer tests](councilExplorer.test.ts) pin the published ABI 42 SDK inventory and check the explicit ABI 43 delta against Rust, including the explicit list of asynchronous read methods. [Viewport tests](foundationTiles.test.ts) use [partition rows](partitionRows.ts) to verify the ABI 42 routes and exercise SCALE decoding, bitmap precision, invalidation and batching. [Frame tests](foundation.test.ts) include same-head titles, stock and surface reuse.
 
@@ -85,7 +85,7 @@ Run `node --import tsx --test test/council*.test.ts` in `vara/`. [Explorer cover
 
 The [ABI checks](foundation-abi.test.mjs) compare ABI 31 program, service and method order against the published ABI 30 manifest. [Explorer tests](councilExplorer.test.ts) compare the complete Rust inventory against the ABI 31 browser signatures, including purchase masks and five-field limits. A changed header alone does not grant access to a command.
 
-The [foundation suite](foundation.test.ts) covers ABI 42 coordinate receipts, exact archive decoding, center binding, scheduled witnesses,
+The [foundation suite](foundation.test.ts) covers ABI 43 coordinate receipts, exact archive decoding, center binding, scheduled runtime samples and expiry,
 delayed settlement, expired records and invalid surface outlets.
 
-The council explorer inventory checks the isolated ABI 42 ledger manifest including WorldRecords. Calls with side effects are excluded from the read-only API.
+The council explorer inventory checks the isolated ABI 43 ledger manifest including WorldRecords. Calls with side effects are excluded from the read-only API.

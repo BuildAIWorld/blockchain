@@ -8,6 +8,7 @@ export type Pin = {
   block: string
   abi: number
   deployment: number
+  survey: [number, number, number]
   centers: [number, number][]
   partitionCode: string
   root: {
@@ -26,7 +27,7 @@ export type Pin = {
 }
 export type ReadOnlyPin = Pick<
   Pin,
-  'network' | 'block' | 'abi' | 'deployment' | 'centers' | 'partitionCode' | 'codes' | 'birth'
+  'network' | 'block' | 'abi' | 'deployment' | 'survey' | 'centers' | 'partitionCode' | 'codes' | 'birth'
 > & {
   root: Omit<Pin['root'], 'charter'> & { charter?: never }
 }
@@ -117,7 +118,7 @@ export type World = {
     next?: number | null
     digest?: string
     burns?: Five<number>
-    windows?: Five<number>
+    windows?: [...Five<number>, number, number]
     actualSpeech?: [number, number]
   }
   vault?: { finance: string; available: string; [key: string]: string }
@@ -212,7 +213,7 @@ export type RuleSchedule = {
   start: number
   prices: Five<string>
   burns: Five<number>
-  windows: Five<number>
+  windows: [...Five<number>, number, number]
 }
 export type RuleVersion = Omit<RuleSchedule, 'parent'> & {
   version: number

@@ -5,7 +5,7 @@ import { hexToU8a } from '@polkadot/util'
 import { point, plot, type XY } from './foundationWire.js'
 import type { Snapshot } from './foundation.js'
 
-export const mapAbi = 42
+export const mapAbi = 43
 export type Viewport = { x: number; z: number; radius: number }
 export type Cell = [number, number, number, number, number, [number, number], number]
 type Four = [number, number, number, number]

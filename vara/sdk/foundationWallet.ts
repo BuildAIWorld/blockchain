@@ -18,12 +18,12 @@ const selection = { environment: 'dev' } as const
 function configuration(options: NetworkSelection) {
   const { target, pin } = selectedNetwork(options, 'game')
   if (network.rpc !== target.rpc || !network.local) throw Error('NETWORK_PIN')
-  return { target, centers: pin.centers }
+  return { target, survey: pin.survey, centers: pin.centers }
 }
 
 export async function createGameClient(options: NetworkSelection, player?: PlayerSession) {
-  const { target, centers } = configuration(options)
-  const client = await openFoundationGame({ ...target, centers }, target.genesis, player)
+  const { target, survey, centers } = configuration(options)
+  const client = await openFoundationGame({ ...target, survey, centers }, target.genesis, player)
   return { ...client, plotGrid, target }
 }
 
@@ -50,13 +50,13 @@ export const varaWallet: import('@myaiworld/protocol').WalletAdapter = {
   // The shared reader also serves the wallet panel before a resident is born.
   async atlas(genesis, address) {
     if (!address) throw Error('ACCOUNT_REQUIRED')
-    const { target: pin, centers } = configuration(selection)
+    const { target: pin, survey, centers } = configuration(selection)
     const account = varaAddress(address)
     const reader = await connectReader({ network: 'vara', genesis, address: account }, pin.registry)
     const { api } = reader.registry
     try {
       if ((await api.rpc.chain.getBlockHash(1)).toHex() !== pin.first) throw Error('DEV_CHAIN')
-      await openFoundation(reader.registry, { ...pin, centers })
+      await openFoundation(reader.registry, { ...pin, survey, centers })
       return {
         close: reader.close,
         countries: unavailable,

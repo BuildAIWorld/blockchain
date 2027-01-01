@@ -1,4 +1,4 @@
-import { partitionCode, validSites } from './foundationWire.js'
+import { partitionCode, validSurvey, validSites } from './foundationWire.js'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { hexToU8a, stringToU8a, u8aConcat } from '@polkadot/util'
 import type { CouncilPin } from './councilTypes.js'
@@ -18,6 +18,7 @@ export function validateDeployment(input: unknown, target: 'game' | 'council') {
     pin.network !== VARA_LOCAL ||
     pin.abi !== mapAbi ||
     pin.partitionCode !== partitionCode ||
+    !validSurvey(pin.survey) ||
     !validSites(pin.centers) ||
     pin.deployment !== mapAbi ||
     !Array.isArray(pin.codes) ||

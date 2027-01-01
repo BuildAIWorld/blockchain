@@ -15,6 +15,8 @@ import {
   roundType,
   unpack,
   validSites,
+  validSurvey,
+  type Survey,
   type ArchivedRound,
 } from './foundationWire.js'
 import { query } from './registry.js'
@@ -36,7 +38,7 @@ export const defaultTiming: Timing = [6, 100, 16, 60, 300, 1_000_000_000_000n, 1
 export const specType =
   '(H256,H256,[H256;11],H256,Option<(H256,[H256;2])>,H256,H128,H128,' +
   timingType +
-  ',(u8,[(i32,i32);9]))'
+  ',(u8,[(i32,i32);9]),(u32,u32,u32))'
 export type Spec = [
   string,
   string,
@@ -48,9 +50,10 @@ export type Spec = [
   string,
   Timing,
   [number, [number, number][]],
+  Survey,
 ]
 export type Descriptor = [Spec, string, string[], number, number, [number, number]]
-export type FoundationPin = { registry: string; world: string; centers?: [number, number][] }
+export type FoundationPin = { registry: string; world: string; survey?: Survey; centers?: [number, number][] }
 export type Connection = {
   api: ApiPromise
   ws: WsProvider
@@ -120,6 +123,7 @@ export function validateFoundation(api: ApiPromise, pin: FoundationPin, descript
       validSites(slots.slice(0, count)) &&
       slots.slice(count).every(([x, y]) => x === 0 && y === 0),
   )
+  requireWorld(validSurvey(spec[10]) && (!pin.survey || spec[10].every((n, i) => n === pin.survey![i])))
   if (pin.centers) {
     requireWorld(
       count === pin.centers.length &&
@@ -127,7 +131,7 @@ export function validateFoundation(api: ApiPromise, pin: FoundationPin, descript
     )
   }
   const salt = blake2AsHex(
-    u8aConcat(stringToU8a('MAW/World/v5'), api.createType(specType, spec).toU8a()),
+    u8aConcat(stringToU8a('MAW/World/v6'), api.createType(specType, spec).toU8a()),
   )
   requireWorld(
     world === salt && !!charter === (codes[7] !== zero) && (charter || codes[8] === zero),
@@ -286,7 +290,7 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
         'Partitions.Manifest',
         '(u16,H256,Vec<(i32,i32)>,u32,u32,u32,H256)',
       )) as [number, string, unknown[], number, number, number, string]
-      requireWorld(m[0] === 42 && m[1] === partitionCode)
+      requireWorld(m[0] === 43 && m[1] === partitionCode)
       return m
     }
     const routes = new Map<number, Promise<string | null>>()
@@ -339,7 +343,7 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
     const read = async <R extends Role>(role: R, key: Method<R>, type: string, args = '') => {
       if (
         role === 4 &&
-        /^(WorldAtlas\.ClosedRound|Rounds\.(Inputs|Activity|Witness)|WorldActivity\.(Summary|Entries))$/.test(
+        /^(WorldAtlas\.ClosedRound|Rounds\.(Inputs|Activity)|WorldActivity\.(Summary|Entries))$/.test(
           key,
         )
       ) {

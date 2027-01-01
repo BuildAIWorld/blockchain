@@ -446,7 +446,7 @@ export async function open(
   try {
     valid((await reg.api.rpc.chain.getBlockHash(1)).toHex() === pin.block)
     const client = await openFoundation(reg, {
-      registry: pin.root.address, world: pin.root.origin, centers: pin.centers,
+      registry: pin.root.address, world: pin.root.origin, survey: pin.survey, centers: pin.centers,
     })
     return bindCouncil(site, pin, reg, client)
   } catch (error) {

@@ -51,7 +51,7 @@ function fixture() {
   }
 }
 
-test('ABI 42 signed point batches and explorer limits match the partition binding', () => {
+test('ABI 43 signed point batches and explorer limits match the partition binding', () => {
   const args = signatures['Estate.Page'][0]
   const encode = (type: string, value: unknown) => registry.createType(type, value).toHex()
   const run = (ids: string) => argumentsFor({ encode } as never, inputs(args), { ids })
@@ -118,10 +118,10 @@ test('high bits and the outermost cells never wrap, malformed and oversized view
   }
 })
 
-test('ABI 42 replaces central tiles and pages with verified partition routes',async()=>{
-  const {default:lock} = await import('../scripts/foundation-contracts-v42-positions.json',{with:{type:'json'}})
+test('ABI 43 replaces central tiles and pages with verified partition routes',async()=>{
+  const {default:lock} = await import('../scripts/foundation-contracts-v43.json',{with:{type:'json'}})
   const {mapAbi} = await import('../sdk/foundationTiles.js')
-  assert.equal(mapAbi,42)
+  assert.equal(mapAbi,43)
   assert.equal(selector(4,'Partitions.Manifest').header,lock[4].headers['Partitions.Manifest'])
   for(const method of ['WorldTiles.Cells','GeographyView.Page','WorldAtlas.Chunk']) {
     assert.throws(()=>selector(4,method as never),/WORLD_BINDING/)

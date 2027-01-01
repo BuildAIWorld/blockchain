@@ -23,8 +23,9 @@ function fixture() {
   const peers = Array.from({ length: 11 }, (_, i) => key(i + 1))
   const charter = { founder: leader, committee: [key(60), key(61)] }
   const pin = {
-    abi: 42,
-    deployment: 42,
+    abi: 43,
+    survey: [4, 4, 8],
+    deployment: 43,
     codes: peers.slice(),
     root: { charter, origin: key(63) },
   } as Pin
@@ -43,11 +44,11 @@ function fixture() {
       ],
     },
     capabilities: { management: true, scheduleRules: true },
-    rules: { version: 1, next: null, explore:'0.01', buy:'1',birth:'1',transfer:'1',travel:'0.0001',burns:[10000,5000,5000,5000,10000],windows:[200,8,600,5,120] },
+    rules: { version: 1, next: null, explore:'0.01', buy:'1',birth:'1',transfer:'1',travel:'0.0001',burns:[10000,5000,5000,5000,10000],windows:[200,8,600,5,120,4,8] },
     vault: { finance, received: '4', deposited: '4', available: '3' },
   } as World
   const reads: Record<string, unknown> = {
-    'Rounds.RoundTerms': [1, 8, null],
+    'Rounds.RoundTerms': [1, 8, 4, 8, null],
     'Vault.BurnOrder': null,
     'Stake.Position': null,
     'Stake.Terms': [300, '1000000000000'],
@@ -207,7 +208,7 @@ test('An auto-prepared fee edit still requires the leader and a current signing 
   assert.equal(messages.length, 1)
 })
 
-test('G1 rule schedule binds five exact tuples, active parent and lifecycle notice', async () => {
+test('G1 rule schedule binds five prices and burns plus seven windows, active parent and lifecycle notice', async () => {
   const { plan, reads, messages, peers, pin } = fixture()
   peers[10] = key(0)
   pin.codes.pop()
@@ -216,7 +217,7 @@ test('G1 rule schedule binds five exact tuples, active parent and lifecycle noti
     start: 132,
     prices: ['0', '1', '2', '3.000000000001', '0.00000000001'],
     burns: [0, 10000, 50, 500, 5],
-    windows: [200, 8, 600, 5, 120],
+    windows: [200, 8, 600, 5, 120,4,8],
   }
   const intent: Intent = { action: 'scheduleRules', hash: proposal, rules }
   await assert.rejects(plan(tech, intent), /NOT_AUTHORIZED/)
@@ -227,7 +228,9 @@ test('G1 rule schedule binds five exact tuples, active parent and lifecycle noti
     { start: 0xffffffff },
     { prices: ['1'] },
     { burns: [10001, 0, 0, 0, 0] },
-    { windows: [1, 1, 0, 1, 1] },
+    { windows: [1, 1, 1, 1, 1] },
+    { windows: [1, 1, 1, 1, 1, 1, 8] },
+    { windows: [1, 1, 1, 1, 1, 2, 0xffffffff] },
     { prices: ['1', '1', '1', '1', '0.000000000001'] },
   ])
     await assert.rejects(
@@ -239,7 +242,7 @@ test('G1 rule schedule binds five exact tuples, active parent and lifecycle noti
   assert.equal(
     messages[0]!.payload,
     selector(7, 'Governance.ScheduleWorldRules').header +
-      encode('(H256,u32,u32,[u128;5],[u16;5],[u32;5])', [
+      encode('(H256,u32,u32,[u128;5],[u16;5],[u32;7])', [
         proposal,
         1,
         132,
@@ -248,7 +251,7 @@ test('G1 rule schedule binds five exact tuples, active parent and lifecycle noti
         rules.windows,
       ]),
   )
-  reads['Rounds.RoundTerms'] = [1, 8, 200]
+  reads['Rounds.RoundTerms'] = [1, 8, 4, 8, 200]
   await assert.rejects(plan(leader, intent), /PARENT/)
   await assert.rejects(plan(leader, { action: 'deposit', value: '1' }), /VAULT/)
 })

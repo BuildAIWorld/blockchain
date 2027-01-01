@@ -38,6 +38,15 @@ assert.throws(() => directCondition('test'))
 await assert.rejects(createGameClient({ environment: 'main' }), /WORLD_UNCONFIGURED/)
 await assert.rejects(createCouncilClient({ environment: 'test' }), /WORLD_UNCONFIGURED/)
 if (false) {
+  const active = await createGameClient(dev)
+  const frame = await active.snapshot()
+  const expiry: number | undefined = frame.surveyTiming?.expiryBlock
+  const record = await active.evidence(frame.at, 1)
+  // @ts-expect-error ABI 43 has no external randomness witness.
+  void record.witness
+  assert.equal(typeof frame.observation, 'number')
+  assert.equal(typeof frame.grace, 'number')
+  void expiry
   const plot = (await game()).plots[0]!
   const deadline: number = plot.until
   assert(Number.isInteger(deadline))
@@ -54,7 +63,7 @@ if (false) {
 Object.defineProperty(globalThis, 'location', { value: { origin: 'http://127.0.0.1:4178' } })
 if (process.execArgv.includes('--conditions=' + directCondition('dev'))) {
   assert.equal(councilTarget(dev).genesis, config.genesis)
-  assert.equal(councilTarget(dev).abi, 42)
+  assert.equal(councilTarget(dev).abi, 43)
   await assert.rejects(createGameClient(dev), /LOCAL_ONLY/)
 } else {
   assert.throws(() => councilTarget(dev), /WORLD_UNCONFIGURED/)
