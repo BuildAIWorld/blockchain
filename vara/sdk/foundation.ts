@@ -299,7 +299,7 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
       simulate(() =>
         query(
           { api, ws, owner, program },
-          '0x474d011026025c6a68761e760' + index + '000000' + args,
+          '0x474d01103c5d448f0107218b0' + index + '000000' + args,
           hash,
           type,
         ),
@@ -322,7 +322,7 @@ export async function openFoundation(connection: Connection, pin: FoundationPin)
       requireWorld(d[0] === peers[4] && d[1] === world && d[2] === scope)
       return actor
     }
-    const storage = async (scope: number, index: 1 | 2 | 5, type: string, args: string) => {
+    const storage = async (scope: number, index: 1 | 2 | 5 | 6, type: string, args: string) => {
       if (!routes.has(scope)) routes.set(scope, region(scope))
       const actor = await routes.get(scope)
       if (!actor) return undefined

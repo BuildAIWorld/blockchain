@@ -104,8 +104,7 @@ export async function gameQuote(client: Foundation, s: Snapshot, a: GameAction, 
           /[\p{L}\p{N}]/u.test(a.name) &&
           !/[\p{Cc}\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u.test(a.name),
       )
-      const surface = (await tileAt(s, a.tile))?.[1]
-      check(surface && (surface[5] === 1 || surface[5] === 2))
+      check(await tileAt(s, a.tile))
       const edition = (await s.read(
         2,
         'WorldCatalog.TypeAt',

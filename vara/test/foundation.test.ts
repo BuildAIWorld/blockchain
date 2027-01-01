@@ -130,7 +130,7 @@ test('weather reuses only a validated Land page on its own finalized frame', asy
         ? [3072,...Array(63).fill(0)] : JSON.parse(args).map((p:[number,number])=>packed([plot(p),0,1,0,0,[6,1]])),
       read: async (_role: number, key: string, _type: string, args: string) => {
         switch (key) {
-          case 'GeographyView.Territory': return [256,400000000,2,2,[10]]
+          case 'GeographyView.Territory': return [256,400000000,2,[10]]
           case 'Estate.Overlay':
             reads++
             return JSON.parse(args).map((p:[number,number]) => [null,[plot(p)===10 ? wood : 1,0]])
@@ -222,11 +222,11 @@ function ruleRows(): Record<string, unknown> {
       .toJSON(),
   }
 }
-test('ABI 44 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
+test('ABI 45 map reads full capacity, verified limits and actual ledger locks on the same frame', async () => {
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
-    'GeographyView.Territory': [256, 400000000, 1, 1, Array(1).fill(1)],
+    'GeographyView.Territory': [256, 400000000, 1, Array(1).fill(1)],
     'Estate.Overlay': [[null,null]],
     'GeographyView.Generated': [2, 3],
     'Estate.Totals': [1, 1, 0, [2, 3]],
@@ -277,7 +277,7 @@ test('ABI 44 map reads full capacity, verified limits and actual ledger locks on
   assert.equal('sale' in map.plots[0]!, false)
   const territory = rows['GeographyView.Territory']
   for (const [cap, count] of [[39_765_626_880, 1], [400_000_000, 400_000_001]]) {
-    rows['GeographyView.Territory'] = [256, cap, count, 1, Array(1).fill(1)]
+    rows['GeographyView.Territory'] = [256, cap, count, Array(1).fill(1)]
     await assert.rejects(read(snap, undefined, 'all'), /WORLD_RULES/)
   }
   rows['GeographyView.Territory'] = territory
@@ -674,7 +674,7 @@ test('an interrupted purchase before authorization exposes the original close he
   assert.equal(result?.paid, '0')
 })
 
-test('ABI 44: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
+test('ABI 45: ledger disagreement blocks dependent actions, actual speech and historical splits remain independent', async () => {
   const rows = ruleRows()
   const initial = rows['Settlement.RuleByVersion'] as unknown[]
   const next = [2,100,blake2AsHex('proposal'),blake2AsHex('rules'),[0,unit,unit,unit,1e8],[0,10000,0,2500,10000],[201,8,600,9,150,4,8]]
@@ -731,15 +731,15 @@ test('limit versions, active rounds and concurrent consumption are checked indep
   await assert.rejects(limitStatus(s))
 })
 
-test('ABI 44 validation rejects an earlier release or a mismatched program', async () => {
+test('ABI 45 validation rejects an earlier release or a mismatched program', async () => {
   const { validateDeployment } = await import('../sdk/publicDeployment.js')
   const { readFileSync } = await import('node:fs')
   const pin = JSON.parse(readFileSync(new URL('../scripts/game-dev-v37-solo.json', import.meta.url), 'utf8'))
   assert.throws(() => validateDeployment(pin, 'game'), /BINDING/)
-  const former = JSON.parse(readFileSync(new URL('../scripts/game-dev-v43-solo.json', import.meta.url), 'utf8'))
+  const former = JSON.parse(readFileSync(new URL('../scripts/game-dev-v44-solo.json', import.meta.url), 'utf8'))
   for (const client of ['game', 'council'] as const)
     assert.throws(() => validateDeployment(former, client), /BINDING/)
-  Object.assign(pin,JSON.parse(readFileSync(new URL('../scripts/game-dev-v44-solo.json', import.meta.url),'utf8')))
+  Object.assign(pin,JSON.parse(readFileSync(new URL('../scripts/game-dev-v45-solo.json', import.meta.url),'utf8')))
   pin.birth = blake2AsHex(u8aConcat(stringToU8a('program_from_user'),hexToU8a(pin.codes[3]),hexToU8a(pin.root.origin)))
   assert.deepEqual(validateDeployment(pin, 'game'), validateDeployment(pin, 'council'))
   for (const bad of [
@@ -761,7 +761,7 @@ test('purchase priority uses all 128 bytes and rejects extra bits and missing by
   assert(!validPriority(Array(129).fill(0), 1025))
 })
 
-test('ABI 44 checks the locked observation and grace windows even when both sources agree', async () => {
+test('ABI 45 checks the locked observation and grace windows even when both sources agree', async () => {
   const { surveyEvidence } = await import('../sdk/foundationRead.js')
   const hash = '0x' + 'ab'.repeat(32)
   const rows: Record<string, unknown> = {
@@ -805,7 +805,7 @@ test('a compact viewport hydrates the same head, refreshes title, and never need
   const [, world, peers] = fixture(7)
   const rows: Record<string, unknown> = {
     ...ruleRows(),
-    'GeographyView.Territory': [256, 400000000, 500, 200, Array(1).fill(1)],
+    'GeographyView.Territory': [256, 400000000, 500, Array(1).fill(1)],
     'Estate.Overlay': [[[0,false,1],null]],
     'GeographyView.Generated': [2, 3],
     'Estate.Totals': [500, 1, 0, [2, 3]],

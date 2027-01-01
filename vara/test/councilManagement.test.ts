@@ -23,9 +23,9 @@ function fixture() {
   const peers = Array.from({ length: 11 }, (_, i) => key(i + 1))
   const charter = { founder: leader, committee: [key(60), key(61)] }
   const pin = {
-    abi: 44,
+    abi: 45,
     survey: [4, 4, 8],
-    deployment: 44,
+    deployment: 45,
     codes: peers.slice(),
     root: { charter, origin: key(63) },
   } as Pin

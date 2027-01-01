@@ -16,7 +16,7 @@ import grid2 from '../scripts/foundation-contracts-v37.json' with { type: 'json'
 
 import allTerrain from '../scripts/foundation-contracts-v38.json' with { type: 'json' }
 
-test('ABI 44 evidence and the historical ABI 42 relay cannot share a journal', async () => {
+test('ABI 45 evidence and the historical ABI 42 relay cannot share a journal', async () => {
   const { reviewedDeployment, reviewedJournal, legacyJournal } = await import('../scripts/sdk-pins.mjs')
   const pin = reviewedDeployment()
   const peers = pin.codes.map((code) =>

@@ -199,7 +199,7 @@ export function mapReader(client: Foundation) {
         [number, number, number]
       >,
     ])
-    const { side, active: cap, count, habitable, centers } = territory
+    const { side, active: cap, count, centers } = territory
     const [delivered, sales, , confirmed] = totals
     const { origins: originPopulation, nextRuleBlock, rules, handovers, surveyLimit } = schedule
     const [revision, minted, current, inbox, ttl] = handovers
@@ -331,7 +331,6 @@ export function mapReader(client: Foundation) {
       lifecycle: undefined,
       population,
       originPopulation,
-      habitable,
       centers,
       side,
       active: cap,

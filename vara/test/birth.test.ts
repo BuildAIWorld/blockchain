@@ -10,7 +10,7 @@ test('birth profiles preserve hex-like names and count Unicode characters', () =
   assert.ok(!validBirth({ ...profile, gender: 3 }))
   assert.equal(encodedName('0xab'), '1030786162')
 })
-test('birth eligibility depends only on revealed terrain, including privately owned plains', () => {
+test('legacy Genesis retains its original flat terrain restriction', () => {
   for (const owner of [undefined, 'another wallet']) {
     for (const elevation of [-3, -2, -1, 0, 1, 2, 3, 4]) {
       const plot = { elevation, owner }

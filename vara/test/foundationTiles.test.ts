@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { TypeRegistry } from '@polkadot/types'
 import { worldId } from '@myaiworld/protocol'
 import { selector, type Snapshot } from '../sdk/foundation.js'
-import { cellsType, tileReader, type Tile } from '../sdk/foundationTiles.js'
+import { cellsType, randomBirthplace, tileReader, type Tile } from '../sdk/foundationTiles.js'
 import { argumentsFor, inputs } from '../sdk/councilExplorerInputs.js'
 import { signatures } from '../sdk/councilExplorerAbi.js'
 import { rustInventory } from './councilExplorerAbi.js'
@@ -51,7 +51,7 @@ function fixture() {
   }
 }
 
-test('ABI 44 signed point batches and explorer limits match the partition binding', () => {
+test('ABI 45 signed point batches and explorer limits match the partition binding', () => {
   const args = signatures['Estate.Page'][0]
   const encode = (type: string, value: unknown) => registry.createType(type, value).toHex()
   const run = (ids: string) => argumentsFor({ encode } as never, inputs(args), { ids })
@@ -118,10 +118,10 @@ test('high bits and the outermost cells never wrap, malformed and oversized view
   }
 })
 
-test('ABI 44 replaces central tiles and pages with verified partition routes',async()=>{
-  const {default:lock} = await import('../scripts/foundation-contracts-v44.json',{with:{type:'json'}})
+test('ABI 45 replaces central tiles and pages with verified partition routes',async()=>{
+  const {default:lock} = await import('../scripts/foundation-contracts-v45.json',{with:{type:'json'}})
   const {mapAbi} = await import('../sdk/foundationTiles.js')
-  assert.equal(mapAbi,44)
+  assert.equal(mapAbi,45)
   assert.equal(selector(4,'Partitions.Manifest').header,lock[4].headers['Partitions.Manifest'])
   for(const method of ['WorldTiles.Cells','GeographyView.Page','WorldAtlas.Chunk']) {
     assert.throws(()=>selector(4,method as never),/WORLD_BINDING/)
@@ -134,4 +134,47 @@ test('ABI 44 replaces central tiles and pages with verified partition routes',as
   const encoded = registry.createType('Vec<u64>',ids).toU8a()
   assert.equal(pairs.length,encoded.length)
   assert.notDeepEqual(pairs,encoded)
+})
+
+test('birth draws resolve global ranks across partitions and skip the current plot without a scan', async () => {
+  const cells = [[-1, -1], [0, 0], [1023, 5]] as const
+  const ids = cells.map(([x,z]) => worldId(x,z))
+  const ranks: number[] = []
+  let count = 3
+  const s = {
+    encode: (_: string, value: unknown) => JSON.stringify(value),
+    read: (_: number, method: string, type: string, args: string) => {
+      if (method === 'GeographyView.Territory') return [256, 400000000, count, ids]
+      assert.equal(method, 'GeographyView.TileRegion')
+      assert.equal(type, 'Option<(u32,u32)>')
+      const rank = Number(args)
+      ranks.push(rank)
+      return rank ? [524801, rank - 1] : [523776, 0]
+    },
+    storage: (region: number, method: number, type: string, args: string) => {
+      if (method === 6) return cells[region === 523776 ? 0 : 1 + Number(args)]
+      assert.equal(type, cellsType)
+      const [[x,z]] = JSON.parse(args)
+      return [packed([worldId(x,z), 0, -2])]
+    },
+  } as unknown as Snapshot
+  for (let i = 0; i < count; i++)
+    assert.equal(await randomBirthplace(s, undefined, () => i), ids[i])
+  assert.deepEqual(ranks.splice(0), [0,1,2])
+  for (let skip = 0; skip < 3; skip++) {
+    const others = ids.filter((_, i) => i !== skip)
+    for (const next of [0,1]) {
+      const draws = [0xffffffff, skip, next]
+      assert.equal(await randomBirthplace(s, ids[skip], () => draws.shift()!), others[next])
+      assert.deepEqual(ranks.splice(0), [skip, ids.indexOf(others[next]!)])
+    }
+  }
+  count = 1
+  assert.equal(await randomBirthplace(s, ids[0], () => 0), ids[0])
+  s.storage = async () => undefined
+  await assert.rejects(randomBirthplace(s), /WORLD_TILES/)
+  s.storage = async () => [0,0]
+  await assert.rejects(randomBirthplace(s), /WORLD_TILES/)
+  count = 0
+  await assert.rejects(randomBirthplace(s), /WORLD_TILES/)
 })

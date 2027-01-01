@@ -60,7 +60,10 @@ try {
   assert.equal(frame.active, frame.cap)
   assert.equal(frame.centers.length, 9)
   assert.equal(frame.originPopulation.length, 9)
-  assert(frame.habitable > 0)
+  assert(!('habitable' in frame))
+  const choice = await game.randomBirthplace()
+  assert.notEqual(await game.randomBirthplace(choice), choice)
+  await game.surface(frame.at, choice)
   const surface = await game.surface(frame.at, frame.plots[0].id)
   assert.equal(surface.drift.length, 4)
   assert.ok(surface.flow.kind >= 0 && surface.flow.kind <= 6)
@@ -128,8 +131,8 @@ try {
         recommended: draft.recommended,
       })
     }
-    assert.equal(game.target.abi, 44)
-    assert.equal(game.target.revision, 10)
+    assert.equal(game.target.abi, 45)
+    assert.equal(game.target.revision, 11)
     assert.equal(s.capabilities.management, true)
     assert.deepEqual(frame.limits, s.limits)
     assert.deepEqual(s.limits.hard, { survey: 20, entries: 64, players: 8, buy: 1024, steps: 4096 })

@@ -5,7 +5,7 @@ import { hexToU8a } from '@polkadot/util'
 import { point, plot, type XY } from './foundationWire.js'
 import type { Snapshot } from './foundation.js'
 
-export const mapAbi = 44
+export const mapAbi = 45
 export type Viewport = { x: number; z: number; radius: number }
 export type Cell = [number, number, number, number, number, [number, number], number]
 type Four = [number, number, number, number]
@@ -132,13 +132,55 @@ type Frame = {
 }
 
 export async function territoryAt(s: Snapshot) {
-  const [side, active, count, habitable, centers] = (await s.read(
+  const [side, active, count, centers] = (await s.read(
     4,
     'GeographyView.Territory',
-    '(u32,u64,u64,u64,Vec<u64>)',
-  )) as [number, number, number, number, number[]]
+    '(u32,u64,u64,Vec<u64>)',
+  )) as [number, number, number, number[]]
   if (active !== 400_000_000 || count > active) throw Error('WORLD_RULES')
-  return { side, active, count, habitable, centers }
+  return { side, active, count, centers }
+}
+
+// Reject the incomplete final interval rather than favoring low ranks.
+function uniform(size: number, draw: () => number) {
+  const limit = 2 ** 32 - (2 ** 32 % size)
+  let value
+  do value = draw()
+  while (value >= limit)
+  return value % size
+}
+
+export async function randomBirthplace(
+  s: Snapshot,
+  exclude?: number,
+  draw = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!,
+) {
+  const { count } = await territoryAt(s)
+  if (!Number.isInteger(count) || count < 1) throw Error('WORLD_TILES')
+  async function resolve(rank: number) {
+    const route = await s.read(
+      4,
+      'GeographyView.TileRegion',
+      'Option<(u32,u32)>',
+      s.encode('u32', rank),
+    ) as [number, number] | null
+    if (!route) throw Error('WORLD_STOCK_PENDING')
+    const [region, offset] = route
+    if (region < 1 || region > 2 ** 20 || offset >= 2 ** 20) throw Error('WORLD_TILES')
+    const cell = await s.storage(region, 6, 'Option<(i32,i32)>', s.encode('u32', offset)) as XY | undefined
+    if (!cell || scope(...cell) !== region) throw Error('WORLD_TILES')
+    return plot(cell)
+  }
+  const rank = uniform(count, draw)
+  let id = await resolve(rank)
+  if (id === exclude && count > 1) {
+    // Only a hit needs a second lookup. Skip that rank in the smaller interval.
+    const next = uniform(count - 1, draw)
+    id = await resolve(next >= rank ? next + 1 : next)
+    if (id === exclude) throw Error('WORLD_TILES')
+  }
+  if (!(await tileAt(s, id))) throw Error('WORLD_TILES')
+  return id
 }
 
 function word(value: unknown) {

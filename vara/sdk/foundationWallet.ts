@@ -78,7 +78,6 @@ export {
   worldPoint,
   worldId,
   openFrontier,
-  isBirthplace,
   validBirth,
   worldKey,
   objectKey,

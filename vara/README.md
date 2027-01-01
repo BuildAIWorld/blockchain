@@ -35,7 +35,7 @@ Standard worlds use [v23 mobility and arrival](https://github.com/BuildAIWorld/d
 
 ## Local DEV exercises
 
-Use only the existing 9944 Development node. [ABI 45 deployment and verification](scripts/README.md#abi-45-partitioned-world) use separate journals for each ordered set of centers and instance number. The published SDK remains pinned to its own deployment. Earlier combined-program exercises remain in Git at fa86768.
+Use only the existing 9944 Development node. [ABI 45 deployment and verification](scripts/README.md#abi-45-partitioned-world) use separate journals for each ordered set of centers and instance number. The public SDK verifies the solo deployment. Earlier combined-program exercises remain in Git at fa86768.
 
 ## Optional neighborhood ledger
 
@@ -43,7 +43,7 @@ The standalone client connects to Gear through [the SDK](sdk/README.md#direct-ga
 
 ## Local foundation clients
 
-Use one existing loopback DEV on 9944 for all clients. The [public SDK](sdk/PUBLIC.md) version 10.0.0 binds the direct game and Council exports to [ABI 44 solo](scripts/game-dev-v44-solo.json). The 7.0.0 package retains ABI 38. Council requires the verified charter, a [selected account](sdk/PUBLIC.md#council-account-selection) and appropriate authority for management. See [browser verification](scripts/README.md#foundation-clients) and [package verification](scripts/README.md#public-sdk). Do not run historical temporary-node exercises on this chain. Contract redeployment, state migration and resetting the chain are separate operations.
+Use one existing loopback DEV on 9944 for all clients. The [public SDK](sdk/PUBLIC.md) version 11.0.0 binds the direct game and Council exports to [ABI 45 solo](scripts/game-dev-v45-solo.json). The 7.0.0 package retains ABI 38. Council requires the verified charter, a [selected account](sdk/PUBLIC.md#council-account-selection) and appropriate authority for management. See [browser verification](scripts/README.md#foundation-clients) and [package verification](scripts/README.md#public-sdk). Do not run historical temporary-node exercises on this chain. Contract redeployment, state migration and resetting the chain are separate operations.
 
 ## Independent contract verification
 

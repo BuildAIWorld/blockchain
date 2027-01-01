@@ -4,7 +4,7 @@ import { worldId, worldPoint } from '@myaiworld/protocol'
 import type { ApiPromise } from '@polkadot/api'
 import { hexToU8a } from '@polkadot/util'
 
-export const partitionCode = '0x0953dbec5de2728890f1c36289d9cfcd6ba0ca4083798807145498f3149ec818'
+export const partitionCode = '0xdf21d2fb34410678d8e2faed348302bd779127f73e40367efd758ee6c68c308e'
 export type XY = [number, number]
 export function point(id: number | string): XY {
   const { x, z } = worldPoint(Number(id))
@@ -139,7 +139,7 @@ export const coordinateReplies: ReadonlyMap<string, string> = new Map([
   ],
   ['Settlement.Receipt', 'Option<(u8,u8,u32,(Vec<(i32,i32)>,Vec<u64>),u128,u128,u32)>'],
   ['Settlement.OrderTerms', 'Option<(u32,u32,u64,u128,Vec<(i32,i32)>,u32,u32,H256,Vec<u8>)>'],
-  ['GeographyView.Territory', '(u32,u64,u64,u64,Vec<(i32,i32)>)'],
+  ['GeographyView.Territory', '(u32,u64,u64,Vec<(i32,i32)>)'],
   ['Rounds.Status', '(u32,u32,u32,u64,u128,Vec<(i32,i32)>,Option<(u32,Vec<(i32,i32)>,u128)>)'],
   ['Operations.PurchaseResult', 'Option<((bool,Option<(i32,i32)>,u64,u32),Vec<u8>)>'],
   ['Neighborhood.District', '(u64,u64,Vec<(u64,(i32,i32),u64,u32,Text,u32,u8)>)'],
@@ -172,8 +172,10 @@ export function project(method: string, row: unknown) {
       row[3] = spatial ? plots.map(plot) : ids
       break
     }
-    case 'Settlement.OrderTerms':
     case 'GeographyView.Territory':
+      row[3] = row[3].map(plot)
+      break
+    case 'Settlement.OrderTerms':
       row[4] = row[4].map(plot)
       break
     case 'Rounds.Status':

@@ -131,8 +131,8 @@ export const deployedCode = [
   },
   {
     "pkg": "world",
-    "codeId": "0x4e9b523f1e0b93c8ff753bbda1431078539790fc7f0609b2c60dcffc5d003023",
-    "bytes": 295817,
+    "codeId": "0x35e80232d30e4583fa091c38a3fe4d227fa5eac6d07d01bcf7864bcccbe9224b",
+    "bytes": 297230,
     "services": [
       "Program",
       "Registration",
@@ -166,8 +166,9 @@ export const deployedCode = [
       "WorldAtlas.Begin": "0x474d011053a55abdc09ba85e00000000",
       "WorldAtlas.ClosedRound": "0x474d011053a55abdc09ba85e01000000",
       "WorldAtlas.Origin": "0x474d011053a55abdc09ba85e02000000",
-      "GeographyView.Generated": "0x474d01102c362c552c7d0dac00000000",
-      "GeographyView.Territory": "0x474d01102c362c552c7d0dac01000000",
+      "GeographyView.Generated": "0x474d0110bb9559595b84ff6700000000",
+      "GeographyView.Territory": "0x474d0110bb9559595b84ff6701000000",
+      "GeographyView.TileRegion": "0x474d0110bb9559595b84ff6702000000",
       "Placement.Decide": "0x474d0110bc23f348248da18100000000",
       "Placement.Prepare": "0x474d0110bc23f348248da18101000000",
       "Placement.Status": "0x474d0110bc23f348248da18102000000",
@@ -221,7 +222,7 @@ export const deployedCode = [
   },
   {
     "pkg": "land",
-    "codeId": "0xc8f248b3981c83cbb8492b1434502c74f419a205b09e642ba1fb61adb470bd2f",
+    "codeId": "0x73157e4e38c20882468f0cafabd477e470b1b7f84ed9ec42da6fb1574430489e",
     "bytes": 295849,
     "services": [
       "Program",

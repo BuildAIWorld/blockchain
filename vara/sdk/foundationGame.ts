@@ -14,7 +14,7 @@ import {
 import { connectReader } from './transactions.js'
 import { checkout } from './foundationPay.js'
 import { frames, publicViews } from './foundationViews.js'
-import type { Viewport } from './foundationTiles.js'
+import { randomBirthplace, type Viewport } from './foundationTiles.js'
 import { mapReader, paymentAt, protectionAt } from './foundationMap.js'
 import { orderAt } from './foundationReceipt.js'
 import { residentAt } from './foundationRead.js'
@@ -516,6 +516,7 @@ export function gameClient(
     },
     ...foundationServices(client, connection, get, read, estimate),
     snapshot,
+    randomBirthplace: async (exclude?: number) => randomBirthplace(await next(), exclude),
     quote,
     quoteTravel,
     quoteHandover,
@@ -534,6 +535,7 @@ export function gameClient(
         recent()?.nonce === BigInt(n) ? recent()?.role : undefined,
       ),
   } satisfies Partial<Omit<GenesisClient, 'snapshot' | 'services' | 'quote' | 'quoteTravel'>> & {
+    randomBirthplace: (exclude?: number) => Promise<number>
     snapshot: (view?: Viewport) => Promise<GenesisSnapshot>
     services: (map: GenesisSnapshot, lookup?: string) => ReturnType<GenesisClient['services']>
     quote: (...args: Parameters<typeof quote>) => ReturnType<GenesisClient['quote']>
