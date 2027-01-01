@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { replayTerrain7 } from '@myaiworld/game-core'
+import { replayTerrain8 } from '@myaiworld/game-core'
 import { worldPoint, worldId } from '@myaiworld/protocol'
 
 const B = (...a) => a.reduce((h, x) => h.update(x), createHash('blake2s256')).digest()
@@ -25,7 +25,7 @@ const log = files.flatMap((f) =>
 const rows = (k) => log.filter((x) => x.kind === k)
 const { world, journal } = log[0]
 const abi = journal.pin.abi
-assert.equal(abi, 43)
+assert.equal(abi, 44)
 assert.deepEqual(journal.pin.survey, [4, 4, 8])
 const lock = JSON.parse(
   readFileSync(new URL('./foundation-contracts-v' + abi + '.json', import.meta.url)),
@@ -66,13 +66,13 @@ for (const r of log.filter((e) => e.kind === 'round' || e.kind === 'recovered'))
 const snapshots = rows('snapshot')
 const zero = Buffer.alloc(32)
 const { territory, origin } = snapshots[0]
-assert.deepEqual(origin, [7, 6])
+assert.deepEqual(origin, [8, 6])
 assert.equal(territory.active, 400000000)
 assert.deepEqual(
   territory.centers,
   [-85, 0, 85].flatMap((z) => [-85, 0, 85].map((x) => worldId(x, z))),
 )
-const state = replayTerrain7(territory.centers, [16 * territory.active, 8 * territory.active])
+const state = replayTerrain8(territory.centers)
 const firstTarget = rows('plans')[0]?.orders[0][2][0]
 const { x: cx, z: cz } = worldPoint(
   firstTarget === undefined ? territory.centers[0] : firstTarget - 1048578,
@@ -150,7 +150,11 @@ const genesis = hex(B('MAW/terrain/43', draw, zero))
 assert.equal(summary[8], genesis)
 let head = hex(zero)
 function check(snapshot, t, L) {
-  const { plots, pool, manifest } = snapshot
+  const { plots, generated, manifest } = snapshot
+  assert.equal(manifest[0], abi)
+  assert.deepEqual(snapshot.origin, origin)
+  assert.deepEqual(snapshot.territory.centers, territory.centers)
+  assert.equal(snapshot.territory.active, territory.active)
   assert.deepEqual(manifest.slice(2), [[], 0, 0, t, head])
   const batch = new Map()
   for (const row of plots) {
@@ -219,7 +223,14 @@ function check(snapshot, t, L) {
     issued.set(k, row)
     cells.push({ key: k, ...worldPoint(k), round: t, winner: Number(b.readBigUInt64LE()), ...p })
   }
-  assert.deepEqual(state.remaining(), pool)
+  const totals = [0, 0]
+  for (const [, raw] of plots) {
+    const b = from(raw)
+    totals[0] += b[16]
+    totals[1] += b[17]
+  }
+  assert.deepEqual(totals, generated)
+  assert.deepEqual(state.generated(), generated)
 }
 check(snapshots[0], 0, genesis)
 for (const r of proofs) {
@@ -362,7 +373,7 @@ const costs = [...blocks.values()]
     assert.equal(follow.length, 1)
     for (const snap of follow) {
       assert(snap.h > last.h)
-      for (const key of ['plots', 'pool', 'manifest', 'territory', 'origin'])
+      for (const key of ['plots', 'generated', 'manifest', 'territory', 'origin'])
         assert.deepEqual(snap[key], last[key])
     }
   }
@@ -444,8 +455,10 @@ const costs = [...blocks.values()]
   }
 }
 const result = {
+  abi,
   world,
   genesis,
+  generated: snapshots.at(-1).generated,
   followHeight: snapshots.at(-1).h,
   origin,
   territory,
@@ -476,16 +489,23 @@ if (out !== '--partial') {
     rounds.reduce((s, r) => s + r.orders, 0),
     28,
   )
-  // A new archive program was absent from the driver's initial snapshot.
-  // Keep the failed read and require recovery before any later registration.
+  // A displaced setup transfer may be retried only before any player action.
+  // Do not count the first intent as a fee, a successful transfer or an order.
+  const funds = txs.filter((x) => x.name === 'fund')
+  assert.equal(funds.length, 1)
+  assert.equal(funds[0], txs[0])
   const failures = rows('failed')
-  if (failures.length) {
-    assert.equal(failures.length, 1)
-    assert.equal(failures[0].t, 1)
-    assert.match(failures[0].error, /Cannot destructure property 'active'/)
-    assert.equal(proofs[0].kind, 'recovered')
-    assert(log.indexOf(failures[0]) < log.indexOf(proofs[0]))
-    assert(log.indexOf(proofs[0]) < log.indexOf(txs.find((tx) => tx.t === 2)))
+  for (const failure of failures) {
+    assert.equal(failure.t, 0)
+    assert.equal(failure.error, 'Error: Usurped')
+    assert(log.indexOf(failure) < log.indexOf(funds[0]))
+    const run = log.filter((x) => x.run === failure.run)
+    assert.deepEqual(run.filter((x) => x.kind === 'intent').map((x) => x.name), ['fund'])
+    assert(!run.some((x) => ['included', 'final', 'round', 'recovered'].includes(x.kind)))
+    const baseline = snapshots.find((x) => x.run === funds[0].run && x.label === 'baseline')
+    assert(baseline && baseline.h > snapshots[0].h)
+    for (const key of ['plots', 'generated', 'manifest', 'territory', 'origin'])
+      assert.deepEqual(baseline[key], snapshots[0][key])
   }
   assert.deepEqual(rounds.filter((r) => r.count).map((r) => [r.t, r.count]), [[3,1]])
   writeFileSync(out, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' })

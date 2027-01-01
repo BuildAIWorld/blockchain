@@ -1,4 +1,4 @@
-// EXP-0009, ABI 43. Never bind the public address book or operate a solo deployment.
+// EXP-0009, ABI 44. Never bind the public address book or operate a solo deployment.
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { encodeRoute, worldId, worldNeighbors, worldPoint } from '@myaiworld/protocol'
@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { query } from '../dist/registry.js'
 import { candidatePath, partitionCode } from './contract-release.mjs'
-import lock from './foundation-contracts-v43.json' with { type: 'json' }
+import lock from './foundation-contracts-v44.json' with { type: 'json' }
 import { blake2AsHex } from '@polkadot/util-crypto'
 
 const point = (k) => {
@@ -40,10 +40,10 @@ async function run(ctx) {
   const { api, ws, alice, keyring } = ctx
   const [mode, root, label] = process.argv.slice(2)
   assert(process.argv.length === 5 && ['--inspect', '--walk'].includes(mode))
-  const j = JSON.parse(readFileSync(candidatePath(sites, process.env.WORLD_INSTANCE)))
+  const j = JSON.parse(readFileSync(candidatePath(sites, process.env.WORLD_INSTANCE, surveyTiming())))
   const { peers, pin } = j
   assert.deepEqual(pin.survey, surveyTiming())
-  assert(j.verified && !pin.control && pin.abi === 43 && pin.root.origin === root)
+  assert(j.verified && !pin.control && pin.abi === 44 && pin.root.origin === root)
   assert.equal(pin.root.charter.founder, id(alice))
   assert.equal(j.first, (await api.rpc.chain.getBlockHash(1)).toHex())
   assert.equal(pin.network, api.genesisHash.toHex())
@@ -74,14 +74,14 @@ async function run(ctx) {
   const ev = capture(
     ctx,
     {
-      journal: { peers, pin: { abi: 43, survey: pin.survey, root: { origin: root }, codes: j.codes } },
+      journal: { peers, pin: { abi: 44, survey: pin.survey, root: { origin: root }, codes: j.codes } },
       hash,
       installed: j.codes,
     },
     label,
   )
   const { emit, encode, status, height, at, read } = ev
-  const account = '//WorldDev//Parallel43//' + root + '//'
+  const account = '//WorldDev//Parallel44//' + root + '//'
   const team = directions.map(([dx, dz], i) => ({
     dx,
     dz,
@@ -139,15 +139,15 @@ async function run(ctx) {
   async function snapshot(label, hash) {
     const q = (name, type, args = '') => read(4, name, type, args, hash)
     const origin = await q('WorldAtlas.Origin', '(u16,u16)')
-    assert.deepEqual(origin, [7, 6])
+    assert.deepEqual(origin, [8, 6])
     const [, active, n, , locations] = await q(
       'GeographyView.Territory',
       '(u32,u64,u64,u64,Vec<(i32,i32)>)',
     )
     assert.deepEqual(locations, sites)
-    const pool = await q('GeographyView.Unallocated', '[u64;2]')
+    const generated = await q('GeographyView.Generated', '[u64;2]')
     const manifest = await q('Partitions.Manifest', '(u16,H256,Vec<(i32,i32)>,u32,u32,u32,H256)')
-    assert.deepEqual(manifest.slice(0, 5), [43, partitionCode, [], 0, 0])
+    assert.deepEqual(manifest.slice(0, 5), [44, partitionCode, [], 0, 0])
     assert.equal(n, keys.size)
     const plots = []
     for (const [area, ids] of Map.groupBy(
@@ -184,7 +184,7 @@ async function run(ctx) {
       h: await height(hash),
       territory,
       origin,
-      pool,
+      generated,
       plots,
       manifest,
     })

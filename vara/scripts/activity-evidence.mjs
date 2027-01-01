@@ -2,6 +2,7 @@
 import { openSync, writeSync, closeSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { u8aToHex } from '@polkadot/util'
+import surface8 from './foundation-contracts-v44.json' with { type: 'json' }
 import autonomous from './foundation-contracts-v43.json' with { type: 'json' }
 import positions from './foundation-contracts-v42-positions.json' with { type: 'json' }
 import latest from './foundation-contracts-v38.json' with { type: 'json' }
@@ -31,9 +32,10 @@ export function capture(ctx, checked, run) {
   const { peers, pin } = journal
   const world = pin.root.origin
   assert.match(run, /^[A-Za-z0-9]+$/)
-  assert([33, 37, 38, 42, 43].includes(pin.abi))
-  const lock =
-    pin.abi === 43 ? autonomous : pin.abi === 42 ? positions : pin.abi === 38 ? latest : pin.abi === 37 ? current : legacy
+  const lock = new Map([
+    [33, legacy], [37, current], [38, latest], [42, positions], [43, autonomous], [44, surface8],
+  ]).get(pin.abi)
+  assert(lock, 'Unknown capture ABI')
   const path = '.local/terrain-' + pin.abi + '-' + world + '-' + run + '-chain.jsonl'
   const fd = openSync(path, 'wx', 0o600)
   const emit = (kind, data) =>
