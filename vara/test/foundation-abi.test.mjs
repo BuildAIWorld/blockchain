@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { checkAllTerrain, checkGrid2, checkTiles, checkCompactWorld, checkMetadata } from '../scripts/foundation-abi.mjs'
-import currentLock from '../scripts/foundation-contracts-v44.json' with { type: 'json' }
+import currentLock from '../scripts/foundation-contracts-v45.json' with { type: 'json' }
+import surface8 from '../scripts/foundation-contracts-v44.json' with { type: 'json' }
 import released from '../scripts/foundation-contracts-v43.json' with { type: 'json' }
 import previous from '../scripts/foundation-contracts-v31.json' with { type: 'json' }
 import reviewed from '../scripts/foundation-contracts-v32.json' with { type: 'json' }
@@ -122,9 +123,9 @@ test('ABI 35 preserves every peer and replaces only the two World query service 
 })
 
 test('ABI 44 changes the two resource views and keeps all other peer routes stable', () => {
-  assert.equal(currentLock.length, released.length)
+  assert.equal(surface8.length, released.length)
   for (const [role, old] of released.entries()) {
-    const next = currentLock[role]
+    const next = surface8[role]
     if (role !== 4 && role !== 5) {
       assert.deepEqual(next, old)
       continue
@@ -139,6 +140,27 @@ test('ABI 44 changes the two resource views and keeps all other peer routes stab
     assert.deepEqual(Object.keys(next.headers).sort(), methods.sort())
     for (const key of methods)
       assert.equal(next.headers[key] !== old.headers[key], key.startsWith(view), key)
+  }
+})
+
+test('ABI 45 adds only the geographic offset query and updates the child code pins', () => {
+  assert.equal(currentLock.length, surface8.length)
+  for (const [role, old] of surface8.entries()) {
+    const next = currentLock[role]
+    if (role !== 4 && role !== 5) {
+      assert.deepEqual(next, old)
+      continue
+    }
+    assert.equal(next.pkg, old.pkg)
+    assert.notEqual(next.codeId, old.codeId)
+    assert.deepEqual(next.services, old.services)
+    if (role === 5) assert.deepEqual(next.headers, old.headers)
+    else {
+      const methods = [...Object.keys(old.headers), 'GeographyView.TileRegion']
+      assert.deepEqual(Object.keys(next.headers).sort(), methods.sort())
+      for (const key of methods)
+        assert.equal(next.headers[key] !== old.headers[key], key.startsWith('GeographyView.'), key)
+    }
   }
 })
 
@@ -215,7 +237,7 @@ test('a lagging Land ledger accounts for undelivered generation exactly once', a
   await assert.rejects(check(1))
 })
 
-test('ABI 44 solo genesis checks one to nine complete rings, birth, delivery and generated totals at one block', async () => {
+test('ABI 45 solo genesis checks one to nine complete rings without terrain gates, delivery and generated totals at one block', async () => {
   const { surveySeeds } = await import('../scripts/survey.mjs')
   const zero = '0x' + '00'.repeat(32)
   const first = [5, 1, '0x' + '07'.repeat(32)]
@@ -230,12 +252,12 @@ test('ABI 44 solo genesis checks one to nine complete rings, birth, delivery and
     const cells = 9 * n
     const page = Array.from({ length: 9 }, () => [0, 0, 8, 1, false])
     const rows = {
-      'GeographyView.Territory': [256, 400000000, cells, 1, sites],
+      'GeographyView.Territory': [256, 400000000, cells, sites],
       'Estate.Page': page,
       'Estate.Totals': [cells, 0, 0, [cells * 8, cells]],
       'GeographyView.Generated': [cells * 8, cells],
       'Estate.Supply': [[0, cells * 8, cells * 8, 0, 0, 0, 0], [1, cells, cells, 0, 0, 0, 0]],
-      'Partitions.Manifest': [44, partitionCode, []],
+      'Partitions.Manifest': [45, partitionCode, []],
       'Rounds.Inputs': [0, zero, first, last],
       'WorldActivity.Summary': [3, 5, 9, 1, 0, zero, 0, 0, terrain],
     }
@@ -254,8 +276,8 @@ test('ABI 44 solo genesis checks one to nine complete rings, birth, delivery and
       await assert.rejects(check())
       row[i]--
     }
-    rows['GeographyView.Territory'][3] = 0
-    await assert.rejects(check(), /No birth site/)
+    rows['GeographyView.Territory'][2]--
+    await assert.rejects(check())
   }
 })
 

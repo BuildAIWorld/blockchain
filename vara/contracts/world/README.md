@@ -1,6 +1,6 @@
 # World
 
-ABI 44 accepts 1–9 signed centers in Spec. WorldAtlas.Begin seals round zero after registry activation. World schedules its own future runtime samples and settlement. Only missing runtime samples allow another schedule. All 9–81 cells count toward 400,000,000 and have no discoverer or priority. Birth and surveys wait for every [region](../partition/README.md) and Land acknowledgement. A world with no eligible plains needs a new deployment.
+ABI 45 accepts 1–9 signed centers in Spec. WorldAtlas.Begin seals round zero after registry activation. World schedules its own future runtime samples and settlement. Only missing runtime samples allow another schedule. All 9–81 cells count toward 400,000,000 and have no discoverer or priority. Birth and surveys wait for every [region](../partition/README.md) and Land acknowledgement. Every revealed cell is a valid birthplace once genesis completes, including open water. No terrain redraw is needed.
 
 [Geography and terrain](src/README.md) maintain the coordinate domain, immutable original stocks and discovery index. First grant comes from the committed registry. The rehearsal profile (`--features rehearsal`) exports only an isolated delivery fixture and is mutually exclusive with the game build.
 
@@ -16,4 +16,4 @@ Use Partitions.Manifest and Route, then Storage.Chunk and Storage.Cells at the s
 
 The program uses Grid 2. GeographyView.Generated returns cumulative wood and ore from first reveal, including centers. GeographyView.Territory returns side, capacity, revealed, habitable and centers. WorldAtlas.Origin returns surface version 8 and sampling version 6. Rounds.Inputs and WorldActivity.Summary retain the genesis evidence at round zero. Read recent evidence from WorldAtlas.ClosedRound and WorldActivity.Summary and Entries until archived. Storage.Record returns the original encoded evidence and resulting digest for a sealed round. Read closed orders through WorldRecords.Lookup and journeys through WorldMobility.Journey.
 
-ABI 44 [WorldRecords](src/README.md) offloads closed receipts, journey revisions and Land visit decisions. Positions are stored by subject in independent vaults. The district membership index remains local.
+ABI 45 [WorldRecords](src/README.md) offloads closed receipts, journey revisions and Land visit decisions. Positions are stored by subject in independent vaults. The district membership index remains local.

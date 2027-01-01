@@ -14,8 +14,8 @@ import {
 } from './contract-release.mjs'
 import { surveyTiming } from './survey.mjs'
 import { onDev } from './chain.mjs'
-import live from './game-dev-v43-solo.json' with { type: 'json' }
-import reviewed from './foundation-contracts-v44.json' with { type: 'json' }
+import live from './game-dev-v44-solo.json' with { type: 'json' }
+import reviewed from './foundation-contracts-v45.json' with { type: 'json' }
 
 async function evidence(ctx) {
   const { api } = ctx
@@ -199,7 +199,7 @@ async function evidence(ctx) {
     uploads.map((p) => p.role),
     Array.from({ length: count }, (_, i) => i),
   )
-  assert.equal(pin.abi, 44)
+  assert.equal(pin.abi, 45)
   assert.equal(pin.deployment, pin.abi)
   assert.equal(pin.birth, peers[3])
   assert.deepEqual(pin.root.charter.bond, [peers[8], pin.codes[8]])

@@ -1,0 +1,89 @@
+{
+  "network": "0x93fc79b37efe4477a92c1c1fb03b58026921fc0221bc0a7331e0f88bcaea84ea",
+  "block": "0xc2039e412c481d21aff4b5108b8e336d9431035d9a68d38ba777fbcaa7d89f6f",
+  "abi": 45,
+  "deployment": 45,
+  "survey": [
+    4,
+    4,
+    8
+  ],
+  "centers": [
+    [
+      -85,
+      -85
+    ],
+    [
+      0,
+      -85
+    ],
+    [
+      85,
+      -85
+    ],
+    [
+      -85,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      85,
+      0
+    ],
+    [
+      -85,
+      85
+    ],
+    [
+      0,
+      85
+    ],
+    [
+      85,
+      85
+    ]
+  ],
+  "partitionCode": "0xdf21d2fb34410678d8e2faed348302bd779127f73e40367efd758ee6c68c308e",
+  "root": {
+    "address": "0x47edf9a4f29f66b3f2b250584e835b9a126ee4a830e9a395c1745c897082a647",
+    "code": "0x5f4c8657131180af15eebdbeaef4c5642fd093e63182867dd49ef8c1b3d9e243",
+    "origin": "0xb4aa2d6013f220f4c464f7a36563b28eeb7dc141253809c69d1961b3e824e3d8",
+    "project": "0x4c3ad9f18dc662396a01557fd975691d36ef54e059c4c94d12e1e9fe5c2f4a05",
+    "charter": {
+      "founder": "0xfad5248675d65c9dd468cca9d889463c5cf40a707a2646493e65e5321522601a",
+      "committee": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "bond": [
+        "0x0bf281a92a44b8355fa7a50c0c90f69d6bbee24875858c366ba2454a476f02f7",
+        "0x3a35ef4314d2f5de0d1e18b8f9e0735cb29d2625c8cead95b16867785b47c9ed"
+      ]
+    }
+  },
+  "codes": [
+    "0x5f4c8657131180af15eebdbeaef4c5642fd093e63182867dd49ef8c1b3d9e243",
+    "0x86710f7ac5d56b8c113d78d348a6941f84e4c0507ee7a0286546738a438a5f2f",
+    "0xc56e2a74ee48a2f5a74bc35988123e40f51e6b2fcc754b65d039afba869bf787",
+    "0xfcb7791a4577cc792a69f536e091618fb00cf4a49672e1021600cde713d4aaf6",
+    "0x35e80232d30e4583fa091c38a3fe4d227fa5eac6d07d01bcf7864bcccbe9224b",
+    "0x73157e4e38c20882468f0cafabd477e470b1b7f84ed9ec42da6fb1574430489e",
+    "0xa57ff2f5d1cd4e567affc75bf35436b179eb0666b8cbc3f96490c521875219d7",
+    "0xc5ae90a37546e33129cee2273a0241c50d445d5899fc905b25e24328c6d34a6c",
+    "0x3a35ef4314d2f5de0d1e18b8f9e0735cb29d2625c8cead95b16867785b47c9ed",
+    "0x8b3e7001c1e0842735c8b7db0d536e2505461657eff39de4487e9163fc8d71af",
+    "0x2631f54b8ed7157df9c370a882561230fcc3c7c9c8afd343a2ae6fbb4c67c781"
+  ],
+  "birth": "0x10f8661d01f293448b627fa078eabebfc25ef52c36245bc28924607b345bc80a",
+  "control": {
+    "pure": "0x4c3ad9f18dc662396a01557fd975691d36ef54e059c4c94d12e1e9fe5c2f4a05",
+    "creator": "0xfad5248675d65c9dd468cca9d889463c5cf40a707a2646493e65e5321522601a",
+    "block": 148162,
+    "index": 1
+  },
+  "manifest": "0x83de735afd6a11ca7e216aa20a1b2a0a4ac338c21340bc0367175f1ec9b631a8",
+  "workshopCode": "0x8b3e7001c1e0842735c8b7db0d536e2505461657eff39de4487e9163fc8d71af"
+}

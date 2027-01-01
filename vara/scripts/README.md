@@ -1,14 +1,14 @@
 # Vara program tooling
 
-## ABI 44 partitioned world
+## ABI 45 partitioned world
 
-Run `npm run check:foundations` against [the lock](foundation-contracts-v44.json) with Node 24 and the installed dependencies. The [driver](partition-dev.mjs) uses the built SDK transport and the existing 9944 DEV. Set WORLD_CENTERS to an ordered JSON array of 1–9 signed pairs, default [[0,0]]. Each pair must admit a full ring with pairwise Chebyshev distance at least four. WORLD_INSTANCE defaults to 1. Set `WORLD_SURVEY='[4,4,8]'` for the default registration, observation and grace periods in blocks. The check-44 journal binds the first block, centers, timing and instance. Keep the same parameters on resume.
+Run `npm run check:foundations` against [the lock](foundation-contracts-v45.json) with Node 24 and the installed dependencies. The [driver](partition-dev.mjs) uses the built SDK transport and the existing 9944 DEV. Set WORLD_CENTERS to an ordered JSON array of 1–9 signed pairs, default [[0,0]]. Each pair must admit a full ring with pairwise Chebyshev distance at least four. WORLD_INSTANCE defaults to 1. Set `WORLD_SURVEY='[4,4,8]'` for the default registration, observation and grace periods in blocks. The check-44 journal binds the first block, centers, timing and instance. Keep the same parameters on resume.
 
 [Survey checks](survey.mjs) recompute the journey and activity digests, draw and terrain seed. The offline [audit](partition-audit.mjs) uses the same checks with Game Core 0.10.0 to reconstruct the cells and cumulative generated amounts. For a synthetic run from vara capture the output of `STDIFF_EXPORT=1 cargo test --locked --manifest-path contracts/world/Cargo.toml --lib autonomous_full_round -- --nocapture | node scripts/survey.mjs --native`. Run `node partition-audit.mjs LOG` in the isolated replay environment with both scripts. Synthetic samples check encoding and replay only.
 
-- Only with authorization for public DEV signing, use `node scripts/partition-dev.mjs --deploy`. It verifies programs, starts round zero, waits for self-sampling at H+1 and H+k and settlement at H+k+1, funds child creation and awaits region and Land receipts. Resume an interrupted deployment with the same parameters. A world without a birth site requires a new instance number. There is no redraw.
-- `--inspect` checks finalized state. With PARTITION_REPLAY=1 capture the output in a new local log and run [partition-audit.mjs](partition-audit.mjs) with that path in an isolated environment with Game Core 0.10.0 and survey.mjs. The driver verifies archive and sample hashes. On the small isolated candidate set PARTITION_HISTORY=1 with `--inspect` to scan all 256 history buckets per coordinator at a single finalized block, verify record hashes, indexes and authority, and decode prior Land purchases. The scan reads every entry and is intended for small DEV histories.
-- Authorized test modes run serially. Use separate WORLD_INSTANCE values for the single-cell `--single` and three-cell `--play` runs. Both start from the same boundary on fresh worlds with an eligible center or east-facing plain. Follow the three-cell run with `--replay` and `--walk`. A resident born at a center walks to its east edge before registering. The optional `--seam` exercise requires another eligible site near a region boundary in a different column. `--flush` retries pending ledger, region and archive deliveries. The driver also checks Positions.Pending, per-token snapshots and district pages. The driver pre-funds sixteen child deposits for Land on an independent deployment and verifies the bound vault code, generation, owner, and original rows in replay mode. Use `--compact` after a successful purchase and harvest in the isolated exercise. It sends the closed Land order and activity keys to their storage programs, compares the recovered bytes and account totals, and simulates an attempted replay. The World deposit reserve covers up to 24 additional children. Use `--world-compact` to compare finalized receipts, visits, positions, journeys and balances through eviction. After the first compaction, use `--seam-buy` once on the second resident's successful seam survey. It quotes the original path through the two boundary cells, checks the priority window, submits a single purchase with nonce 27 and verifies both vaults, the position and duplicate-value return. If interrupted after signing, check the finalized order and holdings before any further action. Repeat `--compact` and `--world-compact` for the new purchase and journey. Repeat `--inspect` for replay of the sealed rounds against archived World orders. Further regions and history buckets need additional deposits. No mode changes SDK bindings.
+- Only with authorization for public DEV signing, use `node scripts/partition-dev.mjs --deploy`. It verifies programs, starts round zero, waits for self-sampling at H+1 and H+k and settlement at H+k+1, funds child creation and awaits region and Land receipts. Resume an interrupted deployment with the same parameters. All delivered cells support birth without terrain screening.
+- `--inspect` checks finalized state and verifies all offsets on small worlds of up to 128 cells. With PARTITION_REPLAY=1 capture the output in a new local log and run [partition-audit.mjs](partition-audit.mjs) with that path in an isolated environment with Game Core 0.10.0 and survey.mjs. The driver verifies archive and sample hashes. On the small isolated candidate set PARTITION_HISTORY=1 with `--inspect` to scan all 256 history buckets per coordinator at a single finalized block, verify record hashes, indexes and authority, and decode prior Land purchases. The scan reads every entry and is intended for small DEV histories.
+- Authorized test modes run serially. Use separate WORLD_INSTANCE values for the single-cell `--single` and three-cell `--play` runs. The single-target exercise starts at the lowest terrain class among the centers and moves east without buying. The three-target exercise also tests purchase and optional harvesting. Follow the three-cell run with `--replay` and `--walk`. A resident born at a center walks to its east edge before registering. The optional `--seam` exercise requires another eligible site near a region boundary in a different column. `--flush` retries pending ledger, region and archive deliveries. The driver also checks Positions.Pending, per-token snapshots and district pages. The driver pre-funds sixteen child deposits for Land on an independent deployment and verifies the bound vault code, generation, owner, and original rows in replay mode. Use `--compact` after a successful purchase and harvest in the isolated exercise. It sends the closed Land order and activity keys to their storage programs, compares the recovered bytes and account totals, and simulates an attempted replay. The World deposit reserve covers up to 24 additional children. Use `--world-compact` to compare finalized receipts, visits, positions, journeys and balances through eviction. After the first compaction, use `--seam-buy` once on the second resident's successful seam survey. It quotes the original path through the two boundary cells, checks the priority window, submits a single purchase with nonce 27 and verifies both vaults, the position and duplicate-value return. If interrupted after signing, check the finalized order and holdings before any further action. Repeat `--compact` and `--world-compact` for the new purchase and journey. Repeat `--inspect` for replay of the sealed rounds against archived World orders. Further regions and history buckets need additional deposits. No mode changes SDK bindings.
 
 ## ABI 44 parallel worlds
 
@@ -60,7 +60,7 @@ To replay the wide estimates against the original finalized state, use `node scr
 
 ## Isolated cost measurements
 
-The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 45 checks](#abi-45-partitioned-world) for this checkout.
 
 ## Native authorization tests
 
@@ -76,15 +76,15 @@ Run from the blockchain root after building the SDK. [project-node.mjs](project-
 
 ## Isolated worlds
 
-The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 45 checks](#abi-45-partitioned-world) for this checkout.
 
 ## Interface and build verification
 
-The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 45 checks](#abi-45-partitioned-world) for this checkout.
 
 ## Council DEV
 
-The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 45 checks](#abi-45-partitioned-world) for this checkout.
 
 ## Static game
 
@@ -119,7 +119,7 @@ The foundation build also compiles Resident, World movement and Message, validat
 
 [foundation-deploy.mjs](foundation-deploy.mjs) preflights all selected constructors, checks the network, validates acknowledgments and reconciles 9–81 starting parcels. [foundation-game.mjs](foundation-game.mjs) exercises the seven game programs on a temporary Development node. Run from vara after the SDK build. The pre-split ABI tests use the local Git object 6852d7b as an immutable comparison input. Only that historical checkout supports the five-program and social reference build commands.
 
-[foundation-abi.mjs](foundation-abi.mjs) checks eleven optimized binaries, service order and Sails headers against [the ABI 44 release manifest](foundation-contracts-v44.json). It also checks peer selectors and region code. The contract tests isolate the GeographyView and Estate changes from the published ABI 43 SDK. Run `npm run check:foundations` to compare. To review a change, run `node scripts/foundation-abi.mjs --candidate` and inspect stdout separately. Neither command rewrites the baseline or SDK. The earlier five-program reference requires the archived revision.
+[foundation-abi.mjs](foundation-abi.mjs) checks eleven optimized binaries, service order and Sails headers against [the ABI 45 release manifest](foundation-contracts-v45.json). It also checks peer selectors and region code. The contract tests isolate the GeographyView and Estate changes from the published ABI 43 SDK. Run `npm run check:foundations` to compare. To review a change, run `node scripts/foundation-abi.mjs --candidate` and inspect stdout separately. Neither command rewrites the baseline or SDK. The earlier five-program reference requires the archived revision.
 
 Run `node scripts/foundation-council.mjs` after the SDK build for a disposable ten-program charter, notice, decision delivery, duplicate manufacturing and revocation. [Succession checks](foundation-succession.mjs) exercise resident voting, the finite production book and withdrawal after maturity. The test waits for actual Gear blocks. It never writes a default deployment.
 
@@ -129,7 +129,7 @@ After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-us
 
 ### Single-resident commute
 
-The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 45 checks](#abi-45-partitioned-world) for this checkout.
 
 ## Foundation clients
 
@@ -230,7 +230,7 @@ node scripts/foundation-game.mjs
 
 ## Survey and purchase checks
 
-Run from vara after building the SDK. [Survey](foundation-survey.mjs) starts a disposable local node and deploys seven game programs. Four public DEV signers open a strip, submit twelve 30-cell rounds and contest two targets in a full 32-entry round. Do not point this fixture at a shared world. Use the matching historical revision for this fixture. Current replay uses the [partition audit](#abi-44-partitioned-world).
+Run from vara after building the SDK. [Survey](foundation-survey.mjs) starts a disposable local node and deploys seven game programs. Four public DEV signers open a strip, submit twelve 30-cell rounds and contest two targets in a full 32-entry round. Do not point this fixture at a shared world. Use the matching historical revision for this fixture. Current replay uses the [partition audit](#abi-45-partitioned-world).
 
 Use [fault recovery](#fault-recovery) for a separate interrupted order. Run `npm run foundation:clients -- --running` against the hub preview at 4177 and matching DEV at 9944 for browser reconnection, balance and refusal checks. This mode leaves both running.
 
@@ -240,7 +240,7 @@ The standalone launcher and application pin generator have been retired. Use the
 
 ## Contract release
 
-For ABI 44 on the existing 9944 DEV, verify the foundation lock and child code first. Set WORLD_SURVEY as above. Set WORLD_CENTERS to the ordered JSON array used for this deployment. Only with explicit founder authorization run `node scripts/contract-release.mjs --deploy-solo FOUNDER_ADDRESS`. It checks the protected local signer and the single-founder proxy, persists the solo-44 journal, creates and activates the programs, checks the initial rings and funds the partition reserves. A journal with an unresolved Pure creation requires finalized event inspection. Never start a second creation to resume.
+For ABI 45 on the existing 9944 DEV, verify the foundation lock and child code first. Set WORLD_SURVEY as above. Set WORLD_CENTERS to the ordered JSON array used for this deployment. Only with explicit founder authorization run `node scripts/contract-release.mjs --deploy-solo FOUNDER_ADDRESS`. It checks the protected local signer and the single-founder proxy, persists the solo-45 journal, creates and activates the programs, checks the initial rings and funds the partition reserves. A journal with an unresolved Pure creation requires finalized event inspection. Never start a second creation to resume.
 
 Run `node scripts/contract-evidence.mjs --solo` while the activation state is available to reconcile signed uploads or batched creates with the finalized descriptor and charter. Keep the original evidence before pruning. Run `PARTITION_REPLAY=1 node scripts/partition-dev.mjs --inspect-solo` to verify the current child programs, holdings and genesis evidence. Explicit centers and timing must match the journal. Both read-only modes verify the candidate journal against the ABI 44 build lock and all eleven derived program addresses. Only published bindings use [sdk-pins](#public-sdk). The shared reader requires an explicit routing table, including for isolated historical workloads. Keep journals private. Historical release drivers remain available at their matching tags.
 

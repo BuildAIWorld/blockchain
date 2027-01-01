@@ -2,6 +2,8 @@
 
 [Continent](continent.rs) defines the lifetime reveal cap. World records the wood and ore generated locally at each reveal. Land checks cumulative deliveries against the natural per-cell yield bounds. The coordinate domain stays independent of the cap.
 
+The [partition code ID](partition_code.rs) binds World and Land to the same Storage, Records and Vault program. Verify the emitted Storage headers and digest with the foundation build.
+
 [Program catalog](../README.md)
 
 Source-level modules included by the active foundation programs via `#[path = "../../shared/<file>.rs"]`. None of these files hold global storage; each program compiles and isolates its own state.

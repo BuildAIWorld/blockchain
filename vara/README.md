@@ -35,7 +35,7 @@ Standard worlds use [v23 mobility and arrival](https://github.com/BuildAIWorld/d
 
 ## Local DEV exercises
 
-Use only the existing 9944 Development node. [ABI 44 deployment and verification](scripts/README.md#abi-44-partitioned-world) use separate journals for each ordered set of centers and instance number. The published SDK remains pinned to its own deployment. Earlier combined-program exercises remain in Git at fa86768.
+Use only the existing 9944 Development node. [ABI 45 deployment and verification](scripts/README.md#abi-45-partitioned-world) use separate journals for each ordered set of centers and instance number. The published SDK remains pinned to its own deployment. Earlier combined-program exercises remain in Git at fa86768.
 
 ## Optional neighborhood ledger
 
@@ -47,6 +47,6 @@ Use one existing loopback DEV on 9944 for all clients. The [public SDK](sdk/PUBL
 
 ## Independent contract verification
 
-Run `npm run check:foundations` to compare the eleven programs to the reviewed [ABI 44 build](scripts/foundation-contracts-v44.json) and [partition code](contracts/partition/README.md). SDK 8.0.0 uses [ABI 42](scripts/game-dev-v42-solo.json). SDK 7.0.0 uses [ABI 38](scripts/game-dev-v38-solo.json). Older worlds require their original SDK. See [deployment verification](scripts/README.md#contract-release) for current constraints. The contract revision and the browser SDK may differ until the SDK has been released.
+Run `npm run check:foundations` to compare the eleven programs to the reviewed [ABI 45 build](scripts/foundation-contracts-v45.json) and [partition code](contracts/partition/README.md). SDK 8.0.0 uses [ABI 42](scripts/game-dev-v42-solo.json). SDK 7.0.0 uses [ABI 38](scripts/game-dev-v38-solo.json). Older worlds require their original SDK. See [deployment verification](scripts/README.md#contract-release) for current constraints. The contract revision and the browser SDK may differ until the SDK has been released.
 
 [Activity test world](scripts/README.md#activity-test-world) uses ABI 33 on a separate manifest. Its World accepts successful Resident and Land actions for terrain draws. Only the ABI 32 baseline checkout can build the old deployment byte for byte. The test scripts never select a public SDK environment.

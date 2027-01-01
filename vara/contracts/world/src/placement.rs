@@ -14,7 +14,7 @@ impl Geography {
                 _ => None,
             };
         }
-        if self.round == 0 || !is_plain(self.plots.get(&plot)?.elevation) {
+        if self.round == 0 || !self.plots.contains_key(&plot) {
             return None;
         }
         let (x, z) = coords(plot)?;
@@ -136,24 +136,31 @@ fn positions_follow_commit_even_out_of_order() {
 }
 
 #[test]
-fn pending_or_uninhabitable_genesis_never_grants_a_birth() {
-    let mut blocked = false;
-    let mut plain = false;
-    let key = (ActorId::new([1; 32]), 5);
+fn birth_requires_reveal_and_open_world_but_never_filters_terrain() {
+    let mut classes = [false; 7];
+    let mut all_water = false;
     let appearance = || ("River".into(), 1, 0);
-    for seed in 0..64 {
+    for seed in 0..=255 {
         let mut s = Geography::unopened(&[(0, 0)]);
         s.generate([seed; 32]);
-        let site = id(0, 0);
-        assert_eq!(s.reserve(key, site, appearance()), None);
+        let key = (ActorId::new([1; 32]), 1);
+        assert_eq!(s.reserve(key, id(0, 0), appearance()), None);
         s.round = 1;
-        if s.habitable == 0 {
-            assert_eq!(s.reserve(key, site, appearance()), None);
-            blocked = true;
-        } else if is_plain(s.plots[&site].elevation) {
+        assert_eq!(s.reserve(key, id(2, 0), appearance()), None);
+        assert_eq!(s.reserve(key, u64::MAX, appearance()), None);
+        let plots: Vec<_> = s.plots.iter().map(|(&k, p)| (k, p.elevation)).collect();
+        all_water |= plots.iter().all(|(_, class)| *class <= 0);
+        for (n, (site, class)) in plots.into_iter().enumerate() {
+            classes[(class + 2) as usize] = true;
+            let token = n as u64 + 1;
+            let key = (key.0, u128::from(token));
             assert_eq!(s.reserve(key, site, appearance()), Some(0));
-            plain = true;
+            assert_eq!(s.reserve(key, site, appearance()), Some(0));
+            assert!(s.deliver(key, Some((token, 4))));
+            assert_eq!(s.travel.position(token), Some((site, 0, 4, None)));
         }
+        assert_eq!(s.grid.revealed, 9);
     }
-    assert!(blocked && plain);
+    assert!(all_water);
+    assert!(classes.into_iter().all(|seen| seen), "{classes:?}");
 }

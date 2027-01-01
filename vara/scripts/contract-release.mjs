@@ -1,7 +1,7 @@
-// ABI 44 candidate. Never reuse a published DEV journal.
+// ABI 45 candidate. Never reuse a published DEV journal.
 import { surveyTiming, genesisEvidence } from './survey.mjs'
 import { onDev } from './chain.mjs'
-import live from './game-dev-v43-solo.json' with { type: 'json' }
+import live from './game-dev-v44-solo.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import {
   closeSync,
@@ -30,7 +30,7 @@ import {
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy, genesisSlots } from './foundation-deploy.mjs'
-import current from './foundation-contracts-v44.json' with { type: 'json' }
+import current from './foundation-contracts-v45.json' with { type: 'json' }
 
 const rule =
   '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32,u32,u32))'
@@ -209,10 +209,10 @@ export function genesisPath(centers, instance) {
 export function candidatePath(centers, instance, survey) {
   assert(/^[0-9]{1,8}$/.test(instance))
   const digest = blake2AsHex(JSON.stringify([centers, surveyTiming(survey)])).slice(2, 18)
-  return '.local/check-44-' + live.block + '-' + digest + '-' + instance + '.json'
+  return '.local/check-45-' + live.block + '-' + digest + '-' + instance + '.json'
 }
 export async function deployCheck(ctx, version, centers, instance, survey = surveyTiming()) {
-  assert.equal(version, 44, 'Use the original Git revision for historical deployments')
+  assert.equal(version, 45, 'Use the original Git revision for historical deployments')
   const path = candidatePath(centers, instance, survey)
   const { api, alice, aurora, operator, solara } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
@@ -274,7 +274,7 @@ export const historicalSoloPath = '.local/solo-32-' + live.block + '.json'
 export const solo38Path = '.local/solo-38-' + live.block + '.json'
 export const soloPath = '.local/solo-42-' + live.block + '.json'
 
-export const candidateSoloPath = '.local/solo-44-' + live.block + '.json'
+export const candidateSoloPath = '.local/solo-45-' + live.block + '.json'
 
 // All three observations must share a finalized block, including during delivery.
 export async function verifySupply(read, at, count) {
@@ -297,11 +297,10 @@ export async function verifySupply(read, at, count) {
 
 export async function verifyOrigins({ read, encode }, at, sites, survey = surveyTiming()) {
   genesisSlots(sites)
-  const [, cap, revealed, habitable, centers] = await read(
-    4, 'GeographyView.Territory', '(u32,u64,u64,u64,Vec<(i32,i32)>)', '', at,
+  const [, cap, revealed, centers] = await read(
+    4, 'GeographyView.Territory', '(u32,u64,u64,Vec<(i32,i32)>)', '', at,
   )
   assert.deepEqual([centers, cap, revealed], [sites, 400000000, 9 * sites.length])
-  assert(habitable > 0 && habitable <= revealed, 'No birth site')
   const stock = [0, 0]
   for (const [x, y] of centers) {
     const ring = Array.from({ length: 9 }, (_, i) => [x + i % 3 - 1, y + Math.floor(i / 3) - 1])
@@ -322,12 +321,12 @@ export async function verifyOrigins({ read, encode }, at, sites, survey = survey
   const [abi, storage, pending] = await read(
     4, 'Partitions.Manifest', '(u16,H256,Vec<(i32,i32)>,u32,u32,u32,H256)', '', at,
   )
-  assert.deepEqual([abi, storage, pending], [44, partitionCode, []])
+  assert.deepEqual([abi, storage, pending], [45, partitionCode, []])
   const evidence = await genesisEvidence({ read, encode }, at, survey)
-  return { cap, revealed, habitable, centers, stock, storage, ...evidence }
+  return { cap, revealed, centers, stock, storage, ...evidence }
 }
 
-export const partitionCode = '0x0953dbec5de2728890f1c36289d9cfcd6ba0ca4083798807145498f3149ec818'
+export const partitionCode = '0xdf21d2fb34410678d8e2faed348302bd779127f73e40367efd758ee6c68c308e'
 
 export function checkSolo(journal, first, charter, codes) {
   assert.deepEqual([journal.first, journal.charter, journal.codes], [first, charter, codes])
@@ -382,8 +381,8 @@ async function release(ctx, signer, expected) {
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
-      abi: 44,
-      deployment: 44,
+      abi: 45,
+      deployment: 45,
       survey,
       centers,
       partitionCode,

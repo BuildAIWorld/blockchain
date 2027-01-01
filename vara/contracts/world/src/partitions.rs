@@ -10,15 +10,63 @@ use partition_code::CODE;
 // Self calls use the Partitions interface, independent of the child Storage headers.
 const FLUSH_REGION: [u8; 16] = 0x474d011090f25242bace46e201000000u128.to_be_bytes();
 const SEAL_ROUND: [u8; 16] = 0x474d011090f25242bace46e200000000u128.to_be_bytes();
-const PUT: [u8; 16] = 0x474d011026025c6a68761e7604000000u128.to_be_bytes();
-const READ: [u8; 16] = 0x474d011026025c6a68761e7601000000u128.to_be_bytes();
-const ARCHIVE: [u8; 16] = 0x474d011026025c6a68761e7600000000u128.to_be_bytes();
+const PUT: [u8; 16] = 0x474d01103c5d448f0107218b04000000u128.to_be_bytes();
+const READ: [u8; 16] = 0x474d01103c5d448f0107218b01000000u128.to_be_bytes();
+const ARCHIVE: [u8; 16] = 0x474d01103c5d448f0107218b00000000u128.to_be_bytes();
 
 #[derive(Default)]
 pub(crate) struct Directory {
     actors: Store<u64, ActorId>,
     pub pending: Vec<CoordinateKey>,
     head: Digest32,
+    // One sum per region row, with 1024 weights only for populated rows.
+    counts: Vec<(u32, Vec<u32>)>,
+}
+impl Directory {
+    pub(crate) fn record(&mut self, key: CoordinateKey) {
+        let n = (region(key).unwrap() - 1) as usize;
+        if self.counts.is_empty() {
+            self.counts.resize_with(1024, Default::default);
+        }
+        let (sum, row) = &mut self.counts[n >> 10];
+        if row.is_empty() {
+            row.resize(1024, 0);
+        }
+        row[n & 1023] += 1;
+        *sum += 1;
+    }
+    pub(crate) fn locate(&self, mut offset: u32) -> Option<(u32, u32)> {
+        for (y, (total, row)) in self.counts.iter().enumerate() {
+            if offset < *total {
+                for (x, &count) in row.iter().enumerate() {
+                    if offset < count {
+                        return Some(((y * 1024 + x + 1) as u32, offset));
+                    }
+                    offset -= count;
+                }
+                return None;
+            }
+            offset -= total;
+        }
+        None
+    }
+}
+
+#[test]
+fn offsets_weight_geographic_regions_by_revealed_area() {
+    let mut d = Directory::default();
+    assert_eq!(d.locate(0), None);
+    let mut points = [id(0, 1), id(-1, 1), id(0, -1), id(524287, 524287),
+        id(-524288, -524288), id(0, 0), id(800, 0)];
+    for &k in &points {
+        d.record(k);
+    }
+    points.sort_by_key(|&k| (region(k), k));
+    for (i, &k) in points.iter().enumerate() {
+        let local = points[..i].iter().filter(|&&p| region(p) == region(k)).count();
+        assert_eq!(d.locate(i as u32), Some((region(k).unwrap(), local as u32)));
+    }
+    assert_eq!(d.locate(points.len() as u32), None);
 }
 
 // Fixed width SCALE. The terrain bounds are [-600,4200] dm, momentum
@@ -241,7 +289,7 @@ impl Partitions<'_> {
     pub fn manifest(&self) -> (u16, Digest32, Vec<Point>, u32, u32, u32, Digest32) {
         let s = self.0.state.borrow();
         (
-            44,
+            45,
             CODE,
             to_points(&s.regions.pending),
             s.plots.len() as u32,

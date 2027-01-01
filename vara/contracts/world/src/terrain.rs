@@ -73,7 +73,7 @@ impl Geography {
         for (total, amount) in self.generated.iter_mut().zip(initial) {
             *total += u64::from(amount);
         }
-        self.habitable += is_plain(elevation) as u64;
+        self.regions.record(id);
         Plot {
             surface,
             habitat,
@@ -272,7 +272,7 @@ mod tests {
                     stock[j] += u64::from(p.initial[j]);
                 }
                 water |= p.surface.water != 0 && p.initial == [0, 0];
-                dry |= is_plain(p.elevation);
+                dry |= p.surface.water == 0;
             }
             assert_eq!(stock, b.generated);
         }

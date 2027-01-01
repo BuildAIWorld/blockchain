@@ -1,6 +1,6 @@
 # Vara program catalog
 
-[ABI 44](../scripts/foundation-contracts-v44.json) uses the [shared reveal limit](shared/continent.rs). World seals immutable geography and priority evidence. Land fetches facts by signed coordinate and keeps separate title and balance overrides. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
+[ABI 45](../scripts/foundation-contracts-v45.json) uses the [shared reveal limit](shared/continent.rs). World seals immutable geography and priority evidence. Land fetches facts by signed coordinate and keeps separate title and balance overrides. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
 
 World schedules two native samples and settlement. [Beacon](beacon/README.md) remains for historical worlds through ABI 42 only.
 
@@ -11,7 +11,7 @@ The active Vara implementation consists of **eleven independent foundation progr
 - **Default static game (7 programs)**: `WorldRegistry`, `Environment`, `Catalog`, `Resident`, `World`, `Land`, and `Message`.
 - **Optional governance, treasury, and business extensions (+4 programs)**: `Governance`, `VotingBond`, `Workshop`, and `Treasury`.
 
-Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build the eleven foundation Wasm artifacts and the storage program, and verify [contract headers and code IDs](../scripts/foundation-contracts-v44.json).
+Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build the eleven foundation Wasm artifacts and the storage program, and verify [contract headers and code IDs](../scripts/foundation-contracts-v45.json).
 
 ## Active foundation programs (slots 0–10)
 

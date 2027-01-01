@@ -111,7 +111,7 @@ export async function deploy(
   if (partial) for (const role of [3, 5]) codes[role] = blake2AsHex('missing-' + role)
   const head = (role, key) => candidates.get(role).headers[key]
   const sites = persistent?.centers ?? [[0, 0]]
-  assert(head(4, 'WorldAtlas.Begin') && head(4, 'GeographyView.Generated'), 'ABI 44 required')
+  assert(head(4, 'WorldAtlas.Begin') && head(4, 'GeographyView.TileRegion'), 'ABI 45 required')
   const timing = surveyTiming(persistent?.survey)
   const spec = [
     api.genesisHash.toHex(),
@@ -301,10 +301,10 @@ export async function deploy(
     const [count, digest, first, last] = await inputs()
     assert.deepEqual([count, digest, first?.[0], last?.[0]], [0, zero, deadline + 1, reveal - 1])
   }
-  const [, cap, revealed, habitable, centers] = await read(
+  const [, cap, revealed, centers] = await read(
     4,
     'GeographyView.Territory',
-    '(u32,u64,u64,u64,Vec<' + point + '>)',
+    '(u32,u64,u64,Vec<' + point + '>)',
     '',
     5,
   )
@@ -346,10 +346,7 @@ export async function deploy(
   )
   assert.deepEqual([delivered, owned, used], [revealed, 0, 0])
   assert.deepEqual(await read(4, 'GeographyView.Generated', '[u64;2]', '', 5), stock)
-  const kind = habitable ? 'ready' : 'no-birth-site'
-  record({ kind, abi, clock, programs: start[2], stock, centers, habitable })
-  console.log(kind, revealed, habitable, centers, stock)
-  if (!habitable)
-    console.warn('NO_BIRTH_SITE: deploy a separate world with a fresh instance number')
-  return { ...session, clock, habitable }
+  record({ kind: 'ready', abi, clock, programs: start[2], stock, centers })
+  console.log('ready', revealed, centers, stock)
+  return { ...session, clock }
 }

@@ -1,4 +1,4 @@
-// Offline verification of the ABI 44 DEV exercise. The input is the read-only
+// Offline verification of the ABI 45 DEV exercise. The input is the read-only
 // driver's finalized snapshot. No secret keys, RPC or SDK resolution.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -14,7 +14,7 @@ const uint64 = (value) => {
 }
 const lines = readFileSync(process.argv[2], 'utf8')
   .split('\n')
-  .filter((row) => /^Replay44 /.test(row))
+  .filter((row) => /^Replay45 /.test(row))
 assert.equal(lines.length, 1)
 const { h, centers, total, cap, origin, rows, rounds, generated, peers, world, survey } = JSON.parse(lines[0].slice(9))
 assert.deepEqual(origin.slice(0, 2), [8, 6])

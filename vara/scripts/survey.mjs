@@ -1,4 +1,4 @@
-// ABI 44: the same window and seed checks for deployment, inspection and archived rounds.
+// ABI 45: the same window and seed checks for deployment, inspection and archived rounds.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 
@@ -109,6 +109,6 @@ if (import.meta.main) {
   checkArchive(peers, world, 1, journal, evidence, survey)
   assert.equal(rows.length, 145)
   const rounds = [{ r: 0, first, last, seed, terrain }, { r: 1, journal, evidence, timing: survey }]
-  console.log('Replay44', JSON.stringify({ h: 'native', origin: [8, 6], centers, total: rows.length,
+  console.log('Replay45', JSON.stringify({ h: 'native', origin: [8, 6], centers, total: rows.length,
     cap: 400000000, rows, rounds, generated, peers, world, survey }))
 }

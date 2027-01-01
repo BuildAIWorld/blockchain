@@ -32,6 +32,8 @@ struct Store {
     history: history::History,
     lines: BTreeMap<u16, Line>,
     count: u32,
+    // 128 bands of eight rows. A lookup scans at most 128 sparse lines.
+    bands: [[u16; 16]; 8],
     records: Vec<(RootDigest, Vec<u8>)>,
     head: RootDigest,
 }
@@ -66,10 +68,40 @@ impl Store {
                 line.rows
                     .insert((line.bits & (bit - 1)).count_ones() as usize, row);
                 line.bits |= bit;
+                let band = usize::from(key) / 128;
+                self.bands[band / 16][band % 16] += 1;
                 self.count += 1;
             }
         }
         true
+    }
+
+    fn tile_at(&self, scope: u32, mut offset: u32) -> Option<Point> {
+        if offset >= self.count || !(1..=REGIONS).contains(&scope) {
+            return None;
+        }
+        for (band, &count) in self.bands.iter().flatten().enumerate() {
+            if offset >= u32::from(count) {
+                offset -= u32::from(count);
+                continue;
+            }
+            let start = band as u16 * 128;
+            for (&key, line) in self.lines.range(start..start + 128) {
+                let mut bits = line.bits;
+                if offset >= bits.count_ones() {
+                    offset -= bits.count_ones();
+                    continue;
+                }
+                for _ in 0..offset {
+                    bits &= bits - 1;
+                }
+                let x = ((scope - 1) % 1024) * 1024 + u32::from(key % 16) * 64 + bits.trailing_zeros();
+                let y = ((scope - 1) / 1024) * 1024 + u32::from(key / 16);
+                return Some((x as i32 - 524288, y as i32 - 524288));
+            }
+            break;
+        }
+        None
     }
 
     fn append(&mut self, scope: u32, round: u32, data: Vec<u8>) -> Option<RootDigest> {
@@ -180,6 +212,10 @@ impl Storage<'_> {
                 .map(|i| s.lines.get(&slot(k + (i << 20)).0).map_or(0, |r| r.bits))
                 .collect(),
         )
+    }
+    #[export]
+    pub fn tile_at(&self, offset: u32) -> Option<Point> {
+        self.0.store.borrow().tile_at(self.0.scope, offset)
     }
     #[export]
     pub fn archive(&mut self, round: u32, data: Vec<u8>) -> Option<RootDigest> {

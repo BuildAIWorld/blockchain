@@ -75,7 +75,6 @@ pub struct Geography {
     pub atlas: atlas::Atlas,
     pub springs: [u8; 9],
     pub grid: Grid,
-    pub habitable: u64,
     pub centers: Vec<CoordinateKey>,
     pub vertices: vertices::Field,
     pub plots: Store<CoordinateKey, Plot>,
@@ -106,7 +105,6 @@ impl Default for Geography {
             atlas: Default::default(),
             springs: [0; 9],
             grid: Grid::new(),
-            habitable: 0,
             centers: vec![],
             vertices: Default::default(),
             plots: Default::default(),
@@ -176,15 +174,22 @@ pub struct GeographyView<'a>(pub(crate) &'a World);
 #[service]
 impl GeographyView<'_> {
     #[export]
-    pub fn territory(&self) -> (u32, u64, u64, u64, Vec<Point>) {
+    pub fn territory(&self) -> (u32, u64, u64, Vec<Point>) {
         let s = self.0.state.borrow();
         (
             s.grid.side,
             CAP,
             s.grid.revealed,
-            s.habitable,
             to_points(&s.centers),
         )
+    }
+    #[export]
+    pub fn tile_region(&self, offset: u32) -> Option<(u32, u32)> {
+        let s = self.0.state.borrow();
+        if s.round == 0 || !s.regions.pending.is_empty() || u64::from(offset) >= s.grid.revealed {
+            return None;
+        }
+        s.regions.locate(offset)
     }
     #[export]
     pub fn generated(&self) -> [u64; 2] {

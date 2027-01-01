@@ -20,6 +20,11 @@ fn sparse_delivery_is_atomic_and_replayable() {
         assert_eq!(s.get(k), Some(r))
     }
     assert_eq!(s.count, 5);
+    for (offset, key) in [0, 1, 63, 64, 1 << 20].into_iter().enumerate() {
+        assert_eq!(s.tile_at(1, offset as u32), coordinates::coords(key));
+    }
+    assert_eq!(s.tile_at(1, 5), None);
+    assert_eq!(s.tile_at(HISTORY, 0), None);
     assert_eq!(region((1 << 40) - 1), Some(REGIONS));
 }
 #[test]
@@ -58,6 +63,24 @@ fn fill_and_read_back_an_entire_region() {
         }
     }
     assert_eq!((s.count, s.lines.len()), (1048576, 16384));
+    for i in [0, 63, 64, 8191, 8192, 1048575] {
+        assert_eq!(s.tile_at(1, i), Some((i as i32 % 1024 - 524288, i as i32 / 1024 - 524288)));
+    }
+    assert_eq!(s.tile_at(1, 1048576), None);
+}
+
+#[test]
+fn sparse_bands_use_only_committed_bits() {
+    let mut s = Store::default();
+    let row = [[0; 23]; 2];
+    let point = |n| (523264 + n, 523264 + n);
+    for i in [1023, 0, 8, 7, 512, 8] {
+        assert!(s.put(REGIONS, vec![(to_key(point(i)), row)]));
+    }
+    for (index, i) in [0, 7, 8, 512, 1023].into_iter().enumerate() {
+        assert_eq!(s.tile_at(REGIONS, index as u32), Some(point(i)));
+    }
+    assert_eq!(s.tile_at(REGIONS, 5), None);
 }
 
 #[test]

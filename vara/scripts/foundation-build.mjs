@@ -46,8 +46,9 @@ export function buildPrograms(target = resolve('contracts/target')) {
   for (const name of ['Storage.Put', 'Storage.Cells', 'Storage.Archive', 'Program.New']) {
     assert(source.includes(headers[name]), name)
   }
+  assert.equal(headers['Storage.TileAt'], '0x474d01103c5d448f0107218b06000000')
   const ledger = readFileSync('contracts/land/src/shards.rs', 'utf8')
-  assert.deepEqual(Object.keys(headers).slice(7,9), ['Vault.Apply', 'Vault.Read'])
+  assert.deepEqual(Object.keys(headers).slice(8,10), ['Vault.Apply', 'Vault.Read'])
   for (const key of ['Vault.Apply', 'Vault.Read']) assert(ledger.includes(headers[key]), key)
   const positions = readFileSync('contracts/world/src/positions.rs','utf8')
   for (const key of ['Vault.Apply','Vault.Read']) assert(positions.includes(headers[key]), key)

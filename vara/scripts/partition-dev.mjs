@@ -1,4 +1,4 @@
-// ABI 44 public DEV exercise. Separate journals per world.
+// ABI 45 public DEV exercise. Separate journals per world.
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -12,8 +12,8 @@ import { genesisSlots } from './foundation-deploy.mjs'
 import { surveyTiming, checkArchive, genesisEvidence, sampleType } from './survey.mjs'
 import { types, statusType } from './activity-evidence.mjs'
 import { reviewedDeployment } from './sdk-pins.mjs'
-import lock from './foundation-contracts-v44.json' with { type: 'json' }
-const version = 44
+import lock from './foundation-contracts-v45.json' with { type: 'json' }
+const version = 45
 const base = reviewedDeployment()
 const solo = process.argv[2] === '--inspect-solo'
 const stored = solo ? JSON.parse(readFileSync(candidateSoloPath, 'utf8')) : null
@@ -25,7 +25,7 @@ genesisSlots(sites)
 const instance = process.env.WORLD_INSTANCE ?? '1'
 const path = solo ? candidateSoloPath : candidatePath(sites, instance, survey)
 const codeId = partitionCode
-const prefix = '0x474d011026025c6a68761e76'
+const prefix = '0x474d01103c5d448f0107218b'
 // Normalize the live ABI into the canonical row order used by archive proofs.
 const plot = '(i32,i32)'
 const list = 'Vec<' + plot + '>'
@@ -147,13 +147,13 @@ await onDev(async (ctx) => {
   }
   const status = (h) =>
     world('Rounds.Status', statusType.replaceAll('Vec<u64>', list), encode('u64', 0), h)
-  const territory = (h) => world('GeographyView.Territory', '(u32,u64,u64,u64,' + list + ')', '', h)
+  const territory = (h) => world('GeographyView.Territory', '(u32,u64,u64,' + list + ')', '', h)
   const target = (r, h) => world('Partitions.Route', 'Option<H256>', encode('u32', r), h)
   const childRead = (program, id, type, args, h) =>
     query({ api, ws, owner, program }, prefix + '0' + id + '000000' + args, h, type)
   const m = await state(anchor)
   assert.deepEqual(m.slice(0, 2), [version, codeId])
-  const [, cap, total, , origins] = await territory(anchor)
+  const [, cap, total, origins] = await territory(anchor)
   const centers = origins.map(keyOf)
   const cells = async (actor, ids, h) => {
     const result = await childRead(actor, 1, 'Option<Vec<(' + plot + ',[u8;46])>>', plots(ids), h)
@@ -434,7 +434,7 @@ await onDev(async (ctx) => {
   const initialCount = centers.length * 9
   const [price, census] = await read(3, 'Residents.BirthRules', '(u128,Vec<u64>)', '', h)
   assert.equal(census.length, centers.length)
-  const eligible = new Set()
+  const terrain = new Map()
   const timber = new Set()
   for (const [r, ids] of groups) {
     const actor = await target(r, h)
@@ -460,7 +460,7 @@ await onDev(async (ctx) => {
       const bytes = Buffer.from(row.slice(2), 'hex')
       assert.equal(bytes.subarray(0, 16).toString('hex'), '0'.repeat(32))
       if (bytes[16]) timber.add(rows[i][0])
-      if ([1, 2].includes(bytes.readInt8(18))) eligible.add(rows[i][0])
+      terrain.set(rows[i][0], bytes.readInt8(18))
       const [title, balance] = overrides[i]
       assert.deepEqual(stocks[i], [
         title?.[0] ?? 0, title?.[2] ?? 0,
@@ -476,14 +476,27 @@ await onDev(async (ctx) => {
       'pages',
     )
   }
-  console.log('Birth', price, census, eligible.size)
-  if (!eligible.size && total === initialCount) {
-    console.warn('NO_BIRTH_SITE: deploy a separate world with a fresh instance number')
-    assert(mode === '--inspect', 'No eligible birth site in this instance')
+  console.log('Birth', price, census, terrain.size)
+  if (mode === '--inspect' && !final[2].length && total <= 128) {
+    const regionAt = (n) => world('GeographyView.TileRegion', 'Option<(u32,u32)>', encode('u32', n), h)
+    const found = new Set()
+    for (let n = 0; n < total; n++) {
+      const [r, offset] = await regionAt(n)
+      const actor = await target(r, h)
+      const tile = await childRead(actor, 6, 'Option<(i32,i32)>', encode('u32', offset), h)
+      const k = keyOf(tile)
+      assert.equal(scope(k), r)
+      assert.equal((await cells(actor, [k], h)).length, 1)
+      found.add(k)
+    }
+    assert.equal(found.size, total)
+    assert(genesis.every(k => found.has(k)))
+    assert.equal(await regionAt(total), null)
+    console.log('Distinct revealed choices', found.size)
   }
   const east = centers
     .flatMap((k) => [k + 1, k + 1 - 1048576, k + 1 + 1048576, k])
-    .filter((k) => eligible.has(k) && point(k)[0] <= 524283)
+    .filter((k) => terrain.has(k) && point(k)[0] <= 524283)
     .sort((a, b) => Number(timber.has(b)) - Number(timber.has(a)))
   const edge = (k) => centers.includes(k) ? k + 1 : k
   console.log('East birth candidates', JSON.stringify(east.map((k) => [point(k), timber.has(k)])))
@@ -838,7 +851,11 @@ await onDev(async (ctx) => {
   }
   if (seam || mode === '--play' || mode === '--single' || mode === '--walk') {
     assert.deepEqual(final.slice(2, 5), [[], 0, 0])
-    const start = seam
+    // The single-target exercise covers a non-plain start and paid travel without a purchase.
+    const start = mode === '--single'
+      ? centers.filter(k => terrain.has(k) && point(k)[0] <= 524285)
+          .sort((a, b) => terrain.get(a) - terrain.get(b))[0]
+      : seam
       ? east.find((k) => point(edge(k))[0] !== point(edge(east[0]))[0] && Math.abs(point(k)[1]) <= 17 && !genesis.includes(edge(k) + 1))
       : east[0]
     assert(start !== undefined, 'DEV exercise needs an eligible center or east-facing edge')
@@ -912,7 +929,8 @@ await onDev(async (ctx) => {
       console.log('Journey', after, fare)
       return
     }
-    if (!seam) {
+    console.log('Birth confirmed', point(start), terrain.get(start))
+    if (!seam && mode !== '--single') {
       const holding = async () => (await read(5, 'Estate.Page', types.stock, plots([start])))[0]
       if (!(await holding())[0]) {
         await call(

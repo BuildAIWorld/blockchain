@@ -12,6 +12,6 @@ Birth and handover orders expose their flag as a one-byte vector in the shared S
 
 [Birth](birth.rs) records the birth cell only after successful placement and first completion. The [shared journal](../../shared/activity_log.rs) stores the result and the optional outgoing message ID. The notification reserves 15 billion Gas. Failed enqueue does not reopen the order. ActivityLog.Count and Page expose source evidence, including successes outside registration. Only World confirms inclusion. Run `cargo test --locked --lib` in the program directory.
 
-BirthRules returns one population counter per ordered genesis slot. World confirms the plain and the nearest center before Resident can commit a birth. No terrain exception applies.
+BirthRules returns one population counter per ordered genesis slot. World confirms a revealed coordinate and its nearest center before Resident can commit a birth. Terrain, owner and occupancy do not restrict placement.
 
 [Access](access.rs) keeps cancellation evidence until the signed authorization deadline. Each claim or release can remove four expired entries. An early duplicate cannot shorten the original expiry.

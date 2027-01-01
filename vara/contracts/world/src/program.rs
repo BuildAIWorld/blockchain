@@ -94,9 +94,6 @@ const SIDE: u32 = 256;
 #[path = "../../shared/continent.rs"]
 mod continent;
 use continent::CAP;
-fn is_plain(elevation: i8) -> bool {
-    matches!(elevation, 1 | 2)
-}
 pub struct World {
     binding: Binding,
 
