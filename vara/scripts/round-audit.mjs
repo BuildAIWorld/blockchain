@@ -155,10 +155,13 @@ export async function audit(ctx, solo) {
   }
   return { hash, height, plots, world: pin.root.origin, rounds }
 }
+export function historicalSolo(args) {
+  if (args.length === 1 && args[0] === '--historical-solo-38') return true
+  if (args.length === 1 && args[0] === '--historical-check-37') return false
+  throw Error('Historical audit requires --historical-solo-38 or --historical-check-37')
+}
+
 if (import.meta.main) {
-  const mode = process.argv[2]
-  assert(process.argv.length === 3 && ['--solo', '--check'].includes(mode))
-  await onDev(async (ctx) =>
-    console.log(JSON.stringify(await audit(ctx, mode === '--solo'), null, 2)),
-  )
+  const solo = historicalSolo(process.argv.slice(2))
+  await onDev(async (ctx) => console.log(JSON.stringify(await audit(ctx, solo), null, 2)))
 }

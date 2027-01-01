@@ -35,20 +35,7 @@ Standard worlds use [v23 mobility and arrival](https://github.com/BuildAIWorld/d
 
 ## Local DEV exercises
 
-Use public development identities only. Run exercises **serially** because they share signers. After building the required programs, run `node scripts/genesis.mjs --smoke --solo` from `vara/` to test a single founding signer and office rotation. An empty committee cannot enter G2. See [native authorization tests](scripts/README.md#native-authorization-tests).
-
-Run these npm scripts from the **blockchain root**, using a local DEV node where required. They create separate test instances.
-
-| Command | Scope |
-| --- | --- |
-| `npm run registry:test -w @myaiworld/vara` | Random-salt v23 instance, [partitions, surfaces and resources](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v19-abi.md), [block clock, daylight and seasons](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v18-clock.md) |
-| `npm run catalog:test -w @myaiworld/vara` | Publisher authority, new character editions, birth refunds |
-| `npm run identity:test -w @myaiworld/vara` | [Resident control](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v15-abi.md), transfers, invalidated proofs |
-| `npm run extension:test -w @myaiworld/vara` | [Resources, instances and approvals](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v21-abi.md) with two DEV signers |
-| `npm run workshop:test -w @myaiworld/vara` | [Workshop admission and inventory](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v20-abi.md). Workshop and estate exercises use different builds and code digests. |
-| `npm run governance:test -w @myaiworld/vara` | Isolated charter and succession tests |
-
-Apply the [change policy](../README.md#rule-change-policy) to each [enforced rule](contracts/README.md#genesis-rule-levels). SDKs, scripts, tests, and node tools have no on-chain change level.
+Use only the existing 9944 Development node. [ABI 44 deployment and verification](scripts/README.md#abi-44-partitioned-world) use separate journals for each ordered set of centers and instance number. The published SDK remains pinned to its own deployment. Earlier combined-program exercises remain in Git at fa86768.
 
 ## Optional neighborhood ledger
 

@@ -3,16 +3,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { u8aToHex } from '@polkadot/util'
-import { blake2AsHex } from '@polkadot/util-crypto'
+import { requireSolo, legacyJournal } from './sdk-pins.mjs'
 import { onDev, submit } from './chain.mjs'
-import { payload, beacon as original, verifier40 } from './beacon.mjs'
-import current from './foundation-contracts-v42-positions.json' with { type: 'json' }
-import historical from './foundation-contracts-v32.json' with { type: 'json' }
-import previous from './game-dev-v31-solo.json' with { type: 'json' }
+import { payload, verifier40 as beacon } from './beacon.mjs'
+import reviewed from './foundation-contracts-v42-positions.json' with { type: 'json' }
 
 const hosts = ['api.drand.sh', 'api3.drand.sh']
 const genesis = 1692803367000
-const status = '(u32,u32,u32,u64,u128,Vec<u64>,Option<(u32,Vec<u64>,u128)>)'
+const status = '(u32,u32,u32,u64,u128,Vec<(i32,i32)>,Option<(u32,Vec<(i32,i32)>,u128)>)'
 
 export async function signature(pulse) {
   assert(Number.isSafeInteger(pulse) && pulse > 0 && pulse <= 0xffffffff)
@@ -31,32 +29,16 @@ export async function signature(pulse) {
   )
 }
 
-async function run(ctx, solo) {
+async function run(ctx) {
   // Genesis imports signature() while the release entry point is still awaiting deployment.
-  const { reader, journalPath, soloPath } = await import('./contract-release.mjs')
-  const reviewed = solo ? current : historical
-  const beacon = solo ? verifier40 : original
+  const { reader, soloPath } = await import('./contract-release.mjs')
   const { api, ws, keyring } = ctx
-  const operator = keyring.addFromUri('//WorldDev//Quicknet//' + (solo ? 'Solo' : 'Check'))
-  const { peers, pin, verified } = JSON.parse(readFileSync(solo ? soloPath : journalPath, 'utf8'))
-  assert(verified && pin.abi === (solo ? 42 : 32) && !!pin.control === solo)
+  const { peers, pin } = legacyJournal(JSON.parse(readFileSync(soloPath, 'utf8')))
   assert.equal(pin.network, api.genesisHash.toHex())
-  assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), previous.block)
-  assert.equal(pin.block, previous.block)
+  assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), pin.block)
   const world = peers[4]
-  const code = reviewed[4].codeId
-  assert.equal(pin.codes[4], code)
-  assert.equal(
-    world,
-    blake2AsHex(
-      Buffer.concat([
-        Buffer.from('program_from_user'),
-        Buffer.from(code.slice(2) + pin.root.origin.slice(2), 'hex'),
-      ]),
-    ),
-  )
   for (const [program, id] of [
-    [world, code],
+    [world, reviewed[4].codeId],
     [beacon.address, beacon.codeId],
   ]) {
     const active = (await api.query.gearProgram.programStorage(program)).toJSON()?.active
@@ -64,6 +46,7 @@ async function run(ctx, solo) {
     assert.equal(active.state.initialized, null)
   }
   const { read, encode } = reader(ctx, peers, reviewed)
+  const operator = keyring.addFromUri('//WorldDev//Quicknet//Solo')
   const owner = u8aToHex(operator.publicKey)
   // Never debit the deployer or players. Funding is a separate DEV-only operation.
   assert(
@@ -79,7 +62,7 @@ async function run(ctx, solo) {
     if (hash === head) continue
     head = hash
     const query = (key, type, params = '') => read(4, 'Rounds.' + key, type, params, hash)
-    const [h, round, end] = await query('Status', solo ? status.replaceAll('Vec<u64>', 'Vec<(i32,i32)>') : status, encode('u64', 0))
+    const [h, round, end] = await query('Status', status, encode('u64', 0))
     if (!end || h < end + 2) continue
     const [, window] = await query('RoundTerms', '(u32,u32,Option<u32>)')
     if (h >= end + window) {
@@ -128,7 +111,6 @@ async function run(ctx, solo) {
 }
 
 if (import.meta.main) {
-  const mode = process.argv[2]
-  assert(process.argv.length === 3 && ['--solo', '--check'].includes(mode))
-  await onDev((ctx) => run(ctx, mode === '--solo'))
+  requireSolo(process.argv.slice(2))
+  await onDev(run)
 }

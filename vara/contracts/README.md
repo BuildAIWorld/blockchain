@@ -32,7 +32,6 @@ Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build
 ## Supporting directories
 
 - [shared/](shared/README.md) — Source-level primitives (`manifest.rs`, `calls.rs`, `action.rs`, `funds.rs`, `obligation.rs`, `coordinates.rs`, `solar.rs`, etc.) included by active programs via `#[path]`.
-- [legacy/](legacy/README.md) — Archived pre-split contracts (`world-registry-v26/`, `genesis/`, `birth/`, `extension/`, `passport/`, `gather/`, and `binding.rs`) kept strictly for historical reference and legacy ABI checks.
 
 ## Isolated protocol tests
 
@@ -54,7 +53,7 @@ Apply the [change policy](../../README.md#rule-change-policy) per on-chain rule:
 
 ## Historical ABI reference
 
-Historical v13–v26 combined-program ABIs are documented under `docs/development/blockchain/vara/vara-v*-abi.md` and checked by `npm run check:docs`. See [legacy/](legacy/README.md) for the archived sources.
+Historical v13–v26 combined-program ABIs are documented under `docs/development/blockchain/vara/vara-v*-abi.md` and checked by `npm run check:docs`. Pre-split sources remain in Git at fa86768.
 
 The ABI 33 build changes [Resident](resident/README.md), [Land](land/README.md) and [World](world/README.md) together. They use [shared journal code](shared/README.md) and a new World receiver. [Build and deployment checks](../scripts/README.md#activity-test-world) keep the existing ABI 32 binding separate.
 

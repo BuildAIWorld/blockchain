@@ -60,21 +60,7 @@ To replay the wide estimates against the original finalized state, use `node scr
 
 ## Isolated cost measurements
 
-Run from `vara/` after the foundation and social builds. [coverage.mjs](coverage.mjs) assigns every current service header to a requirement and an acceptance scenario. It checks the generated SDK, including the disabled unsigned-origin registration route. The country-map programs and Extension are outside the game and Council sets.
-
-```sh
-node scripts/coverage.mjs
-node scripts/genesis.mjs --smoke --isolated --measure-council > /tmp/council.log
-node scripts/trace.mjs /tmp/council.log
-node scripts/genesis.mjs --smoke --isolated --measure > /tmp/social.log
-node scripts/trace.mjs /tmp/social.log
-```
-
-Each measurement starts a temporary Development node. Run them sequentially. They use a fresh local Pure Proxy, leave default endpoints unchanged and write public event rows prefixed with `M004 ` to standard output. The release fixture includes a two-seat charter, the bond and an unadmitted workshop. It measures deployment through initial world activation. [sample.mjs](sample.mjs) uses the social build and verifies movement, dialogue, title, resources, preparation and exploration. A single sample is a smoke check.
-
-[measure.mjs](measure.mjs) records finalized events and reads instrumented bytes from Gear storage. On this runtime the old registry verifies a deployment salt that upload simulation cannot supply. Its rejected estimate is preserved only for the isolated reference run. [trace.mjs](trace.mjs) counts bank payouts to the network fee recipient, shows player balance differences and excludes deposits, game value and extrinsic fees. A delayed settlement must include subsequent blocks. [budget.mjs](budget.mjs) checks size, matched hot samples and the aggregate workload separately. See the [measurement protocol](https://github.com/BuildAIWorld/docs/blob/main/verification/blockchain/M004.md).
-
-<a name="原生授权测试"></a>
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
 
 ## Native authorization tests
 
@@ -90,65 +76,19 @@ Run from the blockchain root after building the SDK. [project-node.mjs](project-
 
 ## Isolated worlds
 
-Run the remaining commands from `vara/`. After the build, `node scripts/genesis.mjs --smoke --solo` always uses a fresh temporary node for one founder, an empty committee, resignation, and replacement. Append `--isolated` to other supported smoke runs to avoid the existing instance on port 9944. These tests use public DEV addresses and leave the web deployment untouched. See [v26](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v26-abi.md).
-
-| Smoke flag | Exercise |
-| --- | --- |
-| `--governance` | Two-seat fixture. [governance-check.mjs](governance-check.mjs) checks the candidate, proposal text, and signatures. [succession-check.mjs](succession-check.mjs) tests incumbent approval, third-party relay, dual handover, and output succession. |
-| `--withdraw` with governance | [bond-check.mjs](bond-check.mjs) waits for the full 300-block bond (about 15 minutes) and verifies withdrawal. |
-| `--survey` | Refund events for both original payers and all incoming value |
-| `--identity` | Transfer control to another wallet and back |
-| `--registry` | Registration and surfaces. [travel-check.mjs](travel-check.mjs) exercises [v23](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v23-abi.md) route replay, stale signatures, late refunds, and full rounds with DEV signatures. |
-| `--integrated` | Standard build with one genesis reservation. Register a resident before deploying the workshop. |
-
-For the world regression, run `node scripts/contract.mjs --genesis --lifecycle`, then `npm run build`. Use [check-world-wasm.mjs](check-world-wasm.mjs) with the local node to simulate uploading three artifacts and validate instrumentation and construction. Run `node scripts/genesis.mjs --smoke` with one flag at a time in this order: `--registry`, `--survey`, `--integrated`. Never run these shared signers concurrently. See the [v25 headers](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/vara-v25-abi.md).
-
-<a name="接口与候选构建校验"></a>
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
 
 ## Interface and build verification
 
-[abi.mjs](abi.mjs) reads the archived v13–v26 Genesis and combined WorldRegistry signatures from Git history (see [legacy/world-registry-v26](../contracts/legacy/world-registry-v26/README.md) and [legacy/genesis](../contracts/legacy/genesis/README.md)). Internal handlers are outside the wire contract. Preserve argument order and compare generated headers for both builds.
-
-1. Run `node scripts/abi-snapshot.mjs --check [directory]` from `vara/`. [abi-snapshot.mjs](abi-snapshot.mjs) extracts tables and vectors from [versioned documents](https://github.com/BuildAIWorld/docs/blob/main/development/blockchain/vara/README.md). Missing or different data fails the check. Use `--print` for review. Prose, clock notes, and standalone extension drills are excluded.
-2. [abi.mjs](abi.mjs), Rust, and SDK tests share [abi.lock](abi.lock). [contract.mjs](contract.mjs) with `--genesis --check` compares five SDK headers. Omitting `--check` writes generated files. Relative `CARGO_TARGET_DIR` paths resolve from `vara/`.
-3. Run `npm run check:foundations` for the combined build and [artifact check](check-foundations.mjs). It compares the lock's SHA-256 and each Wasm size and BLAKE2b-256 digest against [foundations.json](foundations.json). Investigate source, compiler, optimizer, and build settings before approving a new snapshot. Review the lock, SDK, and manifest together and retain reproducible inputs. For a DEV rebuild, reproduce each changed code ID twice before selecting the build. The manifest pins a single set of programs. Create a fresh DEV world when pins change.
-
-[Vara](../README.md) · [Contributor instructions](../../AGENTS.md)
-
-`withProjectNode(run, rpc)` accepts zero for a random temporary port or 9944 for the hub's isolated Web preview. It requires the child to own the requested port, checks Development and the genesis hash, and stops only its own process. The callback also receives the node child handle to abort the preview on an unexpected exit.
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
 
 ## Council DEV
 
-Use Node 24, installed workspace dependencies, the pinned Gear binary and all five verified Wasm outputs from the [foundation build](../README.md#build-and-interface-checks). From `vara/`, run `npm run build` and `node scripts/genesis.mjs --council`. Leave this process running. [Council node](council-node.mjs) starts Gear on loopback port 19944 with `.local/council-chain` and reopens `.local/council.json` on restart. A different first block or mismatched program stops startup. The game deployment stays separate.
-
-In a second terminal in `vara/`, prepare a fresh rehearsal once. The fixture funds public DEV groups and installs the workshop. The survey also creates a resident and closes a round. The extra world is optional for a single-world build.
-
-```sh
-node scripts/council-fixture.mjs --survey
-node scripts/genesis.mjs --council-extra
-node scripts/council-fixture.mjs --council-extra
-node scripts/council-browser.mjs
-```
-
-[Browser packaging](council-browser.mjs) checks candidate code IDs before emitting `dist/council.browser.mjs` and `dist/council.worlds.json`. These are legacy diagnostics. Council consumes the published package with a separate verified pin. Do not distribute the chain directory, tools or identities. Use Council's local preview on port 4178 for `node scripts/council-chrome.mjs`. The browser rehearsal uses a restricted test login and rejects transaction signing.
-
-[Council checks](council-check.mjs) without flags exercise the test extension and reject submission. The following explicit flags change the first world's state. Run each once, in order, on the fresh fixture. Use only the isolated public development identities.
-
-```sh
-node scripts/council-check.mjs --actions
-node scripts/council-check.mjs --rotation
-node scripts/council-check.mjs --offices
-node scripts/council-check.mjs --veto
-node scripts/council-check.mjs --revoke
-node scripts/council-check.mjs --withdraw
-node scripts/council-check.mjs --settle
-```
-
-Each announcement requires 30 native blocks. These scripts never accept a remote endpoint or a wallet seed. Old native state may be pruned. Keep the two public manifests paired with their original database.
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
 
 ## Static game
 
-After `npm run build` in vara, run `node scripts/social-build.mjs`. The script tests the feature and compares the existing and additional service headers, then builds the isolated social profile. For this crate only it uses RUSTC_BOOTSTRAP with location and Debug details disabled to fit the DEV upload limit. Binaryen compresses the artifact. A byte-code ID mismatch stops the build. The resulting world_genesis.opt.wasm stays in the social target. Ordinary release artifacts remain under the release target. The script also builds the separate Message release, checks its code ID and compares its Presence request to the Genesis interface.
+The combined social build is archived in Git at fa86768.
 
 The hub's `preview:direct` uses the existing seven-program DEV installation at 127.0.0.1:9944. It installs the locked npm Vara SDK, verifies the Web deployment pin and serves the game at 4177. Stopping the preview leaves the node running. The social build above is an isolated legacy fixture.
 
@@ -177,7 +117,7 @@ From `vara/`, run `node scripts/foundation-build.mjs` to build the separate regi
 
 The foundation build also compiles Resident, World movement and Message, validates their peer requests against generated Sails headers, and checks the deployment byte limit after Binaryen optimization. The negative activation test deliberately omits Resident, Land and optional roles. Use the pinned baseline checkout for the historical social workload.
 
-[foundation-deploy.mjs](foundation-deploy.mjs) preflights all selected constructors, checks the network, validates acknowledgments and reconciles 108 starting parcels. [foundation-game.mjs](foundation-game.mjs) exercises the seven game programs on a temporary Development node. Run from vara after the SDK build. The pre-split ABI tests use the local Git object 6852d7b as an immutable comparison input. Only that historical checkout supports the five-program and social reference build commands.
+[foundation-deploy.mjs](foundation-deploy.mjs) preflights all selected constructors, checks the network, validates acknowledgments and reconciles 9–81 starting parcels. [foundation-game.mjs](foundation-game.mjs) exercises the seven game programs on a temporary Development node. Run from vara after the SDK build. The pre-split ABI tests use the local Git object 6852d7b as an immutable comparison input. Only that historical checkout supports the five-program and social reference build commands.
 
 [foundation-abi.mjs](foundation-abi.mjs) checks eleven optimized binaries, service order and Sails headers against [the ABI 44 release manifest](foundation-contracts-v44.json). It also checks peer selectors and region code. The contract tests isolate the GeographyView and Estate changes from the published ABI 43 SDK. Run `npm run check:foundations` to compare. To review a change, run `node scripts/foundation-abi.mjs --candidate` and inspect stdout separately. Neither command rewrites the baseline or SDK. The earlier five-program reference requires the archived revision.
 
@@ -189,15 +129,7 @@ After `npm run build` in vara, run `node scripts/foundation-game.mjs` for one-us
 
 ### Single-resident commute
 
-Use Node 24.18, the local Gear tools and the four reviewed social artifacts from blockchain commit `6852d7b` in the reference fixture paths. Run the SDK build from vara. Run these commands sequentially on the same machine. The runner uses disposable Development chains and keeps all 105 transactions per chain.
-
-```sh
-node scripts/genesis.mjs --smoke --isolated --measure-move > /tmp/social-move.log
-node scripts/foundation-game.mjs --measure-move > /tmp/world-move.log
-node scripts/commute-report.mjs /tmp/social-move.log /tmp/world-move.log
-```
-
-[The driver](commute.mjs) selects the first origin in manifest order with the same one-step fare in both directions. It submits one signed action per block after the previous inclusion and validates each finalized position, journey and receipt. An unsuccessful action invalidates the run. [The report](commute-report.mjs) accepts raw logs or extracted JSONL, checks code IDs, signers, routing, state changes, fees and replies, and drops only the first five of each 35 for percentiles. A false `withinMoveTail` blocks the release. A true value only covers this route and load. The timing starts at submission, after simulation.
+The pre-split build and its exercises are archived in Git at fa86768. Run the [ABI 44 checks](#abi-44-partitioned-world) for this checkout.
 
 ## Foundation clients
 
@@ -324,40 +256,13 @@ Run `node scripts/sdk-package.mjs` and pack the printed directory. In a separate
 
 ## Quicknet
 
-Historical ABI 42 uses the matching verifier through the [partitioned world driver](#abi-42-partitioned-world). The historical standalone [beacon installer](beacon.mjs) runs with `--install-dev` and requires the original binary. On the shared
-9944 DEV it checks or installs the stateless verifier with Alice and simulates
-a known valid and invalid pulse. The World bytecode commits to its derived
-address. Build and review all artifacts before deploying a world.
+Only the historical [ABI 42 driver](#abi-42-partitioned-world) uses the [verifier](beacon.mjs) matching ABI 42. Installation is part of the authorized deployment flow. The World bytecode commits to the verifier address.
 
-Run `node scripts/relay.mjs --solo` from vara alongside DEV to deliver the
-fixed public pulse to the solo world. Use `--check` for the separate workload
-journal. Only public DEV accounts submit. No player key is required. Use one
-process per world. It checks the first block, target, verifier, sample schedule
-and gas, and requests the exact round over HTTPS. The program verifies the
-signature on chain. A local clock never supplies randomness. Delivery depends
-on timely blocks, a sufficiently long settlement window and access to drand.
-A missed deadline leaves the original expiry/refund path available. Restarting
-a relay cannot substitute a later pulse.
+With the SDK built, use one `node scripts/relay.mjs --solo` process from vara for the published ABI 42 world. Check the logged World address before starting another process. The relay accepts only the verified solo journal. It checks the release digests, eleven derived addresses, network, first block, World and verifier code before using the public DEV courier `//WorldDev//Quicknet//Solo`. Fund it separately with at least 100 TVARA. It never replenishes its own balance or uses a player key.
 
-The local public test URIs are `//WorldDev//Quicknet//Check` and
-`//WorldDev//Quicknet//Solo`. Fund the corresponding account with DEV tokens
-before startup. The relay refuses to start below 100 TVARA and never
-replenishes the balance automatically. It submits expiry only after the
-locked window. To audit a finalized world run
-`node scripts/round-audit.mjs --check` or `--solo`. The round audit uses check-37 or solo-38, reconstructs journey and accepted activity digests and both seeds, and rechecks
-stored signatures through read-only Gear simulations, round digests,
-unique activity and time bounds. It also tests a mismatched signature round
-and a direct unauthorized callback on the first successful round.
+The relay checks the pulse schedule and gas, requests the exact round over HTTPS and submits the proof for on-chain verification. Delivery depends on timely blocks, a sufficiently long settlement window and access to drand. Only after the locked window can the relay request expiry and refund. Restarting cannot substitute a later pulse.
 
-Historical ABI 32 checkout only. For a new, idle ABI 32 solo DEV world with its relay running, the authorized
-workload `node scripts/terrain-walk.mjs --solo WORLD_ORIGIN` creates five
-public test residents, funds their DEV accounts from Alice and explores
-out to radius eight at the first origin. This changes the actual DEV
-ledger. The scout goes first, four arms extend by connected strips and a
-separate trip supplies an activity sample. Inputs specify cells and
-directions only. The script checks receipts and counts after each round,
-and stops on inconsistent progress. Use the round audit for the finalized
-proofs. Keep the older capacity workload on its separate test world.
+For historical read-only audits, run `node scripts/round-audit.mjs --historical-check-37` or `node scripts/round-audit.mjs --historical-solo-38`. These inspect the named historical world, reconstruct journey and activity digests and both seeds, and recheck signatures through read-only Gear simulations. The ABI 32 solo exploration workload and its relay require the historical vara-contracts-v32-solo checkout.
 
 ## Coordinate queries and STDiff
 

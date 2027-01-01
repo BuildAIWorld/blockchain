@@ -30,7 +30,6 @@ import {
 import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy, genesisSlots } from './foundation-deploy.mjs'
-import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
 import current from './foundation-contracts-v44.json' with { type: 'json' }
 
 const rule =
@@ -46,7 +45,7 @@ const initialRules = ([r, k, d]) => [
   [200, r, 600, 5, 120, k, d],
 ]
 
-export function artifacts(lock = reviewed) {
+export function artifacts(lock) {
   const builds = new Map()
   for (const [role, [pkg, file, , flags]] of programs.entries()) {
     const name = flags ? file : 'world_' + file
@@ -105,7 +104,8 @@ export const diffusionPath = '.local/check-37-' + live.block + '.json'
 export const activityPath = '.local/check-33-' + live.block + '.json'
 export const journalPath = '.local/check-32-' + live.block + '.json'
 
-export function reader({ api, ws, alice }, peers, lock = reviewed) {
+export function reader({ api, ws, alice }, peers, lock) {
+  assert(Array.isArray(lock), 'An explicit ABI routing table is required')
   const owner = u8aToHex(alice.publicKey)
   const encode = (type, value) => u8aToHex(api.createType(type, value).toU8a()).slice(2)
   const at = async () => (await api.rpc.chain.getFinalizedHead()).toHex()
@@ -133,10 +133,9 @@ export function reader({ api, ws, alice }, peers, lock = reviewed) {
   }
 }
 
-export async function verifyChange(ctx, peers, parent, start, values, anchor) {
-  const { at, height, usage, read, encode } = reader(ctx, peers)
-  let tip = anchor ?? (await at())
-  if (anchor) assert.equal(await height(anchor), start + 1)
+export async function verifyChange(ctx, client, parent, start, values) {
+  const { at, height, usage, read, encode } = client
+  let tip = await at()
   for (let i = 0; i < 180 && (await height(tip)) < start + 1; i++) {
     await wait(1000)
     tip = await at()

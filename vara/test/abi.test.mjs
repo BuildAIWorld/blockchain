@@ -10,27 +10,37 @@ test('offline ABI lock matches the approved candidate', () => {
   assert.throws(() => checkLock(Buffer.from('unreviewed')), /ABI lock/)
 })
 
-test('Wilderness forwards each named argument to its matching handler in wire order', () => {
-  const file = new URL('../contracts/legacy/genesis/src/wilderness.rs', import.meta.url)
-  const source = readFileSync(file, 'utf8')
-  // A selector cannot detect swapping two arguments with the same Rust type.
-  const routes = source.split('#[export]').slice(1)
-  const headers = readFileSync(new URL('../sdk/genesisHeaders.ts', import.meta.url), 'utf8')
-  const service = headers.split('export const genesisHeaders = {')[1].split('}')[0]
-  const methods = [...service.matchAll(/(\w+): '0x/g)].map(([, name]) => name)
-  const remaining = new Set(methods)
-  assert.ok(remaining.delete('New')) // The constructor belongs to Genesis.
-  for (const route of routes) {
-    const [, name, inputs, body] = route.match(
-      /pub fn (\w+)\((.*?)\)\s*(?:->[^{]+)?\{([^{}]+)\}/s,
-    )
-    const method = name.replace(/(?:^|_)(\w)/g, (_, c) => c.toUpperCase())
-    assert.ok(remaining.delete(method), name)
-    const args = [...inputs.matchAll(/(\w+)\s*:(?!:)/g)].map(([, arg]) => arg)
-    const call = body.replaceAll(/\s/g, '').replace(/,\)/, ')').replace(/;$/, '')
-    assert.equal(call, 'self.0.' + name + '(' + args.join(',') + ')', method)
-  }
-  assert.deepEqual([...remaining], [])
+test('genesis deployment accepts only canonical independent sites', async () => {
+  const { genesisSlots } = await import('../scripts/foundation-deploy.mjs')
+  assert.deepEqual(genesisSlots([[0, 0]]), [1, Array(9).fill([0, 0])])
+  const sites = Array.from({ length: 9 }, (_, i) => [-524287 + i * 4, 524286])
+  assert.deepEqual(genesisSlots(sites), [9, sites])
+  for (const bad of [
+    [],
+    [[5, 6]],
+    [
+      [0, 0],
+      [0, 0],
+    ],
+    [
+      [3, -3],
+      [0, 0],
+    ],
+    [
+      [0, 524287],
+      [0, 0],
+    ],
+    [
+      [-524288, 1],
+      [0, 0],
+    ],
+    [
+      [0.25, 4],
+      [0, 0],
+    ],
+    [...sites, [12, 9]],
+  ])
+    assert.throws(() => genesisSlots(bad))
 })
 
 test('candidate requires all five programs and rejects same-length code changes', () => {

@@ -71,7 +71,8 @@ export async function capacityCheck(ctx, step) {
       code,
     )
   }
-  const { at, encode, read, usage } = reader(ctx, peers)
+  const client = reader(ctx, peers, reviewed)
+  const { at, encode, read, usage, height } = client
   const file = '.local/capacity-check-' + pin.root.origin + '.json'
   const data = existsSync(file) ? readJson(file) : { world: pin.root.origin, transactions: [] }
   assert.equal(data.world, pin.root.origin)
@@ -450,7 +451,6 @@ export async function capacityCheck(ctx, step) {
     return
   }
   if (step === 'govern') {
-    const { height } = reader(ctx, peers)
     assert(data.order?.replayed)
     // Use the same thirteen targets on each side of the scheduled change.
     // The first resident revealed a straight 20-plot corridor during survey.
@@ -528,7 +528,7 @@ export async function capacityCheck(ctx, step) {
         ])
       const pending = existing ?? (await usage())[2]
       assert.deepEqual([pending?.[2], pending?.[4]], [start, values])
-      const transition = await verifyChange(ctx, peers, parent, start, values)
+      const transition = await verifyChange(ctx, client, parent, start, values)
       for (const [index, hash] of transition.blocks.entries()) {
         const manifest = await read(
           4,

@@ -41,6 +41,20 @@ test('ABI 44 evidence and the historical ABI 42 relay cannot share a journal', a
   }
 })
 
+test('current solo commands and historical audit modes are disjoint before any RPC', async () => {
+  const { requireSolo } = await import('../scripts/sdk-pins.mjs')
+  const { historicalSolo } = await import('../scripts/round-audit.mjs')
+  const { reader } = await import('../scripts/contract-release.mjs')
+  assert.throws(() => reader({}, []), /explicit ABI/)
+  requireSolo(['--solo'])
+  for (const args of [[], ['--check'], ['--solo', '--check'], ['--historical-solo-38'], ['--historical-check-37']])
+    assert.throws(() => requireSolo(args))
+  assert.equal(historicalSolo(['--historical-solo-38']), true)
+  assert.equal(historicalSolo(['--historical-check-37']), false)
+  for (const args of [[], ['--solo'], ['--check'], ['--historical-solo-38', '--solo']])
+    assert.throws(() => historicalSolo(args))
+})
+
 test('ABI 38 changes World and Land together and keeps other routes pinned', () => {
   checkAllTerrain(grid2, allTerrain)
   for (const role of [4, 5]) {

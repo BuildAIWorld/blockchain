@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { u8aToHex } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
-import { onDev, submit } from './chain.mjs'
-import original from './game-dev-v31-solo.json' with { type: 'json' }
+import { submit } from './chain.mjs'
+import live from './game-dev-v42-solo.json' with { type: 'json' }
 
 // Unbound ABI 37 verifier. Historical relay targets retain their original address.
 export const verifier37 = Object.freeze({
@@ -20,7 +20,7 @@ export const beacon = Object.freeze({
   address: '0xe1329031291deee40f94be133c335e0b66fe2eed0b44248b5531cc4e45e36ee8',
 })
 const salt = blake2AsHex('MAW/quicknet/1')
-export function verifier(expected = beacon) {
+export function verifier(expected = verifier40) {
   return checkVerifier(readFileSync('contracts/target/wasm32v1-none/release/world_beacon.wasm'), expected)
 }
 export function checkVerifier(bytes, expected) {
@@ -41,8 +41,8 @@ export function payload(api, world, round, pulse, signature) {
   )
 }
 
-export async function verify({ api, ws, alice }, expected = beacon) {
-  assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), original.block)
+export async function verify({ api, ws, alice }, expected = verifier40) {
+  assert.equal((await api.rpc.chain.getBlockHash(1)).toHex(), live.block)
   const { bytes, codeId, address } = verifier(expected)
   const owner = u8aToHex(alice.publicKey)
   const limit = api.consts.gearGas.blockGasLimit.toNumber()
@@ -74,7 +74,4 @@ export async function verify({ api, ws, alice }, expected = beacon) {
   await assert.rejects(cost(35196526))
   console.log('Wrong round rejected')
 }
-if (import.meta.main) {
-  assert.deepEqual(process.argv.slice(2), ['--install-dev'])
-  await onDev(verify)
-}
+if (import.meta.main) throw Error('Use the ABI 42 partition deployment driver')
