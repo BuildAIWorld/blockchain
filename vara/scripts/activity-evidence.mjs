@@ -2,6 +2,8 @@
 import { openSync, writeSync, closeSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { u8aToHex } from '@polkadot/util'
+import autonomous from './foundation-contracts-v43.json' with { type: 'json' }
+import positions from './foundation-contracts-v42-positions.json' with { type: 'json' }
 import latest from './foundation-contracts-v38.json' with { type: 'json' }
 import current from './foundation-contracts-v37.json' with { type: 'json' }
 import legacy from './foundation-contracts-v33.json' with { type: 'json' }
@@ -29,8 +31,9 @@ export function capture(ctx, checked, run) {
   const { peers, pin } = journal
   const world = pin.root.origin
   assert.match(run, /^[A-Za-z0-9]+$/)
-  assert([33, 37, 38].includes(pin.abi))
-  const lock = pin.abi === 38 ? latest : pin.abi === 37 ? current : legacy
+  assert([33, 37, 38, 42, 43].includes(pin.abi))
+  const lock =
+    pin.abi === 43 ? autonomous : pin.abi === 42 ? positions : pin.abi === 38 ? latest : pin.abi === 37 ? current : legacy
   const path = '.local/terrain-' + pin.abi + '-' + world + '-' + run + '-chain.jsonl'
   const fd = openSync(path, 'wx', 0o600)
   const emit = (kind, data) =>
@@ -153,7 +156,14 @@ export function capture(ctx, checked, run) {
       closeSync(fd)
     }
   }
-  const status = (anchor) => read(4, 'Rounds.Status', statusType, encode('u64', 0), anchor)
+  const status = (anchor) =>
+    read(
+      4,
+      'Rounds.Status',
+      pin.abi >= 42 ? statusType.replaceAll('Vec<u64>', 'Vec<(i32,i32)>') : statusType,
+      encode('u64', 0),
+      anchor,
+    )
   async function snapshot(label, hash, watch, all = false) {
     assert.equal(pin.abi, 33)
     const h = await height(hash)
