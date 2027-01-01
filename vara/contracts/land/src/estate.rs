@@ -16,14 +16,14 @@ impl Estate<'_> {
         (s.assets.harvests, wood, ore)
     }
     #[export]
-    pub fn supply(&self) -> Vec<(u8, u64, u64, u64, u64, u64, u64, u64)> {
+    pub fn supply(&self) -> Vec<(u8, u64, u64, u64, u64, u64, u64)> {
         self.0.state.borrow().supply_rows()
     }
     #[export]
-    pub fn resources(&self) -> Vec<(u8, String, u8, String, u64, bool)> {
+    pub fn resources(&self) -> Vec<(u8, String, u8, String, bool)> {
         vec![
-            (0, "wood".into(), 1, "unit".into(), WOOD, false),
-            (1, "ore".into(), 1, "unit".into(), ORE, false),
+            (0, "wood".into(), 1, "unit".into(), false),
+            (1, "ore".into(), 1, "unit".into(), false),
         ]
     }
     #[export]

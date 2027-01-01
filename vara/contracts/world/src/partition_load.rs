@@ -69,7 +69,7 @@ fn export_dense_terrain() {
     }
     file.flush().unwrap();
     assert_eq!(s.grid.revealed, (width * width) as u64);
-    assert_eq!([s.wood + stock[0], s.ore + stock[1]], [WOOD, ORE]);
+    assert_eq!(stock, s.generated);
     println!(
         "cells={} rounds={} stock={stock:?} hash={} elapsed={:?}",
         s.grid.revealed,
@@ -106,7 +106,7 @@ fn run(shape: &str, size: usize) {
         s.atlas.sealed = t;
         s.samples.clear();
         assert_eq!(s.grid.revealed, cold.len() as u64);
-        assert_eq!([s.wood + stock[0], s.ore + stock[1]], [WOOD, ORE]);
+        assert_eq!(stock, s.generated);
         scopes.len()
     };
     commit(&mut s, &mut cold, 0);
@@ -329,9 +329,9 @@ fn autonomous_full_round() {
             s.atlas.journal(1).unwrap(),
             s.sample_at(1).unwrap(),
             rows,
-            [s.wood, s.ore],
+            s.generated,
         )
             .encode();
-        println!("Autonomous43 {}", sails_rs::hex::encode(bytes));
+        println!("Autonomous44 {}", sails_rs::hex::encode(bytes));
     }
 }

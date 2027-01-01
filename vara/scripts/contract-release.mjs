@@ -1,7 +1,7 @@
-// ABI 43 candidate. Never reuse a published DEV journal.
+// ABI 44 candidate. Never reuse a published DEV journal.
 import { surveyTiming, genesisEvidence } from './survey.mjs'
 import { onDev } from './chain.mjs'
-import live from './game-dev-v42-solo.json' with { type: 'json' }
+import live from './game-dev-v43-solo.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import {
   closeSync,
@@ -31,7 +31,7 @@ import { programs } from './foundation-build.mjs'
 import { checkMetadata } from './foundation-abi.mjs'
 import { deploy, genesisSlots } from './foundation-deploy.mjs'
 import reviewed from './foundation-contracts-v32.json' with { type: 'json' }
-import current from './foundation-contracts-v43.json' with { type: 'json' }
+import current from './foundation-contracts-v44.json' with { type: 'json' }
 
 const rule =
   '(u32,u32,H256,H256,(u128,u128,u128,u128,u128),(u16,u16,u16,u16,u16),(u32,u32,u32,u32,u32,u32,u32))'
@@ -210,10 +210,10 @@ export function genesisPath(centers, instance) {
 export function candidatePath(centers, instance, survey) {
   assert(/^[0-9]{1,8}$/.test(instance))
   const digest = blake2AsHex(JSON.stringify([centers, surveyTiming(survey)])).slice(2, 18)
-  return '.local/check-43-' + live.block + '-' + digest + '-' + instance + '.json'
+  return '.local/check-44-' + live.block + '-' + digest + '-' + instance + '.json'
 }
 export async function deployCheck(ctx, version, centers, instance, survey = surveyTiming()) {
-  assert.equal(version, 43, 'Use the original Git revision for historical deployments')
+  assert.equal(version, 44, 'Use the original Git revision for historical deployments')
   const path = candidatePath(centers, instance, survey)
   const { api, alice, aurora, operator, solara } = ctx
   const first = (await api.rpc.chain.getBlockHash(1)).toHex()
@@ -275,7 +275,26 @@ export const historicalSoloPath = '.local/solo-32-' + live.block + '.json'
 export const solo38Path = '.local/solo-38-' + live.block + '.json'
 export const soloPath = '.local/solo-42-' + live.block + '.json'
 
-export const candidateSoloPath = '.local/solo-43-' + live.block + '.json'
+export const candidateSoloPath = '.local/solo-44-' + live.block + '.json'
+
+// All three observations must share a finalized block, including during delivery.
+export async function verifySupply(read, at, count) {
+  const generated = await read(4, 'GeographyView.Generated', '[u64;2]', '', at)
+  const totals = await read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', at)
+  const supply = await read(5, 'Estate.Supply', 'Vec<(u8,u64,u64,u64,u64,u64,u64)>', '', at)
+  const gap = count - totals[0]
+  assert(gap >= 0)
+  assert.deepEqual(supply.map(row => row[0]), [0, 1])
+  const pending = supply.map(([i, amount, ...allocated]) => {
+    assert.equal(allocated.length, 5)
+    assert.equal(allocated.reduce((a, b) => a + b, 0), amount)
+    assert.equal(amount, totals[3][i])
+    const outstanding = generated[i] - amount
+    assert(outstanding >= 0 && outstanding <= gap * [33, 20][i])
+    return outstanding
+  })
+  return { totals, supply, pending }
+}
 
 export async function verifyOrigins({ read, encode }, at, sites, survey = surveyTiming()) {
   genesisSlots(sites)
@@ -298,15 +317,15 @@ export async function verifyOrigins({ read, encode }, at, sites, survey = survey
       stock[1] += ore
     }
   }
-  assert.deepEqual(await read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', at), [revealed, 0, 0, stock])
-  const remaining = await read(4, 'GeographyView.Unallocated', '[u64;2]', '', at)
-  assert.deepEqual(remaining, [cap * 16 - stock[0], cap * 8 - stock[1]])
+  const { totals, supply } = await verifySupply(read, at, revealed)
+  assert.deepEqual(totals, [revealed, 0, 0, stock])
+  assert.deepEqual(supply, stock.map((n, i) => [i, n, n, 0, 0, 0, 0]))
   const [abi, storage, pending] = await read(
     4, 'Partitions.Manifest', '(u16,H256,Vec<(i32,i32)>,u32,u32,u32,H256)', '', at,
   )
-  assert.deepEqual([abi, storage, pending], [43, partitionCode, []])
+  assert.deepEqual([abi, storage, pending], [44, partitionCode, []])
   const evidence = await genesisEvidence({ read, encode }, at, survey)
-  return { cap, revealed, habitable, centers, stock, remaining, storage, ...evidence }
+  return { cap, revealed, habitable, centers, stock, storage, ...evidence }
 }
 
 export const partitionCode = '0x0953dbec5de2728890f1c36289d9cfcd6ba0ca4083798807145498f3149ec818'
@@ -364,8 +383,8 @@ async function release(ctx, signer, expected) {
     const pin = {
       network: api.genesisHash.toHex(),
       block: first,
-      abi: 43,
-      deployment: 43,
+      abi: 44,
+      deployment: 44,
       survey,
       centers,
       partitionCode,

@@ -44,6 +44,10 @@ impl State {
             return false;
         };
         let p = self.title_at(id);
+        let i = kind as usize;
+        if i >= 2 || self.assets.extracted[i] + u64::from(n) > self.issued.1[i] {
+            return false;
+        }
         if who == 0
             || (p.owner == 0 && now < until)
             || !p.rights.unlocked(title::NO_HARVEST)

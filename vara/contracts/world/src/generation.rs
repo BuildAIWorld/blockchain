@@ -1,4 +1,4 @@
-// Surface 7. Water level and bed are distinct from mean ground height.
+// Water level and bed are distinct from mean ground height.
 // Flow = kind (dry, sea, lip, spring, blocked, enclosed, river), centre, outlet.
 use crate::*;
 use terrain::Surface;

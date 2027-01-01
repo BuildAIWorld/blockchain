@@ -1,4 +1,4 @@
-// ABI 43 public DEV exercise. Separate journals per world.
+// ABI 44 public DEV exercise. Separate journals per world.
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,13 +7,13 @@ import { u8aToHex } from '@polkadot/util'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { query } from '../dist/registry.js'
 import { onDev, submit } from './chain.mjs'
-import { artifacts, deployCheck, candidatePath, reader, candidateSoloPath, partitionCode } from './contract-release.mjs'
+import { artifacts, verifySupply, deployCheck, candidatePath, reader, candidateSoloPath, partitionCode } from './contract-release.mjs'
 import { genesisSlots } from './foundation-deploy.mjs'
 import { surveyTiming, checkArchive, genesisEvidence, sampleType } from './survey.mjs'
 import { types, statusType } from './activity-evidence.mjs'
 import { reviewedDeployment } from './sdk-pins.mjs'
-import lock from './foundation-contracts-v43.json' with { type: 'json' }
-const version = 43
+import lock from './foundation-contracts-v44.json' with { type: 'json' }
+const version = 44
 const base = reviewedDeployment()
 const solo = process.argv[2] === '--inspect-solo'
 const stored = solo ? JSON.parse(readFileSync(candidateSoloPath, 'utf8')) : null
@@ -523,20 +523,8 @@ await onDev(async (ctx) => {
       }
     }
   }
-  if (!final[2].length) {
-    const totals = await read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', h)
-    const pool = await world('GeographyView.Unallocated', '[u64;2]', '', h)
-    const supply = await read(5, 'Estate.Supply', 'Vec<(u8,u64,u64,u64,u64,u64,u64,u64)>', '', h)
-    assert.equal(totals[0], total)
-    assert.equal(supply.length, 2)
-    for (const [i, amount, unissued, ...allocated] of supply) {
-      assert.equal(unissued, pool[i])
-      assert.equal(amount, cap * (i ? 8 : 16))
-      assert.equal(totals[3][i], amount - unissued)
-      assert.equal(allocated.reduce((a, b) => a + b, 0), totals[3][i])
-    }
-    console.log('Resource conservation', JSON.stringify(supply))
-  }
+  const ledger = await verifySupply(read, h, (await territory(h))[2])
+  console.log('Resource conservation', JSON.stringify(ledger))
   const vm = await api.at(h)
   for (const role of [4, 5])
     console.log(
@@ -676,10 +664,10 @@ await onDev(async (ctx) => {
     assert.equal(final[5] + 1, (await status(h))[1])
     assert.equal(new Set(replay.rows.map(([k]) => k)).size, total)
     const origin = await world('WorldAtlas.Origin', '(u16,u16)', '', h)
-    assert.deepEqual(origin, [7, 6])
+    assert.deepEqual(origin, [8, 6])
     replay.rounds.unshift({ r: 0, ...await genesisEvidence({ read, encode }, h, survey) })
-    const pool = await world('GeographyView.Unallocated', '[u64;2]', '', h)
-    console.log('Replay' + version, JSON.stringify({ ...replay, origin, pool }))
+    const generated = await world('GeographyView.Generated', '[u64;2]', '', h)
+    console.log('Replay' + version, JSON.stringify({ ...replay, origin, generated }))
   }
   if (mode === '--seam-buy') {
     const token = await read(3, 'Residents.TokenOf', 'u64', owner.slice(2), h)
@@ -840,7 +828,7 @@ await onDev(async (ctx) => {
         read(5, 'Estate.Totals', '(u64,u64,u64,[u64;2])', '', hash),
         read(5, 'Delivery.Allocation', '(u64,u64)', '', hash),
         state(hash),
-        world('GeographyView.Unallocated', '[u64;2]', '', hash),
+        world('GeographyView.Generated', '[u64;2]', '', hash),
       ])
     const before = await snapshot(h)
     assert(before[0][0][0] && before[0][1])

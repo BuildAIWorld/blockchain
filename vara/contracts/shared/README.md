@@ -1,6 +1,6 @@
 # Shared contract primitives
 
-[Continent](continent.rs) defines the lifetime reveal cap and wood and ore pools. World debits initial stocks and Land bounds accepted deliveries against the same constants. The coordinate domain stays independent of the cap.
+[Continent](continent.rs) defines the lifetime reveal cap. World records the wood and ore generated locally at each reveal. Land checks cumulative deliveries against the natural per-cell yield bounds. The coordinate domain stays independent of the cap.
 
 [Program catalog](../README.md)
 

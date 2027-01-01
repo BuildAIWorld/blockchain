@@ -50,19 +50,17 @@ impl assets::Assets {
     }
 }
 impl State {
-    pub fn supply_rows(&self) -> Vec<(u8, u64, u64, u64, u64, u64, u64, u64)> {
+    pub fn supply_rows(&self) -> Vec<(u8, u64, u64, u64, u64, u64, u64)> {
         let a = &self.assets;
-        [WOOD, ORE]
+        self.issued
+            .1
             .into_iter()
             .enumerate()
             .map(|(i, total)| {
-                // Includes in-flight deliveries. Subtract World.unallocated at the same block.
-                let pool = total - self.issued.1[i];
-                let ground = total - pool - a.extracted[i];
+                let ground = total - a.extracted[i];
                 (
                     i as u8,
                     total,
-                    pool,
                     ground,
                     a.hand[i],
                     a.escrow[i],

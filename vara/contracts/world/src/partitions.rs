@@ -241,7 +241,7 @@ impl Partitions<'_> {
     pub fn manifest(&self) -> (u16, Digest32, Vec<Point>, u32, u32, u32, Digest32) {
         let s = self.0.state.borrow();
         (
-            43,
+            44,
             CODE,
             to_points(&s.regions.pending),
             s.plots.len() as u32,
@@ -424,8 +424,8 @@ mod tests {
             actual.release_read();
             assert!(actual.vertices.is_empty() && actual.plots.is_empty());
             assert_eq!(
-                (actual.springs, actual.wood, actual.ore),
-                (reference.springs, reference.wood, reference.ore)
+                (actual.springs, actual.generated),
+                (reference.springs, reference.generated)
             );
         }
         actual.restore(cold.into_iter().collect());

@@ -1,10 +1,10 @@
-// Offline verification of the ABI 43 DEV exercise. The input is the read-only
+// Offline verification of the ABI 44 DEV exercise. The input is the read-only
 // driver's finalized snapshot. No secret keys, RPC or SDK resolution.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { checkArchive, surveySeeds, surveyTiming } from './survey.mjs'
-import { replayTerrain7 } from '@myaiworld/game-core'
+import { replayTerrain8 } from '@myaiworld/game-core'
 
 const from = (hex) => Buffer.from(hex.slice(2), 'hex')
 const uint64 = (value) => {
@@ -14,12 +14,12 @@ const uint64 = (value) => {
 }
 const lines = readFileSync(process.argv[2], 'utf8')
   .split('\n')
-  .filter((row) => /^Replay43 /.test(row))
+  .filter((row) => /^Replay44 /.test(row))
 assert.equal(lines.length, 1)
-const { h, centers, total, cap, origin, rows, rounds, pool, peers, world, survey } = JSON.parse(lines[0].slice(9))
-assert.deepEqual(origin.slice(0, 2), [7, 6])
+const { h, centers, total, cap, origin, rows, rounds, generated, peers, world, survey } = JSON.parse(lines[0].slice(9))
+assert.deepEqual(origin.slice(0, 2), [8, 6])
 assert.equal(cap, 400000000)
-const replay = replayTerrain7(centers, [cap * 16, cap * 8])
+const replay = replayTerrain8(centers)
 const byRound = Map.groupBy(rows, ([, hex]) => from(hex).readUInt32LE(12))
 assert.equal(byRound.get(0).length, 9 * centers.length)
 const zero = '0x' + '00'.repeat(32)
@@ -106,5 +106,5 @@ for (const [index, record] of rounds.entries()) {
   }
 }
 assert.equal(cells, total)
-assert.deepEqual(replay.remaining(), pool)
-console.log({ h, cells, reveals, pool })
+assert.deepEqual(replay.generated(), generated)
+console.log({ h, cells, reveals, generated })

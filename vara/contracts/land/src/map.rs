@@ -2,6 +2,8 @@
 // request-local and never retained in the Land ledger.
 use crate::*;
 const FACTS: [u8; 16] = 0x474d01102ffeb4ab657ce61501000000u128.to_be_bytes();
+// Natural maxima from Surface::stock at maximum suitability and rock content.
+const MAX_PER_CELL: [u64; 2] = [33, 20];
 pub type Issued = (u64, [u64; 2]);
 type Original = (u64, i8, u32, u32, [u32; 2]);
 type Rows = Vec<(CoordinateKey, [[u8; 23]; 2])>;
@@ -21,6 +23,9 @@ impl Facts {
             }
             let (who, until, round, initial, class) =
                 <(u64, u32, u32, [u8; 2], i8)>::decode(&mut &bytes[0][..]).ok()?;
+            if (0..2).any(|i| u64::from(initial[i]) > MAX_PER_CELL[i]) {
+                return None;
+            }
             let fact = (who, class, until, round, initial.map(u32::from));
             // A pending commit can also have reached its region already.
             if facts.0.insert(k, fact).is_some_and(|old| old != fact) {
@@ -45,20 +50,24 @@ impl Facts {
 
 impl State {
     pub fn checkpoint(&mut self, (count, amounts): Issued) -> bool {
-        if count > continent::CAP || amounts[0] > WOOD || amounts[1] > ORE {
+        if count > continent::CAP {
             return false;
         }
         let (old, prior) = self.issued;
-        if count == old {
-            return amounts == prior;
+        let added = count.abs_diff(old);
+        for (i, max) in MAX_PER_CELL.into_iter().enumerate() {
+            let (before, after) = if count < old {
+                (amounts[i], prior[i])
+            } else {
+                (prior[i], amounts[i])
+            };
+            if amounts[i] > count * max || after < before || after - before > added * max {
+                return false;
+            }
         }
-        if count < old {
-            return (0..2).all(|i| amounts[i] <= prior[i]);
+        if count > old {
+            self.issued = (count, amounts);
         }
-        if (0..2).any(|i| amounts[i] < prior[i]) {
-            return false;
-        }
-        self.issued = (count, amounts);
         true
     }
 }

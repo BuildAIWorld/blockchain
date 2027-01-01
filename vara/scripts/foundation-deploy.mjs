@@ -111,7 +111,7 @@ export async function deploy(
   if (partial) for (const role of [3, 5]) codes[role] = blake2AsHex('missing-' + role)
   const head = (role, key) => candidates.get(role).headers[key]
   const sites = persistent?.centers ?? [[0, 0]]
-  assert(head(4, 'WorldAtlas.Begin') && !head(4, 'Rounds.Submit'), 'ABI 43 required')
+  assert(head(4, 'WorldAtlas.Begin') && head(4, 'GeographyView.Generated'), 'ABI 44 required')
   const timing = surveyTiming(persistent?.survey)
   const spec = [
     api.genesisHash.toHex(),
@@ -345,10 +345,7 @@ export async function deploy(
     3,
   )
   assert.deepEqual([delivered, owned, used], [revealed, 0, 0])
-  assert.deepEqual(await read(4, 'GeographyView.Unallocated', '[u64;2]', '', 5), [
-    cap * 16 - stock[0],
-    cap * 8 - stock[1],
-  ])
+  assert.deepEqual(await read(4, 'GeographyView.Generated', '[u64;2]', '', 5), stock)
   const kind = habitable ? 'ready' : 'no-birth-site'
   record({ kind, abi, clock, programs: start[2], stock, centers, habitable })
   console.log(kind, revealed, habitable, centers, stock)

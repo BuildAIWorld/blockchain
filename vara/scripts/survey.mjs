@@ -1,4 +1,4 @@
-// ABI 43: the same window and seed checks for deployment, inspection and archived rounds.
+// ABI 44: the same window and seed checks for deployment, inspection and archived rounds.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 
@@ -91,7 +91,7 @@ if (import.meta.main) {
   assert.deepEqual(process.argv.slice(2), ['--native'])
   const { readFileSync } = await import('node:fs')
   const { TypeRegistry } = await import('@polkadot/types')
-  const lines = readFileSync(0, 'utf8').split('\n').filter(row => row.startsWith('Autonomous43 '))
+  const lines = readFileSync(0, 'utf8').split('\n').filter(row => row.startsWith('Autonomous44 '))
   assert.equal(lines.length, 1)
   const hex = '0x' + lines[0].split(' ')[1]
   const journalType = '(u32,u32,u32,Vec<(u64,H256,u128)>,Option<(H256,u32)>)'
@@ -99,7 +99,7 @@ if (import.meta.main) {
     'Vec<(u64,[u8;46])>', '[u64;2]']
   const record = new TypeRegistry().createType('(' + type.join(',') + ')', hex)
   assert.equal(record.toHex(), hex)
-  const [world, centers, seed, terrain, genesis, journal, evidence, rows, pool] = record.toJSON()
+  const [world, centers, seed, terrain, genesis, journal, evidence, rows, generated] = record.toJSON()
   const peers = Array(11).fill(zero)
   peers[5] = '0x' + '06'.repeat(32)
   const survey = surveyTiming()
@@ -109,6 +109,6 @@ if (import.meta.main) {
   checkArchive(peers, world, 1, journal, evidence, survey)
   assert.equal(rows.length, 145)
   const rounds = [{ r: 0, first, last, seed, terrain }, { r: 1, journal, evidence, timing: survey }]
-  console.log('Replay43', JSON.stringify({ h: 'native', origin: [7, 6], centers, total: rows.length,
-    cap: 400000000, rows, rounds, pool, peers, world, survey }))
+  console.log('Replay44', JSON.stringify({ h: 'native', origin: [8, 6], centers, total: rows.length,
+    cap: 400000000, rows, rounds, generated, peers, world, survey }))
 }

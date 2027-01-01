@@ -42,11 +42,20 @@ function fixture(missing = -1) {
   return { ...explorer(client as unknown as Foundation), calls, snapshots: () => snapshots }
 }
 
-test('ABI 43 explorer matches the released selectors and reviewed Rust views', () => {
+test('ABI 43 explorer stays pinned while ABI 44 changes exactly three resource signatures', () => {
   const lock = JSON.parse(readFileSync(new URL('../scripts/foundation-contracts-v43.json', import.meta.url), 'utf8'))
   assert.deepEqual(deployedCode,lock)
-  assert.deepEqual(new Set(Object.keys(signatures)),new Set(rustInventory().keys()))
-  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi())
+  const released = new Map(Object.entries(signatures).map(([key, row]) => [key, [...row]] as [string, string[]]))
+  assert.equal(readFileSync(new URL('../sdk/councilExplorerAbi.ts', import.meta.url), 'utf8'), renderAbi(released))
+  assert.deepEqual(released.get('GeographyView.Unallocated'), ['', '[u64;2]'])
+  assert.deepEqual(released.get('Estate.Resources'), ['', 'Vec<(u8,Text,u8,Text,u64,bool)>'])
+  assert.deepEqual(released.get('Estate.Supply'), ['', 'Vec<(u8,u64,u64,u64,u64,u64,u64,u64)>'])
+  const candidate = new Map(released)
+  candidate.delete('GeographyView.Unallocated')
+  candidate.set('GeographyView.Generated', ['', '[u64;2]'])
+  candidate.set('Estate.Resources', ['', 'Vec<(u8,Text,u8,Text,bool)>'])
+  candidate.set('Estate.Supply', ['', 'Vec<(u8,u64,u64,u64,u64,u64,u64)>'])
+  assert.deepEqual(rustInventory(), candidate)
   assert.equal(signatures['WorldAtlas.Origin'][1], '(u16,u16)')
   assert.equal(signatures['GeographyView.Territory'][1], '(u32,u64,u64,u64,Vec<(i32,i32)>)')
   for(const method of ['WorldTiles.Cells','WorldAtlas.Chunk','GeographyView.Page','WorldSurface.Habitat','Rounds.Evidence'])

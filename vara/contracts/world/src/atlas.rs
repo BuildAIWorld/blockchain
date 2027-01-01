@@ -72,7 +72,7 @@ impl WorldAtlas<'_> {
     }
     #[export]
     pub fn origin(&self) -> (u16, u16) {
-        (7, 6)
+        (8, 6)
     }
 
     #[export]

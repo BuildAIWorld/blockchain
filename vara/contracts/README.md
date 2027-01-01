@@ -1,6 +1,6 @@
 # Vara program catalog
 
-[ABI 43](../scripts/foundation-contracts-v43.json) uses the [shared reveal and stock limits](shared/continent.rs). World seals immutable geography and priority evidence. Land fetches facts by signed coordinate and keeps separate title and balance overrides. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
+[ABI 44](../scripts/foundation-contracts-v44.json) uses the [shared reveal limit](shared/continent.rs). World seals immutable geography and priority evidence. Land fetches facts by signed coordinate and keeps separate title and balance overrides. Land decides first purchase and harvest using title and execution height. Run the World and Land library tests independently and compare their headers with `npm run check:foundations` in vara.
 
 World schedules two native samples and settlement. [Beacon](beacon/README.md) remains for historical worlds through ABI 42 only.
 
@@ -11,7 +11,7 @@ The active Vara implementation consists of **eleven independent foundation progr
 - **Default static game (7 programs)**: `WorldRegistry`, `Environment`, `Catalog`, `Resident`, `World`, `Land`, and `Message`.
 - **Optional governance, treasury, and business extensions (+4 programs)**: `Governance`, `VotingBond`, `Workshop`, and `Treasury`.
 
-Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build the eleven foundation Wasm artifacts and the storage program, and verify [contract headers and code IDs](../scripts/foundation-contracts-v43.json).
+Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build the eleven foundation Wasm artifacts and the storage program, and verify [contract headers and code IDs](../scripts/foundation-contracts-v44.json).
 
 ## Active foundation programs (slots 0–10)
 
@@ -21,7 +21,7 @@ Run `npm run check:foundations` from `blockchain/` to run Rust unit tests, build
 | `1` | [Environment](environment/README.md) | Required | Read-only world clock, sky, seasons, and weather calculations |
 | `2` | [Catalog](catalog/README.md) | Required | Append-only type editions and authorized publisher identities |
 | `3` | [Resident](resident/README.md) | Required | Birth coordination, permanent identity, wallet handover, and single-action authorization hub |
-| `4` | [World](world/README.md) | Required | Coordinate grid (unrestricted expansion within continent cap), Surface 7 terrain reveal, original stocks, movement, exploration rounds, and presence |
+| `4` | [World](world/README.md) | Required | Coordinate grid (unrestricted expansion within continent cap), Surface 8 terrain reveal, original stocks, movement, exploration rounds, and presence |
 | `5` | [Land](land/README.md) | Required | Parcel titles, remaining stocks, inventory, gathering, preparation, purchases, and manufacturing orders |
 | `6` | [Message](message/README.md) | Game optional | Local plot conversation ledger with governable cooldown/proof windows |
 | `7` | [Governance](governance/README.md) | Charter optional | Optional genesis-bound charter for proposals, dual review, voting, L2 rule updates, treasury burns, and office rotation |

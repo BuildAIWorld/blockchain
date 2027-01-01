@@ -523,13 +523,13 @@ fn aggregate_limit_is_atomic_even_with_competing_requests() {
 // synthetic frontier lets this test exercise the global tail without
 // allocating the rest of the continent.
 #[test]
-fn overlapping_surveys_across_a_region_share_one_pool_and_one_draw() {
+fn overlapping_surveys_across_a_region_share_one_checkpoint_and_one_draw() {
     for slots in 1..=3 {
         let mut m = Geography::create([8; 32]);
         let c = m.centers[0];
         m.grid.revealed = CAP - slots;
         let targets = vec![id(-1, 150), id(0, 150), id(1, 150)];
-        let before = (m.wood, m.ore);
+        let before = m.generated;
         for (token, wallet, x) in [(1, A, -2), (2, B, 2)] {
             let from = id(x, 150);
             m.copy_anchor(c, from);
@@ -561,11 +561,11 @@ fn overlapping_surveys_across_a_region_share_one_pool_and_one_draw() {
         let won: Vec<_> = targets.iter().filter_map(|t| m.plots.get(t)).collect();
         assert_eq!(won.len(), slots as usize);
         assert_eq!(
-            before.0 - m.wood,
+            m.generated[0] - before[0],
             won.iter().map(|p| p.initial[0] as u64).sum::<u64>()
         );
         assert_eq!(
-            before.1 - m.ore,
+            m.generated[1] - before[1],
             won.iter().map(|p| p.initial[1] as u64).sum::<u64>()
         );
         assert_eq!(
@@ -592,7 +592,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
         spawn(&mut m, at);
     }
     m.grid.revealed = CAP - slots;
-    let stock = (m.wood, m.ore);
+    let stock = m.generated;
     if permutation & 1 != 0 {
         people.reverse();
     }
@@ -641,7 +641,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
     let mut gaps = plots.split(|p| p.is_some()).filter(|gap| !gap.is_empty());
     assert!(gaps.nth(1).is_none());
     assert_eq!(
-        stock.0 - m.wood,
+        m.generated[0] - stock[0],
         plots
             .iter()
             .flatten()
@@ -649,7 +649,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
             .sum::<u64>()
     );
     assert_eq!(
-        stock.1 - m.ore,
+        m.generated[1] - stock[1],
         plots
             .iter()
             .flatten()
@@ -677,7 +677,7 @@ fn tail_round(slots: u64, permutation: u8, seed: Option<[u8; 32]>) -> Vec<u8> {
     assert_eq!(m.funds.pending, 0);
     assert_eq!(m.funds.burn_locked, u128::from(revealed) * FEE);
     assert_eq!(m.funds.due + m.funds.burn_locked, 18 * FEE);
-    (result, m.atlas, m.wood, m.ore).encode()
+    (result, m.atlas, m.generated).encode()
 }
 
 #[test]

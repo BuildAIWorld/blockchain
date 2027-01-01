@@ -79,8 +79,7 @@ pub struct Geography {
     pub centers: Vec<CoordinateKey>,
     pub vertices: vertices::Field,
     pub plots: Store<CoordinateKey, Plot>,
-    pub wood: u64,
-    pub ore: u64,
+    pub generated: [u64; 2],
 }
 impl Default for Geography {
     fn default() -> Self {
@@ -111,8 +110,7 @@ impl Default for Geography {
             centers: vec![],
             vertices: Default::default(),
             plots: Default::default(),
-            wood: WOOD,
-            ore: ORE,
+            generated: [0; 2],
         }
     }
 }
@@ -189,8 +187,7 @@ impl GeographyView<'_> {
         )
     }
     #[export]
-    pub fn unallocated(&self) -> [u64; 2] {
-        let s = self.0.state.borrow();
-        [s.wood, s.ore]
+    pub fn generated(&self) -> [u64; 2] {
+        self.0.state.borrow().generated
     }
 }

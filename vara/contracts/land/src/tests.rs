@@ -83,6 +83,10 @@ fn one_delivery_one_title_and_conserved_harvest() {
     assert_eq!(s.titles[&17].owner, 2);
     assert_eq!(s.issued.1, [10, 2]);
     assert_eq!(s.assets.spent, [2, 1]);
+    assert_eq!(
+        s.supply_rows(),
+        vec![(0, 10, 8, 0, 0, 0, 2), (1, 2, 1, 0, 0, 0, 1)]
+    );
     assert_eq!(s.assets.hand, [0, 0]);
     row.5[0] += 1;
     assert!(!facts.insert(row));
@@ -97,6 +101,7 @@ fn every_terrain_allows_purchase_and_expiry_opens_only_unsold_stock() {
         let id = (elevation + 2) as u64;
         let row = (id, 1, elevation, 30, 1, [2, 1]);
         assert!(facts.insert(row));
+        assert!(s.checkpoint((id + 1, [2 * (id + 1), id + 1])));
         assert!(!s.harvest(&facts, 1, id, 0, 2, 1, 29));
         assert!(!s.harvest(&facts, 2, id, 1, 1, 1, 29));
         assert!(!s.buy(&facts, 2, &[id], 29));
@@ -120,10 +125,15 @@ fn origin_open_at_delivery_and_early_sale_closes_access() {
     let mut s = State::default();
     let mut facts = Facts::default();
     assert!(facts.insert((9, 0, 1, 0, 0, [1, 1])));
+    assert!(!s.harvest(&facts, 4, 9, 0, 1, 1, 0));
+    assert!(s.assets.ground.is_empty());
+    assert_eq!(s.assets.extracted, [0, 0]);
+    assert!(s.checkpoint((1, [1, 1])));
     assert!(s.harvest(&facts, 4, 9, 0, 1, 1, 0));
     assert!(s.buy(&facts, 5, &[9], 0));
     assert!(!s.harvest(&facts, 4, 9, 1, 1, 1, 0));
     assert!(facts.insert((10, 7, -2, 40, 1, [1, 2])));
+    assert!(s.checkpoint((2, [2, 3])));
     assert!(s.buy(&facts, 7, &[10], 39));
     assert!(s.harvest(&facts, 7, 10, 1, 2, 1, 39));
     assert!(!s.harvest(&facts, 8, 10, 1, 1, 1, 40));
@@ -132,11 +142,7 @@ fn origin_open_at_delivery_and_early_sale_closes_access() {
 }
 
 #[test]
-fn land_checks_both_lifetime_budgets_before_accepting_delivery() {
-    assert_eq!(
-        (continent::CAP, WOOD, ORE),
-        (400_000_000, 6_400_000_000, 3_200_000_000)
-    );
+fn delivery_validates_cumulative_and_incremental_yields() {
     let mut s = State::default();
     assert!(s.checkpoint((1, [2, 1])));
     assert!(s.checkpoint((3, [7, 5])));
@@ -144,10 +150,17 @@ fn land_checks_both_lifetime_budgets_before_accepting_delivery() {
     assert!(!s.checkpoint((3, [7, 6])));
     assert!(!s.checkpoint((2, [8, 4])));
     assert!(!s.checkpoint((4, [7, 4])));
-    assert!(!s.checkpoint((4, [WOOD + 1, ORE])));
-    assert!(!s.checkpoint((4, [WOOD, ORE + 1])));
-    assert!(!s.checkpoint((continent::CAP + 1, [WOOD, ORE])));
+    assert!(!s.checkpoint((4, [41, 5])));
+    assert!(!s.checkpoint((4, [7, 26])));
+    assert!(!s.checkpoint((continent::CAP + 1, [7, 5])));
     assert_eq!(s.issued, (3, [7, 5]));
+    assert!(s.checkpoint((4, [40, 25])));
+    assert!(!s.checkpoint((3, [6, 5])));
+    assert!(!s.checkpoint((0, [1, 0])));
+    assert!(s.checkpoint((4, [40, 25])));
+    assert!(s.checkpoint((continent::CAP, [7_000_000_000, 4_000_000_000])));
+    assert!(s.checkpoint((4, [40, 25])));
+    assert_eq!(s.issued.1, [7_000_000_000, 4_000_000_000]);
 }
 
 #[test]
@@ -158,6 +171,7 @@ fn unmodified_land_has_no_rights_row_and_replay_cannot_refill_it() {
     assert!(!facts.insert((1 << 40, 3, -1, 16, 4, [1, 2])));
     assert!(facts.insert(row));
     assert_eq!((0u64, facts.get(0).unwrap()).encode(), row.encode());
+    assert!(state.checkpoint((1, [1, 2])));
     assert!(!state.harvest(&facts, 3, 0, 0, 1, 1, 15));
     assert!(!state.buy(&facts, 4, &[0], 15));
     assert!(!state.prepare(&facts, 4, 0));
@@ -202,8 +216,8 @@ fn regional_ledger_load() {
                 assert_eq!(s.assets.ground.len() as u64, rows * u64::from(harvested));
                 assert_eq!(s.assets.extracted, [rows * u64::from(harvested), 0]);
                 assert_eq!(s.touched, rows * u64::from(sold || harvested));
-                for (_, total, pool, ground, hand, escrow, installed, spent) in s.supply_rows() {
-                    assert_eq!(total, pool + ground + hand + escrow + installed + spent);
+                for (_, total, ground, hand, escrow, installed, spent) in s.supply_rows() {
+                    assert_eq!(total, ground + hand + escrow + installed + spent);
                 }
                 println!(
                     "{mode} delivered={n} titles={} ground={} balances={}",

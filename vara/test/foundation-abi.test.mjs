@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { blake2AsHex } from '@polkadot/util-crypto'
 import { checkAllTerrain, checkGrid2, checkTiles, checkCompactWorld, checkMetadata } from '../scripts/foundation-abi.mjs'
+import currentLock from '../scripts/foundation-contracts-v44.json' with { type: 'json' }
+import released from '../scripts/foundation-contracts-v43.json' with { type: 'json' }
 import previous from '../scripts/foundation-contracts-v31.json' with { type: 'json' }
 import reviewed from '../scripts/foundation-contracts-v32.json' with { type: 'json' }
 import numbered from '../scripts/foundation-contracts-v34.json' with { type: 'json' }
@@ -105,8 +107,29 @@ test('ABI 35 preserves every peer and replaces only the two World query service 
   }
 })
 
+test('ABI 44 changes the two resource views and keeps all other peer routes stable', () => {
+  assert.equal(currentLock.length, released.length)
+  for (const [role, old] of released.entries()) {
+    const next = currentLock[role]
+    if (role !== 4 && role !== 5) {
+      assert.deepEqual(next, old)
+      continue
+    }
+    assert.notEqual(next.codeId, old.codeId)
+    assert.equal(next.pkg, old.pkg)
+    assert.deepEqual(next.services, old.services)
+    const view = role === 4 ? 'GeographyView.' : 'Estate.'
+    const methods = Object.keys(old.headers).map(k =>
+      k === 'GeographyView.Unallocated' ? 'GeographyView.Generated' : k,
+    )
+    assert.deepEqual(Object.keys(next.headers).sort(), methods.sort())
+    for (const key of methods)
+      assert.equal(next.headers[key] !== old.headers[key], key.startsWith(view), key)
+  }
+})
+
 test('contract review binds the code, size, service order and both routes', () => {
-  const builds = () => new Map(structuredClone(reviewed).entries())
+  const builds = () => new Map(structuredClone(currentLock).entries())
   checkMetadata(builds())
   for (const corrupt of [
     (p) => (p.codeId = '0x' + '00'.repeat(32)),
@@ -158,7 +181,27 @@ test('ABI 32 changes only World survey and surface services', () => {
   }
 })
 
-test('ABI 43 solo genesis checks one to nine complete rings, birth, delivery and pools at one block', async () => {
+test('a lagging Land ledger accounts for undelivered generation exactly once', async () => {
+  const { verifySupply } = await import('../scripts/contract-release.mjs')
+  const rows = {
+    'GeographyView.Generated': [41, 22],
+    'Estate.Totals': [1, 0, 0, [8, 2]],
+    'Estate.Supply': [[0, 8, 1, 1, 1, 1, 4], [1, 2, 0, 1, 0, 1, 0]],
+  }
+  const check = n => verifySupply((_, key, type, arg, at) => {
+    assert.equal(at, 'same block')
+    return rows[key]
+  }, 'same block', n)
+  assert.deepEqual((await check(2)).pending, [33, 20])
+  await assert.rejects(check(1))
+  rows['GeographyView.Generated'][1]++
+  await assert.rejects(check(2))
+  rows['GeographyView.Generated'] = [8, 2]
+  rows['Estate.Supply'][0][4]++
+  await assert.rejects(check(1))
+})
+
+test('ABI 44 solo genesis checks one to nine complete rings, birth, delivery and generated totals at one block', async () => {
   const { surveySeeds } = await import('../scripts/survey.mjs')
   const zero = '0x' + '00'.repeat(32)
   const first = [5, 1, '0x' + '07'.repeat(32)]
@@ -176,8 +219,9 @@ test('ABI 43 solo genesis checks one to nine complete rings, birth, delivery and
       'GeographyView.Territory': [256, 400000000, cells, 1, sites],
       'Estate.Page': page,
       'Estate.Totals': [cells, 0, 0, [cells * 8, cells]],
-      'GeographyView.Unallocated': [6400000000 - cells * 8, 3200000000 - cells],
-      'Partitions.Manifest': [43, partitionCode, []],
+      'GeographyView.Generated': [cells * 8, cells],
+      'Estate.Supply': [[0, cells * 8, cells * 8, 0, 0, 0, 0], [1, cells, cells, 0, 0, 0, 0]],
+      'Partitions.Manifest': [44, partitionCode, []],
       'Rounds.Inputs': [0, zero, first, last],
       'WorldActivity.Summary': [3, 5, 9, 1, 0, zero, 0, 0, terrain],
     }
@@ -191,7 +235,7 @@ test('ABI 43 solo genesis checks one to nine complete rings, birth, delivery and
     }
     const check = () => verifyOrigins({ read, encode: (_, arg) => arg }, 'activation', sites)
     assert.deepEqual((await check()).stock, [cells * 8, cells])
-    for (const [row, i] of [[page[8], 0], [page[0], 2], [rows['GeographyView.Unallocated'], 1]]) {
+    for (const [row, i] of [[page[8], 0], [page[0], 2], [rows['GeographyView.Generated'], 1]]) {
       row[i]++
       await assert.rejects(check())
       row[i]--
@@ -201,7 +245,7 @@ test('ABI 43 solo genesis checks one to nine complete rings, birth, delivery and
   }
 })
 
-test('ABI 43 isolates windows and reproduces Rust seed bytes without any signature', async () => {
+test('ABI 44 isolates windows and reproduces Rust seed bytes without any signature', async () => {
   const { surveyTiming, surveySeeds, checkArchive } = await import('../scripts/survey.mjs')
   const { candidatePath, genesisPath } = await import('../scripts/contract-release.mjs')
   const hash = n => '0x' + n.toString(16).padStart(2, '0').repeat(32)

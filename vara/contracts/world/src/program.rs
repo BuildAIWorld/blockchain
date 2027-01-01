@@ -93,7 +93,7 @@ pub use spatial::WorldGrid;
 const SIDE: u32 = 256;
 #[path = "../../shared/continent.rs"]
 mod continent;
-use continent::{CAP, ORE, WOOD};
+use continent::CAP;
 fn is_plain(elevation: i8) -> bool {
     matches!(elevation, 1 | 2)
 }

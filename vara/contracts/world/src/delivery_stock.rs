@@ -4,7 +4,7 @@ pub(crate) const ACCEPT: [u8; 16] = 0x474d0110546d9e968a66099900000000u128.to_be
 impl Geography {
     // Checkpoints are cumulative. Replays and out-of-order sends cannot issue stock twice.
     pub fn issued(&self) -> (u64, [u64; 2]) {
-        (self.grid.revealed, [WOOD - self.wood, ORE - self.ore])
+        (self.grid.revealed, self.generated)
     }
 
     pub fn forward(&self, b: &Binding) -> bool {

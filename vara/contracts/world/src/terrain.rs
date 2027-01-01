@@ -69,17 +69,16 @@ impl Geography {
         let origin = round == 0;
         let (surface, habitat, flow) = self.form(point, corners, &noise, origin);
         let elevation = surface.class();
-        let [wood, ore] = surface.stock(noise);
-        let wood = u64::from(wood).min(self.wood) as u32;
-        let ore = u64::from(ore).min(self.ore) as u32;
-        self.wood -= u64::from(wood);
-        self.ore -= u64::from(ore);
+        let initial = surface.stock(noise);
+        for (total, amount) in self.generated.iter_mut().zip(initial) {
+            *total += u64::from(amount);
+        }
         self.habitable += is_plain(elevation) as u64;
         Plot {
             surface,
             habitat,
             flow,
-            initial: [wood, ore],
+            initial,
             discoverer: owner,
             until: 0,
             elevation,
@@ -136,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn current_surface_distribution_and_pool_conservation() {
+    fn current_surface_distribution_and_generated_totals() {
         let mut classes = [0u32; 7];
         for seed in 0..16u8 {
             let mut w = Geography::create([seed; 32]);
@@ -168,7 +167,7 @@ mod tests {
             }
             assert_eq!(w.grid.revealed, first + 512);
             assert_eq!(w.plots.len() as u64, w.grid.revealed);
-            let mut remaining = [w.wood, w.ore];
+            let mut totals = [0u64; 2];
             for (&key, plot) in w.plots.iter() {
                 let (x, z) = coords(key).unwrap();
                 assert_eq!(id(x, z), key);
@@ -204,13 +203,13 @@ mod tests {
                 if plot.round != 0 {
                     classes[(plot.elevation + 2) as usize] += 1;
                 }
-                for (budget, stock) in remaining.iter_mut().zip(plot.initial) {
-                    *budget += u64::from(stock);
+                for (total, stock) in totals.iter_mut().zip(plot.initial) {
+                    *total += u64::from(stock);
                 }
             }
-            assert_eq!(remaining, [WOOD, ORE]);
+            assert_eq!(totals, w.generated);
         }
-        println!("surface 7 classes -2..4: {classes:?}");
+        println!("surface 8 classes -2..4: {classes:?}");
         assert_eq!(classes.iter().sum::<u32>(), 8192);
         assert!(classes[..3].iter().sum::<u32>() > 0);
         assert!(classes[3] > 0 && classes[5] > 0 && classes[6] > 0);
@@ -230,20 +229,19 @@ mod tests {
             }
         }
         assert_eq!(a.plots, b.plots);
-        for (k, budget, left) in [(0, WOOD, a.wood), (1, ORE, a.ore)] {
-            assert_eq!(
-                budget,
-                left + a
-                    .plots
-                    .values()
-                    .map(|p| u64::from(p.initial[k]))
-                    .sum::<u64>()
-            );
+        assert_eq!(a.generated, b.generated);
+        for k in 0..2 {
+            assert_eq!(a.generated[k], a.plots.values().map(|p| u64::from(p.initial[k])).sum::<u64>());
         }
-        b.wood = 1;
-        b.ore = 0;
+        // An accounting offset cannot change a draw, even above the old limits.
+        let offset = [7_000_000_000, 4_000_000_000];
+        b.generated = offset;
         let p = b.reveal(c + 3, 1, [4; 32], 2);
-        assert!(p.initial[0] <= 1 && p.initial[1] == 0);
+        assert_eq!(p, a.reveal(c + 3, 1, [4; 32], 2));
+        assert_ne!(p.initial, [0; 2]);
+        for i in 0..2 {
+            assert_eq!(b.generated[i], offset[i] + u64::from(p.initial[i]));
+        }
     }
 
     #[test]
@@ -267,7 +265,7 @@ mod tests {
             assert_eq!(b.grid.revealed, 18);
             assert_eq!(b.vertices.len(), 32);
             assert_eq!(b.springs, [0; 9]);
-            let mut stock = [b.wood, b.ore];
+            let mut stock = [0u64; 2];
             for p in b.plots.values() {
                 assert_eq!((p.until, p.discoverer, p.round), (0, 0, 0));
                 for j in 0..2 {
@@ -276,7 +274,7 @@ mod tests {
                 water |= p.surface.water != 0 && p.initial == [0, 0];
                 dry |= is_plain(p.elevation);
             }
-            assert_eq!(stock, [WOOD, ORE]);
+            assert_eq!(stock, b.generated);
         }
         assert!(water && dry);
     }

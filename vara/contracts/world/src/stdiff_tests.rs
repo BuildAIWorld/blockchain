@@ -226,15 +226,13 @@ fn survey(
 }
 
 #[test]
-fn independent_fronts_merge_in_world_order_with_scarce_stocks() {
+fn independent_fronts_match_joint_generation_without_redistribution() {
     // Disjoint vertex neighborhoods and freshwater counters. The two columns
     // interleave in world order even though their regions are far apart.
-    let run = |slots: &[usize], budget: [u64; 2]| {
+    let run = |slots: &[usize]| {
         let mut w = Geography::unopened(&[(-2048, 0), (2048, 0)]);
         w.generate([7; 32]);
         w.round = 1;
-        w.wood = w.wood.min(budget[0]);
-        w.ore = w.ore.min(budget[1]);
         for &slot in slots {
             let (x, y) = to_point(w.centers[slot]);
             let line = core::array::from_fn::<_, 8, _>(|i| id(x + 2, y + i as i32));
@@ -243,16 +241,10 @@ fn independent_fronts_merge_in_world_order_with_scarce_stocks() {
         w.settle([3; 32], 10, 12);
         w
     };
-    let budget = [20, 15];
-    let whole = run(&[0, 1], budget);
-    // A region-by-region deduction would spend more on the western column
-    // before reaching the east. Both columns get a share of the first row.
-    assert_eq!(whole.plots[&id(-2046, 0)].initial, [9, 5]);
-    assert_eq!(whole.plots[&id(2050, 0)].initial, [9, 8]);
-    assert_eq!(whole.plots[&id(-2046, 1)].initial, [2, 2]);
+    let whole = run(&[0, 1]);
     let workers = [1, 0].map(|slot| {
         std::thread::spawn(move || {
-            let w = run(&[slot], [WOOD, ORE]);
+            let w = run(&[slot]);
             let rows: Vec<_> = w
                 .plots
                 .iter()
@@ -273,16 +265,9 @@ fn independent_fronts_merge_in_world_order_with_scarce_stocks() {
         }
     }
     assert_eq!(merged.len(), 16);
-    let mut left = budget;
-    for (k, mut plot) in merged {
-        for (amount, available) in plot.initial.iter_mut().zip(&mut left) {
-            *amount = u64::from(*amount).min(*available) as u32;
-            *available -= u64::from(*amount);
-        }
+    for (k, plot) in merged {
         assert_eq!(plot, whole.plots[&k]);
     }
-    assert_eq!(left, [whole.wood, whole.ore]);
-    assert_eq!(left, [0, 0]);
 }
 
 #[test]
@@ -320,9 +305,9 @@ fn crossed_terrain_has_orthogonal_contributions_and_nonzero_interaction() {
         let edge = id(x - 1, y);
         let column = |x| core::array::from_fn::<_, 8, _>(|j| id(x, y - 7 + j as i32));
         let keys = column(x - 2);
-        let before = (w.grid.revealed, w.wood, w.ore);
+        let before = (w.grid.revealed, w.generated);
         survey(&mut w, 1, edge, &column(x - 3), false);
-        assert_eq!((w.grid.revealed, w.wood, w.ore), before);
+        assert_eq!((w.grid.revealed, w.generated), before);
         assert_eq!(w.deadline, 0);
         let order = survey(&mut w, 2, edge, &keys, true);
         w.settle_with_terrain([1; 32], seed, 10, 12);
@@ -381,7 +366,7 @@ fn reloaded_boundary_preserves_the_crossed_field_and_settlement() {
             assert_eq!(receipt.3, keys);
             let mut draw = Draw::new(Domain::Terrain, seed);
             let rows = keys.map(|k| responses(&w, k, draw.at(k)));
-            (rows, receipt, revenue, w.burn, w.wood, w.ore, w.springs)
+            (rows, receipt, revenue, w.burn, w.generated, w.springs)
         };
         let reloaded = run(true);
         assert_eq!(reloaded, run(false));
@@ -447,7 +432,7 @@ fn activity_and_prior_boundary_change_only_their_own_inputs() {
         }
     }
     let interactions = check_contributions(&data);
-    // ABI 43 fixed activity vectors: free corners, surface metrics, stocks and habitat.
+    // Fixed activity vectors: free corners, surface metrics, stocks and habitat.
     assert_eq!(interactions, [34, 35, 38, 39, 40, 41, 42, 43, 45, 46, 80, 81]);
     assert!(
         interactions.iter().all(|&column| column >= 32),
